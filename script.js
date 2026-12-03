@@ -408,7 +408,11 @@
       scr.position.set(0.027, 0.14 + h / 2, 0);
       mg.add(scr);
     }
+    // 座れる椅子の一覧（座面中心・座面の高さ・座る向き）
+    const seats = [];
     function addChair(x, z, rotY, backColor = 0x1e293b) {
+      // 背もたれはローカル -X 側にあるため、座る人はローカル +X を向く
+      seats.push({ x, z, seatY: 0.47, faceYaw: Math.atan2(Math.cos(rotY), -Math.sin(rotY)) });
       const cg = new THREE.Group();
       cg.position.set(x, 0, z);
       cg.rotation.y = rotY;
@@ -603,36 +607,35 @@
       hair.position.y = 1.48;
       g.add(hair);
 
-      // 腕・脚ピボット
-      const leftArmPivot = new THREE.Group();
-      leftArmPivot.position.set(-0.22, 1.22, 0);
-      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.10), shirtMat);
-      leftArm.position.y = -0.20;
-      leftArmPivot.add(leftArm);
-      g.add(leftArmPivot);
+      // 肩・肘・股・膝のピボット（歩行と着座のポーズ用）
+      const makeLimb = (x, y, upperLen, lowerLen, w, mat) => {
+        const upper = new THREE.Group();
+        upper.position.set(x, y, 0);
+        const upperMesh = new THREE.Mesh(new THREE.BoxGeometry(w, upperLen, w), mat);
+        upperMesh.position.y = -upperLen / 2;
+        upper.add(upperMesh);
+        const lower = new THREE.Group();
+        lower.position.y = -upperLen;
+        const lowerMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.95, lowerLen, w * 0.95), mat);
+        lowerMesh.position.y = -lowerLen / 2;
+        lower.add(lowerMesh);
+        upper.add(lower);
+        g.add(upper);
+        return { upper, lower };
+      };
+      const leftArm = makeLimb(-0.22, 1.22, 0.22, 0.22, 0.10, shirtMat);
+      const rightArm = makeLimb(0.22, 1.22, 0.22, 0.22, 0.10, shirtMat);
+      const leftLeg = makeLimb(-0.10, 0.78, 0.38, 0.38, 0.13, pantsMat);
+      const rightLeg = makeLimb(0.10, 0.78, 0.38, 0.38, 0.13, pantsMat);
 
-      const rightArmPivot = new THREE.Group();
-      rightArmPivot.position.set(0.22, 1.22, 0);
-      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.10), shirtMat);
-      rightArm.position.y = -0.20;
-      rightArmPivot.add(rightArm);
-      g.add(rightArmPivot);
-
-      const leftLegPivot = new THREE.Group();
-      leftLegPivot.position.set(-0.10, 0.78, 0);
-      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.76, 0.13), pantsMat);
-      leftLeg.position.y = -0.38;
-      leftLegPivot.add(leftLeg);
-      g.add(leftLegPivot);
-
-      const rightLegPivot = new THREE.Group();
-      rightLegPivot.position.set(0.10, 0.78, 0);
-      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.76, 0.13), pantsMat);
-      rightLeg.position.y = -0.38;
-      rightLegPivot.add(rightLeg);
-      g.add(rightLegPivot);
-
-      defaultAvatarParts = { leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot };
+      const entry = (obj) => ({ bone: obj, baseQuat: obj.quaternion.clone(), axis: new THREE.Vector3(1, 0, 0) });
+      defaultAvatarParts = {
+        leftUpperArm: entry(leftArm.upper), rightUpperArm: entry(rightArm.upper),
+        leftLowerArm: entry(leftArm.lower), rightLowerArm: entry(rightArm.lower),
+        leftUpperLeg: entry(leftLeg.upper), rightUpperLeg: entry(rightLeg.upper),
+        leftLowerLeg: entry(leftLeg.lower), rightLowerLeg: entry(rightLeg.lower),
+        hipY: 0.78
+      };
       return g;
     }
 
@@ -824,15 +827,18 @@
     }
 
     // 自然なAポーズ（腕下ろし）適用＆歩行用ボーン抽出
-    function setupNaturalPoseAndBones(root) {
+    function setupNaturalPoseAndBones(root, vrm = null) {
       root.updateMatrixWorld(true);
       const bones = [];
       root.traverse((obj) => {
         if (obj.isBone) bones.push(obj);
       });
-      if (bones.length === 0) return null;
+      if (bones.length === 0 && !vrm) return null;
 
-      const findBone = (patterns) => {
+      // VRM はヒューマノイド定義の正規化ボーンを使う（軸がモデル間で揃っている）
+      const vrmBone = (name) => (vrm && vrm.humanoid ? vrm.humanoid.getNormalizedBoneNode(name) : null);
+      const findBone = (patterns, vrmName) => {
+        if (vrm) return vrmBone(vrmName);
         for (const p of patterns) {
           const found = bones.find((b) => p.test(b.name));
           if (found) return found;
@@ -841,23 +847,29 @@
       };
 
       const leftUpperArm = findBone([
-        /left.*upper.*arm/i, /upper.*arm.*l\b/i, /upperarm_l/i, /\barm_l\b/i, /l_upperarm/i, /arm\.l/i, /左腕/
-      ]);
+        /^左腕$/, /left.*upper.*arm/i, /upper.*arm.*l\b/i, /upperarm_l/i, /\barm_l\b/i, /l_upperarm/i, /arm\.l/i
+      ], 'leftUpperArm');
       const rightUpperArm = findBone([
-        /right.*upper.*arm/i, /upper.*arm.*r\b/i, /upperarm_r/i, /\barm_r\b/i, /r_upperarm/i, /arm\.r/i, /右腕/
-      ]);
+        /^右腕$/, /right.*upper.*arm/i, /upper.*arm.*r\b/i, /upperarm_r/i, /\barm_r\b/i, /r_upperarm/i, /arm\.r/i
+      ], 'rightUpperArm');
       const leftLowerArm = findBone([
-        /left.*lower.*arm/i, /lower.*arm.*l\b/i, /forearm.*l/i, /elbow.*l/i, /lowerarm_l/i, /arm2_l/i, /左ひじ/
-      ]);
+        /^左ひじ$/, /left.*lower.*arm/i, /lower.*arm.*l\b/i, /forearm.*l/i, /elbow.*l/i, /lowerarm_l/i, /arm2_l/i
+      ], 'leftLowerArm');
       const rightLowerArm = findBone([
-        /right.*lower.*arm/i, /lower.*arm.*r\b/i, /forearm.*r/i, /elbow.*r/i, /lowerarm_r/i, /arm2_r/i, /右ひじ/
-      ]);
+        /^右ひじ$/, /right.*lower.*arm/i, /lower.*arm.*r\b/i, /forearm.*r/i, /elbow.*r/i, /lowerarm_r/i, /arm2_r/i
+      ], 'rightLowerArm');
       const leftUpperLeg = findBone([
-        /left.*upper.*leg/i, /upper.*leg.*l\b/i, /thigh.*l/i, /\bleg_l\b/i, /upperleg_l/i, /leg\.l/i, /左足/
-      ]);
+        /^左足$/, /left.*upper.*leg/i, /upper.*leg.*l\b/i, /thigh.*l/i, /\bleg_l\b/i, /upperleg_l/i, /leg\.l/i
+      ], 'leftUpperLeg');
       const rightUpperLeg = findBone([
-        /right.*upper.*leg/i, /upper.*leg.*r\b/i, /thigh.*r/i, /\bleg_r\b/i, /upperleg_r/i, /leg\.r/i, /右足/
-      ]);
+        /^右足$/, /right.*upper.*leg/i, /upper.*leg.*r\b/i, /thigh.*r/i, /\bleg_r\b/i, /upperleg_r/i, /leg\.r/i
+      ], 'rightUpperLeg');
+      const leftLowerLeg = findBone([
+        /^左ひざ$/, /left.*lower.*leg/i, /lower.*leg.*l\b/i, /\bknee.*l/i, /\bcalf.*l/i, /\bshin.*l/i, /lowerleg_l/i, /leg2_l/i
+      ], 'leftLowerLeg');
+      const rightLowerLeg = findBone([
+        /^右ひざ$/, /right.*lower.*leg/i, /lower.*leg.*r\b/i, /\bknee.*r/i, /\bcalf.*r/i, /\bshin.*r/i, /lowerleg_r/i, /leg2_r/i
+      ], 'rightLowerLeg');
 
       // Tポーズ（横向き腕）を検出して体側へ自然に下げる
       const relaxArm = (armBone, lowerArmBone) => {
@@ -892,15 +904,28 @@
       relaxArm(leftUpperArm, leftLowerArm);
       relaxArm(rightUpperArm, rightLowerArm);
 
-      // 歩行アニメーション用の基準クォータニオン保存
-      const storeBase = (b) => (b ? { bone: b, baseQuat: b.quaternion.clone() } : null);
+      // 基準姿勢と、体の左右方向の軸を親ボーン空間へ変換したものを保存する。
+      // ボーンのローカル軸はモデルごとに異なるため、ローカルX軸で回すと腕が横に振れる。
+      const parentQ = new THREE.Quaternion();
+      const storeBase = (b) => {
+        if (!b) return null;
+        b.parent.getWorldQuaternion(parentQ);
+        // アバター空間（ラッパー）の +X（体の左右方向）を親ボーン空間へ
+        const axis = new THREE.Vector3(1, 0, 0)
+          .applyQuaternion(parentQ.invert())
+          .normalize();
+        return { bone: b, baseQuat: b.quaternion.clone(), axis };
+      };
       return {
         leftUpperArm: storeBase(leftUpperArm),
         rightUpperArm: storeBase(rightUpperArm),
         leftLowerArm: storeBase(leftLowerArm),
         rightLowerArm: storeBase(rightLowerArm),
         leftUpperLeg: storeBase(leftUpperLeg),
-        rightUpperLeg: storeBase(rightUpperLeg)
+        rightUpperLeg: storeBase(rightUpperLeg),
+        leftLowerLeg: storeBase(leftLowerLeg),
+        rightLowerLeg: storeBase(rightLowerLeg),
+        hipY: 0
       };
     }
 
@@ -986,6 +1011,11 @@
             }
             tint = matInfo.color;
           }
+          // 不透明の材質ではテクスチャのアルファ（マスク用途が多い）を無視する。
+          // .mat がない場合は、睫毛・髪など切り抜きが多い部位だけ切り抜きにする
+          const renderMode = matInfo
+            ? matInfo.renderMode
+            : (/(lash|brow|hair|eye|まつ|眉|髪|目)/i.test(mName + ' ' + meshNameLower) ? 'cutout' : 'opaque');
           if (!texToUse && oldMat.map) {
             texToUse = oldMat.map;
             texToUse.colorSpace = THREE.SRGBColorSpace;
@@ -1037,8 +1067,9 @@
             roughness: 0.85,
             metalness: 0,
             side: THREE.DoubleSide,
-            alphaTest: 0.4,
-            transparent: false
+            alphaTest: renderMode === 'cutout' ? 0.5 : 0,
+            transparent: renderMode === 'transparent',
+            depthWrite: renderMode !== 'transparent'
           });
           stdMat.name = oldMat.name;
 
@@ -1060,9 +1091,7 @@
       });
 
       // VRMでない場合は自然なAポーズを適用
-      if (!vrmInstance) {
-        riggedBones = setupNaturalPoseAndBones(model);
-      }
+      riggedBones = setupNaturalPoseAndBones(model, vrmInstance);
 
       // SkinnedMeshのボーン変形を含めた実際のワールド表示サイズから身長1.56m・足元Y=0へ正規化
       wrapper.updateMatrixWorld(true);
@@ -1083,6 +1112,15 @@
         model.position.z -= center2.z;
         model.position.y -= box2.min.y;
         wrapper.updateMatrixWorld(true);
+      }
+
+      // 着座時の腰の沈み量を求めるため、股関節の高さを記録する
+      if (riggedBones && riggedBones.leftUpperLeg) {
+        const hp = new THREE.Vector3();
+        riggedBones.leftUpperLeg.bone.getWorldPosition(hp);
+        riggedBones.hipY = hp.y;
+      } else if (riggedBones) {
+        riggedBones.hipY = 1.56 * 0.5;
       }
 
       currentAvatarRoot = wrapper;
@@ -1149,7 +1187,20 @@
           const texMatch = txt.match(/-\s*(?:_MainTex|_BaseMap|_BaseColorMap):\s*\r?\n\s*m_Texture:\s*\{[^}]*guid:\s*([a-f0-9]{32})/i);
           const colMatch = txt.match(/-\s*(?:_Color|_BaseColor):\s*\{r:\s*([\d.eE-]+),\s*g:\s*([\d.eE-]+),\s*b:\s*([\d.eE-]+)/);
           if (texMatch && matName) {
+            // 描画モード（lilToon の _TransparentMode、または RenderType / 描画キューから判定）
+            const ltMode = txt.match(/-\s*_TransparentMode:\s*(\d+)/);
+            const renderType = (txt.match(/RenderType:\s*(\w+)/) || [])[1] || '';
+            const queue = Number((txt.match(/m_CustomRenderQueue:\s*(-?\d+)/) || [])[1] || -1);
+            let renderMode = 'opaque';
+            if (ltMode) {
+              renderMode = ['opaque', 'cutout', 'transparent'][Number(ltMode[1])] || 'transparent';
+            } else if (/TransparentCutout/i.test(renderType) || (queue >= 2450 && queue < 3000)) {
+              renderMode = 'cutout';
+            } else if (/Transparent/i.test(renderType) || queue >= 3000) {
+              renderMode = 'transparent';
+            }
             unityMatTexGuidMap.set(matName, {
+              renderMode,
               guid: texMatch[1].toLowerCase(),
               color: colMatch ? [Number(colMatch[1]), Number(colMatch[2]), Number(colMatch[3])] : null
             });
@@ -1504,6 +1555,135 @@
     const tmpSwingQuat = new THREE.Quaternion();
     const AXIS_X = new THREE.Vector3(1, 0, 0);
     let walkCycle = 0;
+    let walkBlend = 0;
+
+    // ==========================================
+    // 歩行・着座ポーズ
+    // 角度は歩行の関節角度の文献値を目安にしている
+    // （股関節: 屈曲約30°・伸展約10°、膝: 遊脚期に最大約60°、腕振り: 約±15°）
+    // ==========================================
+    const DEG = Math.PI / 180;
+    function setJoint(entry, angle) {
+      if (!entry) return;
+      tmpSwingQuat.setFromAxisAngle(entry.axis, angle);
+      entry.bone.quaternion.copy(entry.baseQuat).premultiply(tmpSwingQuat);
+    }
+    // 屈曲（前へ振る）を正とする。体の +X 軸まわりでは前方が負の回転になる
+    function applyBodyPose(phase, walkAmt, sitAmt) {
+      const rig = riggedBones || (!currentVrm ? defaultAvatarParts : null);
+      if (!rig) return;
+      const legPhase = (p) => {
+        const hip = (10 + 18 * Math.sin(p)) * DEG; // -8°〜+28°
+        // 脚が前へ振り出される区間（遊脚期）で膝を大きく曲げる
+        const swingPhase = Math.max(0, Math.cos(p - 0.4));
+        const knee = (6 + 52 * swingPhase * swingPhase) * DEG;
+        return { hip, knee };
+      };
+      const l = legPhase(phase);
+      const r = legPhase(phase + Math.PI);
+      // 腕は同じ側の脚と逆位相で前後に振る
+      const armL = -14 * DEG * Math.sin(phase);
+      const armR = -armL;
+
+      const mix = (walk, sit) => THREE.MathUtils.lerp(walk * walkAmt, sit, sitAmt);
+      setJoint(rig.leftUpperLeg, -mix(l.hip, 88 * DEG));
+      setJoint(rig.rightUpperLeg, -mix(r.hip, 88 * DEG));
+      setJoint(rig.leftLowerLeg, mix(l.knee, 90 * DEG));
+      setJoint(rig.rightLowerLeg, mix(r.knee, 90 * DEG));
+      setJoint(rig.leftUpperArm, -mix(armL, 22 * DEG));
+      setJoint(rig.rightUpperArm, -mix(armR, 22 * DEG));
+      // 肘は歩行中も軽く曲げ、座ると手を膝に置く程度に曲げる
+      setJoint(rig.leftLowerArm, -mix(12 * DEG + Math.max(0, armL) * 0.8, 45 * DEG) - 6 * DEG * (1 - walkAmt) * (1 - sitAmt));
+      setJoint(rig.rightLowerArm, -mix(12 * DEG + Math.max(0, armR) * 0.8, 45 * DEG) - 6 * DEG * (1 - walkAmt) * (1 - sitAmt));
+
+      // 両脚支持期で低く、片脚支持期で高くなる上下動（約1.5 cm）
+      if (currentAvatarRoot) {
+        currentAvatarRoot.position.y = -0.015 * walkAmt * (1 - sitAmt) * Math.abs(Math.cos(phase));
+      }
+    }
+
+    const sitState = { active: false, seat: null, blend: 0, from: new THREE.Vector3(), fromYaw: 0, to: new THREE.Vector3() };
+    const SIT_RANGE = 0.9;
+    const btnSit = document.getElementById('btn-sit');
+    function nearestSeat() {
+      let best = null;
+      let bestD = SIT_RANGE;
+      for (const seat of seats) {
+        const d = Math.hypot(seat.x - playerGroup.position.x, seat.z + ROOM_Z_OFFSET - playerGroup.position.z);
+        if (d < bestD) {
+          bestD = d;
+          best = seat;
+        }
+      }
+      return best;
+    }
+    function currentHipY() {
+      const rig = riggedBones || defaultAvatarParts;
+      return rig && rig.hipY ? rig.hipY : avatarHeight * 0.5;
+    }
+    function sitDown(seat) {
+      sitState.active = true;
+      sitState.seat = seat;
+      sitState.from.copy(playerGroup.position);
+      sitState.fromYaw = playerGroup.rotation.y;
+      // 股関節を座面中心より少し背もたれ寄りに置き、太ももの厚み分だけ浮かせる
+      const back = 0.05;
+      sitState.to.set(
+        seat.x - Math.sin(seat.faceYaw) * back,
+        seat.seatY + 0.07 - currentHipY(),
+        seat.z + ROOM_Z_OFFSET - Math.cos(seat.faceYaw) * back
+      );
+      btnSit.textContent = '立つ';
+    }
+    function standUp() {
+      if (!sitState.active) return;
+      const seat = sitState.seat;
+      sitState.active = false;
+      // 椅子の前へ立ち上がる
+      sitState.from.copy(playerGroup.position);
+      sitState.to.set(
+        seat.x + Math.sin(seat.faceYaw) * 0.45,
+        0,
+        seat.z + ROOM_Z_OFFSET + Math.cos(seat.faceYaw) * 0.45
+      );
+      resolveCollisions(sitState.to);
+      btnSit.textContent = '座る';
+    }
+    function toggleSit() {
+      if (sitState.active) {
+        standUp();
+      } else {
+        const seat = nearestSeat();
+        if (seat) sitDown(seat);
+      }
+    }
+    btnSit.addEventListener('click', toggleSit);
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyE') toggleSit();
+    });
+    function updateSitting(dt, wantsToMove) {
+      if (sitState.active && wantsToMove && sitState.blend > 0.95) standUp();
+      const target = sitState.active ? 1 : 0;
+      const prev = sitState.blend;
+      sitState.blend = THREE.MathUtils.damp(sitState.blend, target, 7, dt);
+      if (Math.abs(sitState.blend - target) < 0.002) sitState.blend = target;
+      if (prev !== sitState.blend || sitState.active) {
+        // 座る/立つ動作中は、開始位置から目標位置へ補間する
+        const t = sitState.active ? sitState.blend : 1 - sitState.blend;
+        if (sitState.active || sitState.blend > 0) {
+          playerGroup.position.lerpVectors(sitState.from, sitState.to, Math.min(1, t * 1.15));
+        } else {
+          playerGroup.position.copy(sitState.to);
+        }
+        if (sitState.active) {
+          let diff = sitState.seat.faceYaw - playerGroup.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          playerGroup.rotation.y += diff * Math.min(1, dt * 10);
+        }
+      }
+      btnSit.classList.toggle('hidden', !sitState.active && !nearestSeat());
+    }
 
     // カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
     const CAM_OUTSIDE_MARGIN = 1.2;
@@ -1545,9 +1725,9 @@
 
       const moveLen = tmpMove.length();
       const isMoving = moveLen > 0.01;
-      if (isMoving) {
+      if (isMoving && !sitState.active) {
         tmpMove.divideScalar(Math.max(moveLen, 1));
-        const speed = keys['ShiftLeft'] ? 3.4 : 2.15;
+        const speed = (keys['ShiftLeft'] ? 3.4 : 2.15) * Math.min(moveLen, 1);
         playerGroup.position.addScaledVector(tmpMove, speed * dt);
         resolveCollisions(playerGroup.position);
 
@@ -1558,32 +1738,17 @@
         while (diff < -Math.PI) diff += Math.PI * 2;
         playerGroup.rotation.y += diff * Math.min(1, dt * 12);
 
-        walkCycle += dt * 9.5;
-      } else {
-        if (viewMode === 1) {
-          playerGroup.rotation.y = camYaw;
-        }
-        walkCycle = 0;
+        // 歩幅約1.4 m で1周期とし、移動速度に合わせて足を運ぶ
+        walkCycle += dt * speed * (Math.PI * 2 / 1.4);
+      } else if (viewMode === 1 && !sitState.active) {
+        playerGroup.rotation.y = camYaw;
       }
 
-      // アバター歩行アニメーション（標準アバター＆リグ済みモデル）
-      const swing = isMoving ? Math.sin(walkCycle) * 0.42 : 0;
-      if (!currentVrm && defaultAvatarParts && !riggedBones) {
-        defaultAvatarParts.leftArmPivot.rotation.x = swing;
-        defaultAvatarParts.rightArmPivot.rotation.x = -swing;
-        defaultAvatarParts.leftLegPivot.rotation.x = -swing * 1.1;
-        defaultAvatarParts.rightLegPivot.rotation.x = swing * 1.1;
-      } else if (riggedBones) {
-        const applySwing = (entry, angle) => {
-          if (!entry) return;
-          tmpSwingQuat.setFromAxisAngle(AXIS_X, angle);
-          entry.bone.quaternion.copy(entry.baseQuat).multiply(tmpSwingQuat);
-        };
-        applySwing(riggedBones.leftUpperLeg, -swing * 0.65);
-        applySwing(riggedBones.rightUpperLeg, swing * 0.65);
-        applySwing(riggedBones.leftUpperArm, swing * 0.35);
-        applySwing(riggedBones.rightUpperArm, -swing * 0.35);
-      }
+      updateSitting(dt, isMoving);
+
+      // 歩行の振り幅は急に0へ戻さず、滑らかに増減させる
+      walkBlend = THREE.MathUtils.damp(walkBlend, isMoving ? 1 : 0, 10, dt);
+      applyBodyPose(walkCycle, walkBlend, sitState.blend);
 
       if (currentVrm) {
         currentVrm.update(dt);
