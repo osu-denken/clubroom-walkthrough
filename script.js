@@ -313,7 +313,9 @@
 
     // ドア右横（南東角）：Amazon段ボール2箱＆青い袋付きメタルラック＋赤い収納ケース
     const entryRack = new THREE.Group();
-    entryRack.position.set(1.22, 0, 4.78);
+    // 右壁に沿う向きに90度回転し、背面を壁側へ寄せる
+    entryRack.position.set(1.66, 0, 4.78);
+    entryRack.rotation.y = Math.PI / 2;
     roomGroup.add(entryRack);
     const steelMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
     [0.06, 0.55, 1.02, 1.48].forEach((sy) => addBox(0.95, 0.03, 0.46, steelMat, 0, sy, 0, entryRack));
