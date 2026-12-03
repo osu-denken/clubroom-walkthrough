@@ -188,16 +188,17 @@
     // 3. 縦長の部室建築＆什器レイアウト（幅3.8m × 奥行き10.6m）
     // ==========================================
     const ROOM_W = 3.8;
-    const ROOM_D = 10.6;
+    const ROOM_D = 7.95;
     const ROOM_H = 2.85;
     const halfW = ROOM_W / 2;
     const halfD = ROOM_D / 2;
-    // パノラマ写真に合わせ、部屋の奥行きだけを少し圧縮する
-    const ROOM_DEPTH_SCALE = 0.82;
-    const worldHalfD = halfD * ROOM_DEPTH_SCALE;
+    // 入口側の位置は維持し、奥の壁だけを本棚のすぐ後ろまで近づける
+    const ROOM_Z_OFFSET = (10.6 - ROOM_D) / 2;
+    const worldMinZ = -halfD + ROOM_Z_OFFSET;
+    const worldMaxZ = halfD + ROOM_Z_OFFSET;
 
     const roomGroup = new THREE.Group();
-    roomGroup.scale.z = ROOM_DEPTH_SCALE;
+    roomGroup.position.z = ROOM_Z_OFFSET;
     scene.add(roomGroup);
 
     // 床・天井・4面壁
@@ -549,7 +550,7 @@
     // 4. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
     // ==========================================
     const playerGroup = new THREE.Group();
-    playerGroup.position.set(0.0, 0, 3.0);
+    playerGroup.position.set(0.0, 0, 3.0 + ROOM_Z_OFFSET);
     playerGroup.rotation.y = Math.PI; // 部屋の奥(-Z)向きでスタート
     scene.add(playerGroup);
 
@@ -1356,16 +1357,16 @@
       { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 },   // 機材ラック＋本棚
 
     ];
-    // 部屋と同じ奥行き比率で当たり判定も圧縮する
+    // 家具自体は縮めず、部屋と同じ量だけ当たり判定を奥行き方向へ移動
     colliders.forEach((c) => {
-      c.minZ *= ROOM_DEPTH_SCALE;
-      c.maxZ *= ROOM_DEPTH_SCALE;
+      c.minZ += ROOM_Z_OFFSET;
+      c.maxZ += ROOM_Z_OFFSET;
     });
 
     function resolveCollisions(pos) {
       const r = 0.26;
       pos.x = THREE.MathUtils.clamp(pos.x, -halfW + r, halfW - r);
-      pos.z = THREE.MathUtils.clamp(pos.z, -worldHalfD + r, worldHalfD - r);
+      pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
       for (const c of colliders) {
         if (pos.x + r > c.minX && pos.x - r < c.maxX && pos.z + r > c.minZ && pos.z - r < c.maxZ) {
           const penLeft = (pos.x + r) - c.minX;
@@ -1493,7 +1494,7 @@
           tmpHeadPos.z + Math.cos(frontYaw) * dist2
         );
         tmpCamPos.x = THREE.MathUtils.clamp(tmpCamPos.x, -halfW + 0.22, halfW - 0.22);
-        tmpCamPos.z = THREE.MathUtils.clamp(tmpCamPos.z, -worldHalfD + 0.22, worldHalfD - 0.22);
+        tmpCamPos.z = THREE.MathUtils.clamp(tmpCamPos.z, worldMinZ + 0.22, worldMaxZ - 0.22);
         camera.position.copy(tmpCamPos);
         camera.lookAt(tmpHeadPos.x, playerGroup.position.y + avatarHeight * 0.62, tmpHeadPos.z);
       } else {
