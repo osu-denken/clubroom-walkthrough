@@ -1,2 +1,28 @@
 # clubroom-walkthrough
 部室をThree.jsで再現して歩けるだけのAI Slopこんてんつ
+
+## モニター内のブラウザで別タブのリンクを開く
+
+部室のモニターに表示したサイトで `target="_blank"` のリンクや `window.open` を使用すると、通常はブラウザの別タブで開く。別ドメインのページの中身はブラウザの制限により親ページから操作できないため、表示するサイト側に次のスクリプトを追加する。追加すると、モニター内の新しいタブで開く。
+
+```html
+<script>
+  // 部室ウォークスルーのモニター内に表示されている場合だけ、別タブで開く操作を親ページへ通知する
+  if (window.top !== window) {
+    const openInMonitor = (url) => window.parent.postMessage({ type: 'clubroom:open', url: String(url) }, '*');
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (a && (a.target === '_blank' || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        openInMonitor(a.href);
+      }
+    }, true);
+    window.open = (url) => {
+      if (url) openInMonitor(new URL(url, location.href).href);
+      return null;
+    };
+  }
+</script>
+```
+
+ウォークスルー側は、モニター内に表示しているページからの通知だけを受け付ける。

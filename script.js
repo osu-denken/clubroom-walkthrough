@@ -2726,7 +2726,8 @@
         showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
       }
       if (e.code === 'Escape') {
-        if (monitorOpen) closeMonitor();
+        if (monitorOpen && monitorFullscreen) setMonitorFullscreen(false);
+        else if (monitorOpen) closeMonitor();
         else if (photoMode) togglePhotoMode();
         else hideInspect();
       }
@@ -2782,6 +2783,7 @@
       <button data-tab="code">コード</button>
       <button data-tab="desktop">デスクトップ</button>
       <button data-newtab>モニター内で新しいタブ</button>
+      <button data-fullscreen>全画面</button>
       <button data-close>戻る [ESC]</button>`;
     monitorBar.querySelectorAll('button').forEach((b) => {
       b.style.cssText = 'background:#334155;color:#f1f5f9;border-radius:9px;padding:6px 12px;';
@@ -2874,7 +2876,11 @@
       const frame = document.createElement('iframe');
       frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:#fff;';
       frame.setAttribute('referrerpolicy', 'no-referrer');
-      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms');
+      // サイト内の動画などが使う全画面表示を許可する
+      frame.setAttribute('allow', 'fullscreen');
+      frame.setAttribute('allowfullscreen', '');
+      // ブラウザゲームがマウスを固定（ポインターロック）できるよう許可する
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-pointer-lock');
       const tab = { frame, url, title: '' };
       frame.addEventListener('load', () => hookFrame(tab));
       frame.src = url;
@@ -2889,6 +2895,19 @@
       browserTabs.splice(i, 1);
       activateBrowserTab(browserTabs[Math.min(i, browserTabs.length - 1)] || null);
     }
+    // サイト側から「この URL を新しいタブで開きたい」と知らされたら、モニター内のタブで開く。
+    // 別ドメインのページの中身には触れられないため、サイト側に送信用のスクリプトを入れてもらう方式にしている
+    // （送信側のスクリプトは README を参照）
+    window.addEventListener('message', (e) => {
+      const data = e.data;
+      if (!data || data.type !== 'clubroom:open' || typeof data.url !== 'string') return;
+      if (!browserTabs.some((t) => t.frame.contentWindow === e.source)) return; // モニター内のページからだけ受け付ける
+      try {
+        const url = new URL(data.url, e.origin).href;
+        if (!/^https?:/i.test(url)) return;
+        openBrowserTab(url);
+      } catch (err) {}
+    });
     addressForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const url = normalizeUrl(addressForm.url.value);
@@ -2910,6 +2929,40 @@
     screenEl.addEventListener('keyup', (e) => e.stopPropagation());
     monitorBar.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setMonitorTab(b.dataset.tab)));
     monitorBar.querySelector('[data-close]').addEventListener('click', () => closeMonitor());
+    // 全画面: タブとアドレス欄を隠し、ページをモニター画面いっぱいに表示する
+    let monitorFullscreen = false;
+    const fullscreenBtn = monitorBar.querySelector('[data-fullscreen]');
+    function setMonitorFullscreen(on) {
+      monitorFullscreen = on;
+      fullscreenBtn.textContent = on ? '全画面を終了' : '全画面';
+      fullscreenBtn.style.background = on ? '#2563eb' : '#334155';
+      browserTabsEl.style.display = on ? 'none' : 'flex';
+      addressForm.style.display = on ? 'none' : 'flex';
+      if (on) {
+        // 入力がページ側へ移ると ESC がこちらに届かない。ブラウザの全画面表示は ESC で必ず解除されるため、
+        // ページ全体を全画面にしておき、その解除をきっかけに元へ戻す
+        // Keyboard Lock API に対応したブラウザ（Chrome・Edge）では ESC を確保し、短押しはページ（ゲーム）へ渡す。
+        // この状態では ESC の長押しだけが全画面の解除になる
+        const canLockEsc = !!(navigator.keyboard && navigator.keyboard.lock);
+        const req = document.documentElement.requestFullscreen
+          ? document.documentElement.requestFullscreen()
+          : Promise.reject(new Error('fullscreen unsupported'));
+        req.then(() => (canLockEsc ? navigator.keyboard.lock(['Escape']) : null)).catch(() => {});
+        // マウスとキーボードの入力をページ（ゲームなど）へ移す
+        if (activeBrowserTab) activeBrowserTab.frame.focus();
+        showToast(canLockEsc
+          ? '全画面中は入力がモニター内のページに入ります。ESC を長押しすると戻ります'
+          : '全画面中は入力がモニター内のページに入ります。ESC で戻ります', 4500);
+      } else {
+        if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        window.focus();
+      }
+    }
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && monitorFullscreen) setMonitorFullscreen(false);
+    });
+    fullscreenBtn.addEventListener('click', () => setMonitorFullscreen(!monitorFullscreen));
     monitorBar.querySelector('[data-newtab]').addEventListener('click', () => {
       setMonitorTab('site');
       openBrowserTab(SITE_URL);
@@ -2962,6 +3015,7 @@
       setMonitorTab('site');
     }
     function closeMonitor() {
+      if (monitorFullscreen) setMonitorFullscreen(false);
       monitorOpen = false;
       uiModal = photoMode;
       monitorBar.style.display = 'none';
