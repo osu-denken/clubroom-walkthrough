@@ -224,10 +224,23 @@
     rightWall.position.set(halfW, ROOM_H / 2, 0);
     roomGroup.add(rightWall);
 
-    const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wallMat);
-    frontWall.rotation.y = Math.PI;
-    frontWall.position.set(0, ROOM_H / 2, halfD);
-    roomGroup.add(frontWall);
+    // 入口側の壁は、ドア1枚分の開口を空けて左右と上部に分割する
+    const doorCenterX = -0.25;
+    const doorWidth = 1.52;
+    const doorHeight = 2.12;
+    const leftWallWidth = doorCenterX - doorWidth / 2 + halfW;
+    const rightWallWidth = halfW - (doorCenterX + doorWidth / 2);
+    const frontWallParts = [
+      { width: leftWallWidth, x: -halfW + leftWallWidth / 2, height: ROOM_H, y: ROOM_H / 2 },
+      { width: rightWallWidth, x: doorCenterX + doorWidth / 2 + rightWallWidth / 2, height: ROOM_H, y: ROOM_H / 2 },
+      { width: doorWidth, x: doorCenterX, height: ROOM_H - doorHeight, y: doorHeight + (ROOM_H - doorHeight) / 2 }
+    ];
+    frontWallParts.forEach(({ width, x, height, y }) => {
+      const segment = new THREE.Mesh(new THREE.PlaneGeometry(width, height), wallMat);
+      segment.rotation.y = Math.PI;
+      segment.position.set(x, y, halfD);
+      roomGroup.add(segment);
+    });
 
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wallMat);
     backWall.position.set(0, ROOM_H / 2, -halfD);
@@ -277,7 +290,7 @@
     const doorGroup = new THREE.Group();
     doorGroup.position.set(-0.25, 0, halfD - 0.03);
     roomGroup.add(doorGroup);
-    addBox(1.52, 2.12, 0.06, 0xdbe0e6, 0, 1.06, 0, doorGroup);
+    addBox(doorWidth, doorHeight, 0.06, 0xdbe0e6, 0, doorHeight / 2, 0, doorGroup);
     addBox(0.02, 2.10, 0.07, 0x94a3b8, 0.14, 1.05, 0, doorGroup); // 扉合わせ目
     addBox(0.14, 1.25, 0.07, 0x1e293b, 0.34, 1.15, 0, doorGroup); // 縦長スリット窓
     addBox(0.04, 0.16, 0.08, 0x334155, 0.22, 1.02, -0.02, doorGroup); // ドアノブ
@@ -377,6 +390,27 @@
     addMonitor(deskSub, -0.14, -0.32, 0.12, 0.56, 0.34, codeScreenTex);
     addBox(0.14, 0.24, 0.12, 0x92400e, -0.16, 0.86, 0.64, deskSub); // 木製スピーカー
     addChair(-0.82, 2.20, 0.2);
+
+    // 2つのPCデスクの間にある低いネットワーク機器用テーブル
+    const networkTable = new THREE.Group();
+    networkTable.position.set(-1.48, 0, 1.265);
+    roomGroup.add(networkTable);
+    const networkTableMat = new THREE.MeshLambertMaterial({ map: woodTex });
+    addBox(0.58, 0.035, 0.46, networkTableMat, 0, 0.48, 0, networkTable);
+    const networkLegMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    [[-0.24, -0.18], [0.24, -0.18], [-0.24, 0.18], [0.24, 0.18]].forEach(([x, z]) => {
+      addBox(0.035, 0.46, 0.035, networkLegMat, x, 0.23, z, networkTable);
+    });
+    // ルーター
+    addBox(0.24, 0.055, 0.16, 0x334155, -0.10, 0.525, -0.08, networkTable);
+    addBox(0.012, 0.18, 0.012, 0x1e293b, -0.19, 0.63, -0.13, networkTable);
+    addBox(0.012, 0.18, 0.012, 0x1e293b, -0.01, 0.63, -0.13, networkTable);
+    // スイッチングハブとポート・リンクランプ
+    addBox(0.26, 0.045, 0.12, 0x64748b, 0.12, 0.525, 0.12, networkTable);
+    for (let i = 0; i < 8; i++) {
+      addBox(0.012, 0.012, 0.012, 0x1e293b, 0.025 + i * 0.027, 0.55, 0.055, networkTable);
+      addBox(0.009, 0.009, 0.009, i % 3 === 0 ? 0x22c55e : 0xeab308, 0.025 + i * 0.027, 0.55, 0.035, networkTable);
+    }
 
     // 3. KODE 3連モニターメインデスク (Z = +0.20)
     const deskMain = createDesk(2.15, 0.78, -1.49, 0.20);
@@ -1303,8 +1337,9 @@
     // 簡易当たり判定ボックス（壁＆大型什器）
     const colliders = [
       // 左壁沿いデスク・ロッカー
-      { minX: -1.9, maxX: -1.05, minZ: 1.5, maxZ: 3.0 },   // 2連デスク
-      { minX: -1.9, maxX: -1.05, minZ: -0.9, maxZ: 1.3 },  // KODE 3連デスク
+      { minX: -1.9, maxX: -1.05, minZ: 1.5, maxZ: 3.0 },   // 入口側PCデスク
+      { minX: -1.9, maxX: -1.05, minZ: -0.9, maxZ: 1.0 },  // 奥側PCデスク
+      { minX: -1.82, maxX: -1.14, minZ: 1.0, maxZ: 1.53 }, // 低いネットワーク機器テーブル
       { minX: -1.9, maxX: -1.20, minZ: -2.25, maxZ: -1.25 }, // ロッカー
       // 右壁沿いテーブル・冷蔵庫・ラック・本棚
       { minX: 1.12, maxX: 1.9, minZ: 1.65, maxZ: 3.25 },   // 白テーブル
