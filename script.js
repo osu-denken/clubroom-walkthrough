@@ -251,7 +251,8 @@
     [
       [0.03, 0.08, ROOM_D, -halfW + 0.015, 0.04, 0],
       [0.03, 0.08, ROOM_D, halfW - 0.015, 0.04, 0],
-      [ROOM_W, 0.08, 0.03, 0, 0.04, halfD - 0.015],
+      [leftWallWidth, 0.08, 0.03, -halfW + leftWallWidth / 2, 0.04, halfD - 0.015],
+      [rightWallWidth, 0.08, 0.03, doorCenterX + doorWidth / 2 + rightWallWidth / 2, 0.04, halfD - 0.015],
       [ROOM_W, 0.08, 0.03, 0, 0.04, -halfD + 0.015]
     ].forEach(([w, h, d, x, y, z]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), baseMat);
