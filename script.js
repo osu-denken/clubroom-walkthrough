@@ -192,8 +192,12 @@
     const ROOM_H = 2.85;
     const halfW = ROOM_W / 2;
     const halfD = ROOM_D / 2;
+    // パノラマ写真に合わせ、部屋の奥行きだけを少し圧縮する
+    const ROOM_DEPTH_SCALE = 0.82;
+    const worldHalfD = halfD * ROOM_DEPTH_SCALE;
 
     const roomGroup = new THREE.Group();
+    roomGroup.scale.z = ROOM_DEPTH_SCALE;
     scene.add(roomGroup);
 
     // 床・天井・4面壁
@@ -545,7 +549,7 @@
     // 4. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
     // ==========================================
     const playerGroup = new THREE.Group();
-    playerGroup.position.set(0.0, 0, 3.6);
+    playerGroup.position.set(0.0, 0, 3.0);
     playerGroup.rotation.y = Math.PI; // 部屋の奥(-Z)向きでスタート
     scene.add(playerGroup);
 
@@ -1352,11 +1356,16 @@
       { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 },   // 機材ラック＋本棚
 
     ];
+    // 部屋と同じ奥行き比率で当たり判定も圧縮する
+    colliders.forEach((c) => {
+      c.minZ *= ROOM_DEPTH_SCALE;
+      c.maxZ *= ROOM_DEPTH_SCALE;
+    });
 
     function resolveCollisions(pos) {
       const r = 0.26;
       pos.x = THREE.MathUtils.clamp(pos.x, -halfW + r, halfW - r);
-      pos.z = THREE.MathUtils.clamp(pos.z, -halfD + r, halfD - r);
+      pos.z = THREE.MathUtils.clamp(pos.z, -worldHalfD + r, worldHalfD - r);
       for (const c of colliders) {
         if (pos.x + r > c.minX && pos.x - r < c.maxX && pos.z + r > c.minZ && pos.z - r < c.maxZ) {
           const penLeft = (pos.x + r) - c.minX;
@@ -1484,7 +1493,7 @@
           tmpHeadPos.z + Math.cos(frontYaw) * dist2
         );
         tmpCamPos.x = THREE.MathUtils.clamp(tmpCamPos.x, -halfW + 0.22, halfW - 0.22);
-        tmpCamPos.z = THREE.MathUtils.clamp(tmpCamPos.z, -halfD + 0.22, halfD - 0.22);
+        tmpCamPos.z = THREE.MathUtils.clamp(tmpCamPos.z, -worldHalfD + 0.22, worldHalfD - 0.22);
         camera.position.copy(tmpCamPos);
         camera.lookAt(tmpHeadPos.x, playerGroup.position.y + avatarHeight * 0.62, tmpHeadPos.z);
       } else {
