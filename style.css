@@ -52,3 +52,8 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
       pointer-events: none;
     }
+
+    /* 写真モード: 画面と撮影ボタン以外を隠す */
+    body.photo-mode > *:not(#canvas-container):not(#photo-bar) {
+      visibility: hidden !important;
+    }

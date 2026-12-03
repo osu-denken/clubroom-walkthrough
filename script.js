@@ -15,7 +15,13 @@
     // 近距離まで寄っても欠けないよう near を小さくし、far は部屋の大きさに合わせて精度を確保する
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.02, 30);
     // 視野角: 横長画面は垂直60°、縦長画面は水平60°を下回らないよう垂直視野角を広げる（上限90°）
-    const BASE_VFOV = 60;
+    // 視点ごとの垂直視野角。広角ほど顔の中央（鼻先）が大きく写り、輪郭が引き伸ばされる。
+    // ポートレート撮影で好まれる中望遠（35mm判 85mm 前後 ≒ 垂直16°）に寄せるほど顔の歪みが減るが、
+    // 狭い部室では引きが取れないため、顔を見る2人称は35°、追従する3人称は45°とし、
+    // 視野角を狭めた分だけカメラを離して写る大きさを保つ。
+    const VIEW_VFOV = { 1: 60, 2: 35, 3: 45 };
+    const REFERENCE_VFOV = 60; // camDist はこの視野角での距離として扱う
+    let BASE_VFOV = VIEW_VFOV[3];
     const MIN_HFOV = 60;
     let zoomFovScale = 1; // 1人称のズーム倍率（視野角を狭めて拡大）
     function updateCameraFov() {
@@ -28,6 +34,108 @@
     }
     updateCameraFov();
 
+    // ==========================================
+    // デバッグ表示（URL に ?debug または #debug を付けると有効）
+    // ==========================================
+    const DEBUG = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
+    const debugEntries = [];
+    let debugTextArea = null;
+    let debugRefreshQueued = false;
+    function debugLog(kind, data) {
+      if (!DEBUG) return;
+      debugEntries.push({ kind, ...data });
+      console.log('[debug]', kind, data);
+      // 大量に記録してもまとめて1回だけ書き換える
+      if (debugTextArea && !debugRefreshQueued) {
+        debugRefreshQueued = true;
+        requestAnimationFrame(() => {
+          debugRefreshQueued = false;
+          debugTextArea.value = buildDebugSummary();
+        });
+      }
+    }
+    function buildDebugText() {
+      const env = {
+        userAgent: navigator.userAgent,
+        viewport: `${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}`,
+        three: THREE.REVISION,
+        maxAnisotropy: renderer.capabilities.getMaxAnisotropy()
+      };
+      return ['```json', JSON.stringify({ env, entries: debugEntries }, null, 2), '```'].join(String.fromCharCode(10));
+    }
+    // 貼り付けやすい要約（1材質1行）
+    function buildDebugSummary() {
+      const NL = String.fromCharCode(10);
+      const lines = [`env: three r${THREE.REVISION} / ${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`];
+      for (const e of debugEntries) {
+        if (e.kind === 'files') {
+          lines.push(`files: ${e.files.length}件 / images: ${[...new Set(e.images)].join(', ')}`);
+          lines.push('mat: ' + Object.entries(e.matFiles).map(([k, v]) => `${k}(${v.tex || '?'},${v.renderMode || '?'}${v.cull != null ? ',cull' + v.cull : ''}${v.cutoff != null ? ',cut' + v.cutoff : ''})`).join(', '));
+        } else if (e.kind === 'material') {
+          lines.push(`M ${e.mesh} / ${e.material} -> ${e.texture || 'なし'} [${e.textureSource}] ${e.renderMode}${e.originalTransparent ? ' 元透過' : ''}${e.originalMaps.length ? ' 元:' + e.originalMaps.map((m) => m.split('=')[0]).join('+') : ''}`);
+        } else if (e.kind === 'meshes') {
+          lines.push('meshes: ' + e.list.join(', '));
+        } else if (e.kind === 'loaded') {
+          lines.push(`loaded: ${e.file} / pool: ${e.texturePool.join(', ')}`);
+        } else if (e.kind === 'error' || e.kind === 'textureError') {
+          lines.push(`ERROR ${e.message || ''} ${e.at || e.url || ''}`);
+        } else {
+          lines.push(`${e.kind}: ${JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'kind')))}`);
+        }
+      }
+      return ['```', ...lines, '```'].join(NL);
+    }
+    function setupDebugPanel() {
+      if (!DEBUG) return;
+      const panel = document.createElement('div');
+      panel.style.cssText = 'position:fixed;top:64px;right:12px;z-index:50;width:min(460px,calc(100vw - 32px));background:rgba(15,23,42,.92);color:#e2e8f0;border-radius:12px;padding:10px;font:12px/1.4 monospace;display:flex;flex-direction:column;gap:6px;';
+      const bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:6px;align-items:center;';
+      const title = document.createElement('span');
+      title.textContent = 'デバッグログ';
+      title.style.flex = '1';
+      const mkBtn = (label, fn) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.style.cssText = 'background:#2563eb;color:#fff;border-radius:8px;padding:3px 10px;';
+        b.addEventListener('click', fn);
+        return b;
+      };
+      debugTextArea = document.createElement('textarea');
+      debugTextArea.readOnly = true;
+      debugTextArea.style.cssText = 'width:100%;height:40vh;background:#020617;color:#e2e8f0;border-radius:8px;padding:6px;font:11px/1.35 monospace;';
+      const copyBtn = mkBtn('コピー', async () => {
+        debugTextArea.value = buildDebugSummary();
+        try {
+          await navigator.clipboard.writeText(debugTextArea.value);
+        } catch (e) {
+          debugTextArea.select();
+          document.execCommand('copy');
+        }
+        copyBtn.textContent = 'コピー済み';
+        setTimeout(() => { copyBtn.textContent = 'コピー'; }, 1500);
+      });
+      const hideBtn = mkBtn('閉じる', () => {
+        const hidden = debugTextArea.style.display === 'none';
+        debugTextArea.style.display = hidden ? '' : 'none';
+        hideBtn.textContent = hidden ? '閉じる' : '開く';
+      });
+      // パネル上の操作で視点やキー操作が反応しないようにする
+      ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach((ev) => panel.addEventListener(ev, (e) => e.stopPropagation()));
+      // 詳細（JSON 全体）はコンソールとこのボタンから取得する
+      const fullBtn = mkBtn('詳細', async () => {
+        debugTextArea.value = buildDebugText();
+        try { await navigator.clipboard.writeText(debugTextArea.value); } catch (e) {}
+        fullBtn.textContent = '詳細コピー済み';
+        setTimeout(() => { fullBtn.textContent = '詳細'; }, 1500);
+      });
+      bar.append(title, copyBtn, fullBtn, hideBtn);
+      panel.append(bar, debugTextArea);
+      document.body.appendChild(panel);
+      window.addEventListener('error', (e) => debugLog('error', { message: e.message, at: `${e.filename}:${e.lineno}:${e.colno}` }));
+      debugTextArea.value = buildDebugSummary();
+    }
+
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -36,6 +144,7 @@
     // 影を落とすオブジェクトがないため、シャドウマップの描画は行わない
     renderer.shadowMap.enabled = false;
     container.appendChild(renderer.domElement);
+    setupDebugPanel();
 
     // 蛍光灯の付いた部室らしい均一で明るいライティング（天井も暗くならない設定）
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);
@@ -105,7 +214,7 @@
       }
     });
 
-    // KODEモニター画面
+    // デスクトップ画面（大学名・部名）
     const kodeScreenTex = makeCanvasTexture(512, 288, (ctx, w, h) => {
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(0, 0, w, h);
@@ -113,15 +222,13 @@
       ctx.fillRect(0, 0, w, 22);
       ctx.fillStyle = '#3b82f6';
       ctx.fillRect(16, 6, 80, 10);
-      ctx.fillStyle = '#1d4ed8';
-      ctx.font = 'bold 54px Inter, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('KODE', w / 2, h / 2 + 12);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2 + 52, 16, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 26px "Noto Sans JP", sans-serif';
+      ctx.fillText('大阪産業大学', w / 2, h / 2 - 14);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = 'bold 40px "Noto Sans JP", sans-serif';
+      ctx.fillText('電子計算研究部', w / 2, h / 2 + 34);
     });
 
     // サブPC画面（エディタ・Web）
@@ -137,7 +244,7 @@
       }
     });
 
-    // ロッカーの黄色い掲示紙
+    // サーバーラックの黄色い掲示紙
     const yellowPosterTex = makeCanvasTexture(256, 320, (ctx, w, h) => {
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(0, 0, w, h);
@@ -181,8 +288,8 @@
       ctx.strokeRect(24, 40, 120, 75);
       ctx.strokeRect(110, 135, 115, 85);
       ctx.fillStyle = '#1e293b';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('モノや', 36, 265);
+      ctx.font = 'bold 20px "Noto Sans JP", sans-serif';
+      ctx.fillText('電子計算研究部', 28, 265);
       ctx.fillStyle = '#475569';
       ctx.fillRect(28, 285, 160, 6);
       ctx.fillRect(28, 302, 130, 6);
@@ -198,6 +305,9 @@
     const halfD = ROOM_D / 2;
     // 入口側の位置は維持し、奥の壁だけを本棚のすぐ後ろまで近づける
     const ROOM_Z_OFFSET = (10.6 - ROOM_D) / 2;
+    // 家具の座標は奥行き10.6 m の部屋で決めたため、入口側の家具が手前壁の外へはみ出していた。
+    // 家具全体を奥へずらして、入口側のはみ出しと窓側の空きを解消する（入口横のメタルラックは除く）
+    const FURNITURE_SHIFT_Z = -0.9;
     const worldMinZ = -halfD + ROOM_Z_OFFSET;
     const worldMaxZ = halfD + ROOM_Z_OFFSET;
 
@@ -318,6 +428,8 @@
       return mesh;
     }
 
+    const furnitureStartIndex = roomGroup.children.length;
+
     // --- A. 入口側（手前壁 Z = +halfD） ---
     const doorGroup = new THREE.Group();
     doorGroup.position.set(-0.25, 0, halfD - 0.03);
@@ -392,6 +504,7 @@
       });
       return g;
     }
+    const monitorScreens = []; // 実際に画面を表示できるモニターの画面メッシュ
     function addMonitor(parent, x, z, rotY, w, h, screenTex = null) {
       const mg = new THREE.Group();
       mg.position.set(x, 0.738, z);
@@ -406,13 +519,15 @@
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.03, h - 0.03), scrMat);
       scr.rotation.y = Math.PI / 2;
       scr.position.set(0.027, 0.14 + h / 2, 0);
+      scr.userData.screenSize = [w - 0.03, h - 0.03];
       mg.add(scr);
+      monitorScreens.push(scr);
     }
     // 座れる椅子の一覧（座面中心・座面の高さ・座る向き）
     const seats = [];
-    function addChair(x, z, rotY, backColor = 0x1e293b) {
-      // 背もたれはローカル -X 側にあるため、座る人はローカル +X を向く
-      seats.push({ x, z, seatY: 0.47, faceYaw: Math.atan2(Math.cos(rotY), -Math.sin(rotY)) });
+    function addChair(x, z, rotY, backColor = 0x1e293b, label = '椅子', hasMonitor = false) {
+      // 机（-X 側）に向かって座れるよう、背もたれをローカル +X 側に置き、座る人はローカル -X を向く
+      seats.push({ x, z: z + FURNITURE_SHIFT_Z, seatY: 0.47, faceYaw: Math.atan2(-Math.cos(rotY), Math.sin(rotY)), label, hasMonitor });
       const cg = new THREE.Group();
       cg.position.set(x, 0, z);
       cg.rotation.y = rotY;
@@ -420,14 +535,14 @@
       addBox(0.42, 0.03, 0.42, 0x111827, 0, 0.02, 0, cg);
       addBox(0.05, 0.40, 0.05, 0x111827, 0, 0.22, 0, cg);
       addBox(0.46, 0.06, 0.44, 0x1f2937, 0, 0.44, 0, cg);
-      addBox(0.06, 0.46, 0.42, backColor, -0.20, 0.70, 0, cg);
+      addBox(0.06, 0.46, 0.42, backColor, 0.20, 0.70, 0, cg);
     }
 
     const deskSub = createDesk(1.40, 0.72, -1.52, 2.25);
     addMonitor(deskSub, -0.14, 0.30, -0.12, 0.56, 0.34, codeScreenTex);
     addMonitor(deskSub, -0.14, -0.32, 0.12, 0.56, 0.34, codeScreenTex);
     addBox(0.14, 0.24, 0.12, 0x92400e, -0.16, 0.86, 0.64, deskSub); // 木製スピーカー
-    addChair(-0.82, 2.20, 0.2);
+    addChair(-0.82, 2.20, 0.2, 0x1e293b, '2連モニターの席', true);
 
     // 2つのPCデスクの間にある低いネットワーク機器用テーブル
     // 机同士の隙間に収まるよう奥行きを抑え、天板は濃いグレーにする
@@ -450,9 +565,9 @@
       addBox(0.009, 0.009, 0.009, i % 3 === 0 ? 0x22c55e : 0xeab308, 0.055 + i * 0.024, 0.55, -0.012, networkTable);
     }
 
-    // 3. KODE 3連モニターメインデスク (Z = +0.20)
+    // 3. 3連モニターのメインデスク (Z = +0.20)
     const deskMain = createDesk(2.15, 0.78, -1.49, 0.20);
-    // 奥側：KODE白画面＋Webカメラ
+    // 奥側：大学名・部名のデスクトップ画面＋Webカメラ
     addMonitor(deskMain, -0.14, -0.68, 0.14, 0.62, 0.36, kodeScreenTex);
     addBox(0.04, 0.03, 0.09, 0x1e293b, -0.12, 1.25, -0.68, deskMain);
     // 中央：湾曲モニター
@@ -472,14 +587,18 @@
     wallA4.rotation.y = Math.PI / 2;
     wallA4.position.set(-halfW + 0.01, 1.56, -0.45);
     wallSides.left.add(wallA4);
-    addChair(-0.78, -0.35, -0.25);
+    addChair(-0.78, -0.35, -0.25, 0x1e293b, '3連モニターの席', true);
 
-    // 4. グレーのスチールロッカー（黄色い掲示紙2枚・上の白い箱・オリーブ色ジャケット掛けチェア）(Z = -1.75)
+    // 4. サーバーラック（黄色い掲示紙2枚・上の白い箱・オリーブ色ジャケット掛けチェア）(Z = -1.75)
     const lockerGroup = new THREE.Group();
     lockerGroup.position.set(-1.55, 0, -1.75);
     roomGroup.add(lockerGroup);
     addBox(0.56, 1.82, 0.90, 0xcbd5e1, 0, 0.91, 0, lockerGroup);
-    addBox(0.02, 1.76, 0.02, 0x64748b, 0.285, 0.91, 0, lockerGroup); // 中央扉ライン
+    addBox(0.02, 1.76, 0.02, 0x64748b, 0.285, 0.91, 0, lockerGroup); // 前扉の合わせ目
+    // 機器のランプ
+    [0x22c55e, 0x22c55e, 0xf59e0b, 0x3b82f6].forEach((col, i) => {
+      addBox(0.012, 0.018, 0.018, col, 0.288, 1.62, -0.36 + i * 0.05, lockerGroup);
+    });
     addBox(0.38, 0.22, 0.34, 0xf8fafc, 0.04, 1.93, -0.20, lockerGroup); // 上の白い箱
     const poster1 = new THREE.Mesh(
       new THREE.PlaneGeometry(0.24, 0.30),
@@ -496,9 +615,9 @@
     poster2.position.set(0.286, 0.94, 0.22);
     lockerGroup.add(poster2);
     // オリーブ色ジャケットが掛かったチェア
-    addChair(-0.95, -1.32, 0.55, 0x4d5d32);
+    addChair(-0.95, -1.32, 0.55, 0x4d5d32, 'ジャケットの掛かった椅子');
 
-    // 5. ロッカーの奥：白い扇風機・ネットワークラック・ロールスクリーン窓 (Z = -2.85)
+    // 5. サーバーラックの奥：白い扇風機・ネットワークラック・ロールスクリーン窓 (Z = -2.85)
     const fanGroup = new THREE.Group();
     fanGroup.position.set(-1.62, 0, -2.52);
     roomGroup.add(fanGroup);
@@ -578,6 +697,12 @@
     // 奥窓ロールスクリーン
     addBox(1.50, 1.35, 0.04, 0xf8fafc, -0.45, 1.75, -halfD + 0.03, wallSides.back);
 
+    roomGroup.children.slice(furnitureStartIndex).forEach((obj) => {
+      if (obj === entryRack || Object.values(wallSides).includes(obj)) return;
+      obj.position.z += FURNITURE_SHIFT_Z;
+    });
+    wallA4.position.z += FURNITURE_SHIFT_Z;
+
     // ==========================================
     // 4. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
     // ==========================================
@@ -644,6 +769,7 @@
 
     let currentVrm = null;
     let riggedBones = null;
+    let browOverlays = []; // 透け眉の重ね描きメッシュ（正面から見ているときだけ表示）
     let avatarHeight = 1.56;
     let loadedTexturePool = [];
     let clothTextureIndex = 0;
@@ -669,9 +795,24 @@
       }
       if (currentAvatarRoot) {
         playerGroup.remove(currentAvatarRoot);
+        // 前のアバターのジオメトリ・マテリアル・テクスチャを GPU から解放する
+        currentAvatarRoot.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+          mats.forEach((m) => {
+            Object.values(m).forEach((v) => { if (v && v.isTexture) v.dispose(); });
+            m.dispose();
+          });
+        });
         currentAvatarRoot = null;
       }
+      sharedTexCache.forEach((t) => t.dispose());
+      sharedTexCache.clear();
+      // 前のアバターの Blob URL だけを解放する（読み込み中の新しいアバター分は残す）
+      staleObjectUrls.forEach((u) => URL.revokeObjectURL(u));
+      staleObjectUrls = [];
       riggedBones = null;
+      browOverlays = [];
       loadedTexturePool = [];
       clothMaterialTargets = [];
       clothTextureIndex = 0;
@@ -679,12 +820,16 @@
     }
 
     btnResetAvatar.addEventListener('click', () => {
+      if (isLoadingAvatar) return;
+      staleObjectUrls = staleObjectUrls.concat(avatarObjectUrls);
+      avatarObjectUrls = [];
       clearCustomModel();
       currentAvatarRoot = buildDefaultAvatar();
       playerGroup.add(currentAvatarRoot);
       avatarHeight = 1.56;
       avatarNameLabel.textContent = '標準アバター';
       btnResetAvatar.classList.add('hidden');
+      clearAvatarSession();
       showToast('標準アバターに戻しました');
     });
 
@@ -695,7 +840,7 @@
     const sharedTexCache = new Map();
     function getCachedTexture(dataUrl) {
       if (!sharedTexCache.has(dataUrl)) {
-        const t = sharedTexLoader.load(dataUrl);
+        const t = sharedTexLoader.load(dataUrl, undefined, undefined, () => debugLog('textureError', { url: dataUrl.slice(0, 60) }));
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = renderer.capabilities.getMaxAnisotropy();
         sharedTexCache.set(dataUrl, t);
@@ -715,15 +860,14 @@
         cvs.height = height;
         const ctx = cvs.getContext('2d');
         const imgData = ctx.createImageData(width, height);
+        const rowBytes = width * 4;
         for (let y = 0; y < height; y++) {
-          const srcRow = (height - 1 - y) * width * 4;
-          const dstRow = y * width * 4;
-          for (let x = 0; x < width * 4; x++) {
-            imgData.data[dstRow + x] = data[srcRow + x];
-          }
+          const srcRow = (height - 1 - y) * rowBytes;
+          imgData.data.set(data.subarray(srcRow, srcRow + rowBytes), y * rowBytes);
         }
         ctx.putImageData(imgData, 0, 0);
-        return cvs.toDataURL('image/png');
+        const out = await new Promise((resolve) => cvs.toBlob(resolve, 'image/png'));
+        return out ? trackObjectUrl(out) : '';
       } catch (e) {
         return '';
       }
@@ -738,47 +882,193 @@
       return 'image/png';
     }
 
-    async function optimizeImageBlobToDataURL(blob, mime, maxDim = 2048) {
+    // ==========================================
+    // 読み込んだアバターの保管（ブラウザを閉じるまで、最長24時間）
+    // ファイル本体は IndexedDB に置き、ブラウザ終了で消えるセッション Cookie を目印にする。
+    // 起動時に Cookie がなければブラウザが再起動されたとみなし、保管分を削除する
+    // ==========================================
+    const AVATAR_DB = 'clubroom-walkthrough';
+    const AVATAR_STORE = 'avatar';
+    const AVATAR_COOKIE = 'clubroom_avatar_session';
+    const AVATAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+    function openAvatarDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(AVATAR_DB, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(AVATAR_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function avatarDbRun(mode, fn) {
+      const db = await openAvatarDb();
       try {
-        const url = URL.createObjectURL(blob);
-        const img = await new Promise((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = reject;
-          el.src = url;
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(AVATAR_STORE, mode);
+          const req = fn(tx.objectStore(AVATAR_STORE));
+          tx.oncomplete = () => resolve(req ? req.result : undefined);
+          tx.onerror = () => reject(tx.error);
         });
-        URL.revokeObjectURL(url);
-        let w = img.naturalWidth || img.width;
-        let h = img.naturalHeight || img.height;
-        if (!w || !h) return '';
-        if (w > maxDim || h > maxDim) {
-          const scale = maxDim / Math.max(w, h);
-          w = Math.round(w * scale);
-          h = Math.round(h * scale);
+      } finally {
+        db.close();
+      }
+    }
+    const hasSessionCookie = () => document.cookie.split('; ').some((c) => c.startsWith(AVATAR_COOKIE + '='));
+    async function saveAvatarSession(fileEntries) {
+      // 同じ名前・サイズ・GUID のファイルは1つにまとめる
+      const seen = new Set();
+      const entries = fileEntries.filter((f) => {
+        const key = `${f.name}:${f.blob.size}:${f.guid}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).map((f) => ({ path: f.path, name: f.name, guid: f.guid, blob: f.blob }));
+      await avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries }, 'current'));
+      // Expires を付けないセッション Cookie（ブラウザを閉じると消える）
+      document.cookie = `${AVATAR_COOKIE}=1; path=/; SameSite=Lax`;
+    }
+    function clearAvatarSession() {
+      document.cookie = `${AVATAR_COOKIE}=; path=/; max-age=0`;
+      avatarDbRun('readwrite', (st) => st.delete('current')).catch(() => {});
+    }
+    async function restoreAvatarSession() {
+      try {
+        if (!window.indexedDB) return;
+        if (!hasSessionCookie()) {
+          await avatarDbRun('readwrite', (st) => st.delete('current'));
+          return;
         }
+        const saved = await avatarDbRun('readonly', (st) => st.get('current'));
+        if (!saved || !saved.entries || Date.now() - saved.savedAt > AVATAR_MAX_AGE_MS) {
+          clearAvatarSession();
+          return;
+        }
+        if (isLoadingAvatar) return;
+        isLoadingAvatar = true;
+        loadingUI.show();
+        loadingUI.set('images', 0, '前回のアバターを復元しています');
+        await nextFrame();
+        try {
+          await loadAvatarEntries(saved.entries, true);
+        } finally {
+          isLoadingAvatar = false;
+          loadingUI.hide();
+        }
+      } catch (e) {
+        console.warn('アバターの復元に失敗しました', e);
+      }
+    }
+
+    // ==========================================
+    // 読み込み進捗の表示（重い処理の合間に描画を挟み、固まって見えないようにする）
+    // ==========================================
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    const loadingUI = (() => {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;width:min(360px,calc(100vw - 32px));background:rgba(15,23,42,.9);color:#f1f5f9;border-radius:14px;padding:12px 14px;font:600 12px/1.4 system-ui,sans-serif;display:none;box-shadow:0 8px 24px rgba(0,0,0,.3);';
+      const label = document.createElement('div');
+      const detail = document.createElement('div');
+      detail.style.cssText = 'font-weight:400;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      const track = document.createElement('div');
+      track.style.cssText = 'height:6px;border-radius:3px;background:#334155;margin-top:8px;overflow:hidden;';
+      const bar = document.createElement('div');
+      bar.style.cssText = 'height:100%;width:0;background:#3b82f6;transition:width .15s;';
+      // 処理中であることを示す流れる帯。transform のアニメーションはメインスレッドが
+      // 解析で止まっている間も動き続けるため、固まっていないことが分かる
+      const shimmer = document.createElement('div');
+      shimmer.style.cssText = 'position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);will-change:transform;';
+      shimmer.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], { duration: 1100, iterations: Infinity });
+      track.style.position = 'relative';
+      track.append(bar, shimmer);
+      el.append(label, detail, track);
+      document.body.appendChild(el);
+      // 工程ごとの全体に占める割合
+      const STAGES = { extract: [0, 0.3], images: [0.3, 0.6], parse: [0.6, 0.8], setup: [0.8, 0.9], upload: [0.9, 1] };
+      const NAMES = { extract: 'ファイルを展開しています', images: 'テクスチャを準備しています', parse: 'モデルを解析しています', setup: 'マテリアルとボーンを設定しています', upload: 'GPU へ転送しています' };
+      return {
+        show() { el.style.display = 'block'; bar.style.width = '0'; },
+        hide() { el.style.display = 'none'; },
+        set(stage, ratio = 0, text = '') {
+          const [a, b] = STAGES[stage];
+          label.textContent = `${NAMES[stage]}（${Math.round((a + (b - a) * Math.min(1, ratio)) * 100)}%）`;
+          detail.textContent = text;
+          bar.style.width = `${(a + (b - a) * Math.min(1, ratio)) * 100}%`;
+        }
+      };
+    })();
+    let isLoadingAvatar = false;
+
+    // 読み込み中のアバター用に作った Blob URL（差し替え時に解放する）
+    let avatarObjectUrls = [];
+    let staleObjectUrls = [];
+    function trackObjectUrl(blob) {
+      const url = URL.createObjectURL(blob);
+      avatarObjectUrls.push(url);
+      return url;
+    }
+    // ヘッダーだけ読んで PNG / JPEG の寸法を得る（全体をデコードしない）
+    async function readImageSize(blob) {
+      const head = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+      if (head[0] === 0x89 && head[1] === 0x50) {
+        const dv = new DataView(head.buffer);
+        return { w: dv.getUint32(16), h: dv.getUint32(20) };
+      }
+      if (head[0] === 0xff && head[1] === 0xd8) {
+        let i = 2;
+        while (i + 9 < head.length) {
+          if (head[i] !== 0xff) { i++; continue; }
+          const marker = head[i + 1];
+          const len = (head[i + 2] << 8) | head[i + 3];
+          if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+            return { h: (head[i + 5] << 8) | head[i + 6], w: (head[i + 7] << 8) | head[i + 8] };
+          }
+          i += 2 + len;
+        }
+      }
+      return null;
+    }
+    // 画像を Blob URL にする。上限を超える大きさのときだけ縮小する（Base64 化しない）
+    async function optimizeImageBlobToUrl(blob, mime, maxDim = 2048) {
+      try {
+        const size = await readImageSize(blob);
+        if (size && size.w <= maxDim && size.h <= maxDim) {
+          return trackObjectUrl(blob.type ? blob : new Blob([blob], { type: mime }));
+        }
+        const bmp = await createImageBitmap(blob);
+        let w = bmp.width;
+        let h = bmp.height;
+        if (w <= maxDim && h <= maxDim) {
+          bmp.close();
+          return trackObjectUrl(blob.type ? blob : new Blob([blob], { type: mime }));
+        }
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
         const cvs = document.createElement('canvas');
         cvs.width = w;
         cvs.height = h;
-        const ctx = cvs.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        return cvs.toDataURL(mime === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92);
+        cvs.getContext('2d').drawImage(bmp, 0, 0, w, h);
+        bmp.close();
+        const out = await new Promise((resolve) => cvs.toBlob(resolve, mime === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92));
+        return out ? trackObjectUrl(out) : '';
       } catch (e) {
-        return await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result || '');
-          reader.onerror = () => resolve('');
-          reader.readAsDataURL(blob);
-        });
+        return trackObjectUrl(blob);
       }
     }
+
+    // アバター表示に使うファイル（モデル・材質・画像）
+    const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp|tga|sph|spa)$/i;
 
     // UnityPackage (tar.gz) 展開
     async function extractUnityPackageEntries(arrayBuffer) {
       const raw = new Uint8Array(arrayBuffer);
       let tarBytes = raw;
       if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b && window.fflate) {
-        tarBytes = window.fflate.gunzipSync(raw);
+        // 非同期版はワーカーで展開するため、画面が固まらない
+        tarBytes = await new Promise((resolve, reject) => {
+          window.fflate.gunzip(raw, (err, out) => (err ? reject(err) : resolve(out)));
+        });
       }
+      let entryCount = 0;
       const assets = new Map();
       let offset = 0;
       const decoder = new TextDecoder('utf-8');
@@ -794,7 +1084,9 @@
         const sizeStr = decoder.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
         const fileSize = parseInt(sizeStr, 8) || 0;
         offset += 512;
-        const fileData = tarBytes.slice(offset, offset + fileSize);
+        // コピーせずに参照だけ持つ（必要なものだけ後で Blob にする）
+        const fileData = tarBytes.subarray(offset, offset + fileSize);
+        if (++entryCount % 200 === 0) await nextFrame();
         offset += Math.ceil(fileSize / 512) * 512;
 
         const parts = nameRaw.split('/').filter(Boolean);
@@ -812,7 +1104,7 @@
       }
       const results = [];
       for (const [guid, info] of assets.entries()) {
-        if (info.pathname && info.assetData) {
+        if (info.pathname && info.assetData && RELEVANT_FILE_RE.test(info.pathname)) {
           const cleanPath = info.pathname.replace(/\\/g, '/');
           const fileName = cleanPath.split('/').pop();
           results.push({
@@ -949,21 +1241,164 @@
     const NON_ALBEDO_TEX_RE = /(normal|bump|_n\.|_nrm|mask|shadow|_sdw|emi(ss|t)|emission|matcap|outline|rim|spec|metal|rough|smooth|_ao[._]|occlusion|height|alpha|_msk)/i;
     // 拡張子・色番号などを除いた比較用の語幹
     function texStem(name) {
-      // 最後の区切り以降（色名・番号など）を落とす。例: Tops_Black.png → tops
+      // 末尾が色名・番号のときだけ落とす。例: Tops_Black.png → tops、HAOLAN_Body.png → haolan_body
       const parts = name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[\s_\-.]+/).filter(Boolean);
-      return (parts.length >= 2 ? parts.slice(0, -1) : parts).join('_');
+      const last = parts[parts.length - 1] || '';
+      const isVariantSuffix = /^(\d+|v\d+|[a-z]\d*|black|white|red|blue|green|yellow|pink|purple|gray|grey|brown|orange|navy|beige|cyan|mint|gold|silver|黒|白|赤|青|緑|黄|桃|紫|灰|茶)$/.test(last);
+      return (parts.length >= 2 && isVariantSuffix ? parts.slice(0, -1) : parts).join('_');
+    }
+    // 綴りの差を測る（材質名と .mat 名の表記ゆれ対策）
+    function editDistance(a, b) {
+      const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) {
+        let prev = dp[0];
+        dp[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+          const tmp = dp[j];
+          dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+          prev = tmp;
+        }
+      }
+      return dp[b.length];
+    }
+    // モデル側の材質名に対応する .mat を探す（完全一致 → 語順違い → 綴りの差2文字以内）
+    function findMatInfo(map, name) {
+      if (map.has(name)) return map.get(name);
+      const sortedKey = (n) => nameTokens(n).sort().join('_');
+      const key = sortedKey(name);
+      let best = null;
+      let bestD = 3;
+      for (const [matName, info] of map) {
+        if (key && sortedKey(matName) === key) return info;
+        const d = editDistance(name, matName);
+        if (d < bestD) {
+          bestD = d;
+          best = info;
+        }
+      }
+      return best;
+    }
+    // 全 .mat に共通する接頭辞（アバター名など）を除いたうえで、5文字以上の共通部分が最も長い .mat を返す。
+    // 眉・目の材質は face / eye / brow を含む .mat を優先する
+    function findMatInfoLoose(map, name) {
+      const names = [...map.keys()];
+      if (names.length === 0) return null;
+      let prefix = names[0];
+      for (const n of names) {
+        while (prefix && !n.startsWith(prefix)) prefix = prefix.slice(0, -1);
+      }
+      const strip = (n) => (prefix && n.startsWith(prefix) ? n.slice(prefix.length) : n).replace(/[^a-z0-9]/g, '');
+      const target = strip(name.toLowerCase());
+      const longestCommon = (a, b) => {
+        let best = 0;
+        for (let i = 0; i < a.length; i++) {
+          for (let j = 0; j < b.length; j++) {
+            let k = 0;
+            while (a[i + k] && a[i + k] === b[j + k]) k++;
+            if (k > best) best = k;
+          }
+        }
+        return best;
+      };
+      const wantsFace = /(brow|eye|lash|mayu)/.test(target);
+      let best = null;
+      let bestScore = 4;
+      for (const n of names) {
+        let score = longestCommon(target, strip(n));
+        if (score < 5) continue;
+        if (wantsFace && /(face|eye|brow)/.test(n)) score += 3;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { name: n, info: map.get(n) };
+        }
+      }
+      return best;
     }
     function nameTokens(name) {
       return name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/).filter((t) => t.length >= 2);
     }
 
-    function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map()) {
+    // マテリアルが参照する画像のデコード完了を待つ
+    function waitForTextures(root, timeoutMs = 8000) {
+      const pending = [];
+      root.traverse((obj) => {
+        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        mats.forEach((m) => {
+          const img = m.map && m.map.image;
+          if (img && img instanceof HTMLImageElement && !img.complete) {
+            pending.push(new Promise((resolve) => {
+              img.addEventListener('load', resolve, { once: true });
+              img.addEventListener('error', resolve, { once: true });
+            }));
+          } else if (m.map && !img) {
+            // TextureLoader の読み込み待ち（image が入るまで待つ）
+            pending.push(new Promise((resolve) => {
+              const t0 = performance.now();
+              const check = () => (m.map.image || performance.now() - t0 > timeoutMs ? resolve() : setTimeout(check, 50));
+              check();
+            }));
+          }
+        });
+      });
+      return Promise.all(pending);
+    }
+
+    // 描画しない材質（重ね描き用メッシュで眉毛以外の部分に使う）
+    const HIDDEN_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
+
+    // 表情用のモーフ（シェイプキー）は使わないため、重みが0のものを捨てて GPU 転送と描画を軽くする。
+    // 体型調整などで重みが入っているものだけ残す
+    function pruneMorphTargets(root) {
+      let removed = 0;
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry || !obj.geometry.morphAttributes) return;
+        const g = obj.geometry;
+        const keys = Object.keys(g.morphAttributes);
+        if (keys.length === 0) return;
+        const influences = obj.morphTargetInfluences || [];
+        const keep = influences.map((w, i) => (Math.abs(w) > 1e-4 ? i : -1)).filter((i) => i >= 0);
+        const total = (g.morphAttributes[keys[0]] || []).length;
+        removed += total - keep.length;
+        if (keep.length === 0) {
+          g.morphAttributes = {};
+          obj.morphTargetInfluences = undefined;
+          obj.morphTargetDictionary = undefined;
+        } else {
+          keys.forEach((k) => { g.morphAttributes[k] = keep.map((i) => g.morphAttributes[k][i]); });
+          const dict = {};
+          Object.entries(obj.morphTargetDictionary || {}).forEach(([name, i]) => {
+            const ni = keep.indexOf(i);
+            if (ni >= 0) dict[name] = ni;
+          });
+          obj.morphTargetDictionary = dict;
+          obj.morphTargetInfluences = keep.map((i) => influences[i]);
+        }
+      });
+      return removed;
+    }
+
+    let mountCount = 0; // 表示に成功したアバターの数（保管の判定に使う）
+    async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map()) {
+      loadingUI.set('setup', 0, fileName);
+      await nextFrame();
+      // モデル内のテクスチャ参照が読み込まれたかを判定できるよう、先に読み込み完了を待つ（最大1.5秒）
+      await waitForTextures(model, 1500);
+      // VRM は表情をモーフで動かすため対象外
+      if (!vrmInstance) {
+        const removedMorphs = pruneMorphTargets(model);
+        debugLog('morphPruned', { removed: removedMorphs });
+      }
       clearCustomModel();
       currentVrm = vrmInstance;
 
       // 法線マップのみ除外し、マスクやシェード含む全画像を候補に保持（顔・瞳系は後半へ）
       const nonNormal = imageEntries.filter((img) => !NON_ALBEDO_TEX_RE.test(img.name));
-      const basePool = nonNormal.length > 0 ? nonNormal : [...imageEntries];
+      const seenPool = new Set();
+      const basePool = (nonNormal.length > 0 ? nonNormal : [...imageEntries]).filter((im) => {
+        if (seenPool.has(im.dataUrl)) return false;
+        seenPool.add(im.dataUrl);
+        return true;
+      });
       loadedTexturePool = [...basePool].sort((a, b) => {
         const aIsFace = /(face|eye|lash|brow|iris|顔|目|瞳)/i.test(a.name) ? 1 : 0;
         const bIsFace = /(face|eye|lash|brow|iris|顔|目|瞳)/i.test(b.name) ? 1 : 0;
@@ -976,12 +1411,14 @@
         model.rotation.y = Math.PI;
       }
 
+      const browOverlayQueue = [];
       // 輪郭線メッシュ非表示＆頂点カラー除去＆マテリアル自動紐づけ
       model.traverse((obj) => {
         if (!obj.isMesh) return;
         obj.frustumCulled = false;
         const meshNameLower = (obj.name || '').toLowerCase();
         if (/(collider|effect|particle|shadowplane|outline)/i.test(meshNameLower)) {
+          debugLog('hiddenMesh', { mesh: obj.name, reason: '名前による除外' });
           obj.visible = false;
           return;
         }
@@ -993,7 +1430,15 @@
         const newMats = mats.map((oldMat) => {
           if (!oldMat) return oldMat;
           const mName = (oldMat.name || '').toLowerCase();
-          if (/outline/i.test(mName)) {
+          // 輪郭線用の材質は隠す。ただし「EyebrowOutline」のように眉や目の線画は残す
+          if (/outline/i.test(mName) && !/(brow|mayu|eye|lash|眉|目)/i.test(mName)) {
+            debugLog('hiddenMaterial', { mesh: obj.name, material: oldMat.name, reason: '輪郭線' });
+            oldMat.visible = false;
+            return oldMat;
+          }
+          // 涙は表情で表示を切り替える部位のため、通常時は隠す
+          if (/(tear|namida|涙)/i.test(mName)) {
+            debugLog('hiddenMaterial', { mesh: obj.name, material: oldMat.name, reason: '涙（表情用）' });
             oldMat.visible = false;
             return oldMat;
           }
@@ -1001,34 +1446,64 @@
           // Unity の .mat があればそれを正とし、なければモデル内のテクスチャ参照を使う
           let texToUse = null;
           let texName = '';
+          let texSource = 'なし';
           let tint = null;
-          const matInfo = unityMatTexGuidMap.get(mName);
+          const matInfo = findMatInfo(unityMatTexGuidMap, mName);
           if (matInfo) {
             const foundByGuid = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === matInfo.guid);
             if (foundByGuid) {
               texToUse = getCachedTexture(foundByGuid.dataUrl);
               texName = foundByGuid.name;
+              texSource = '.mat';
             }
             tint = matInfo.color;
           }
           // 不透明の材質ではテクスチャのアルファ（マスク用途が多い）を無視する。
           // .mat がない場合は、睫毛・髪など切り抜きが多い部位だけ切り抜きにする
-          const renderMode = matInfo
-            ? matInfo.renderMode
-            : (/(lash|brow|hair|eye|まつ|眉|髪|目)/i.test(mName + ' ' + meshNameLower) ? 'cutout' : 'opaque');
-          if (!texToUse && oldMat.map) {
+          // .mat から判定できない場合は、モデル側の透過設定（アルファマップ等）を使う
+          let renderMode = matInfo ? matInfo.renderMode : null;
+          // 名前に Transparent を含み、モデル側でも透過指定がある材質は半透明として扱う
+          if (oldMat.transparent && /transparent/i.test(mName)) renderMode = 'transparent';
+          if (!renderMode) {
+            if (oldMat.transparent || oldMat.alphaMap || /transparent/i.test(mName)) renderMode = 'transparent';
+            // 眉毛・睫毛はふちが半透明の画像が多く、切り抜くと細い線ごと消えるため半透明で描く
+            else if (/(lash|brow|mayu|matsuge|まつ|眉)/i.test(mName + ' ' + meshNameLower)) renderMode = 'transparent';
+            else renderMode = 'opaque';
+          }
+          // モデル内の参照は、読み込んだ画像と実際に結び付いたときだけ使う。
+          // FBX 内部の仮名（base_color_texture など）で画像が見つからない場合は使わない
+          const mapImage = oldMat.map && oldMat.map.image;
+          const byData = mapImage ? imageEntries.find((im) => im.dataUrl === mapImage.src) : null;
+          if (!texToUse && oldMat.map && (byData || (mapImage && mapImage.src && mapImage.src.startsWith('data:')))) {
             texToUse = oldMat.map;
             texToUse.colorSpace = THREE.SRGBColorSpace;
             texToUse.anisotropy = renderer.capabilities.getMaxAnisotropy();
-            const src = (texToUse.name || (texToUse.image && texToUse.image.src) || '');
-            const srcName = src.startsWith('data:') ? '' : src.split('/').pop();
-            const byData = imageEntries.find((im) => texToUse.image && im.dataUrl === texToUse.image.src);
-            texName = byData ? byData.name : srcName;
+            texName = byData ? byData.name : (texToUse.name || '埋め込み画像');
+            texSource = 'モデル内参照';
+          }
+          // 眉毛は形状そのものが眉の形をしていることが多い。確かな画像がない場合に別の画像を推定で
+          // 貼ると模様が出るため、画像を使わず濃い色で塗る
+          const isBrowMaterial = /(brow|mayu|眉)/i.test(mName);
+          const browSolid = isBrowMaterial && !texToUse;
+          if (browSolid) {
+            texSource = '単色（眉）';
+          }
+          // それでも見つからなければ、名前の一部が共通する .mat を探す（例: Hair_Outline → Hair）
+          if (!texToUse && !matInfo && !browSolid) {
+            const loose = findMatInfoLoose(unityMatTexGuidMap, mName);
+            if (loose) {
+              const found = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === loose.info.guid);
+              if (found) {
+                texToUse = getCachedTexture(found.dataUrl);
+                texName = found.name;
+                texSource = `.mat 類似(${loose.name})`;
+              }
+            }
           }
 
-          if (!texToUse && loadedTexturePool.length > 0) {
+          if (!texToUse && !browSolid && loadedTexturePool.length > 0) {
             const isFaceMat = /(face|skin|head|brow|lash|eye|iris|mouth|cheek|顔|肌|目|瞳)/i.test(mName + ' ' + meshNameLower);
-            const isHairMat = /(hair|ear|tail|髪|耳|尻尾)/i.test(mName + ' ' + meshNameLower);
+            const isHairMat = /(hair|\bears?\b|kemomimi|tail|髪|耳|尻尾)/i.test(mName + ' ' + meshNameLower);
 
             let bestEntry = null;
             let bestScore = -999;
@@ -1043,7 +1518,7 @@
               }
               if (isFaceMat && /(face|skin|head|eye|iris|顔|肌|目)/i.test(cName)) score += 30;
               if (!isFaceMat && /(face|eye|lash|brow|iris|顔|目|瞳)/i.test(cName)) score -= 50;
-              if (isHairMat && /(hair|ear|髪|耳)/i.test(cName)) score += 25;
+              if (isHairMat && /(hair|髪|耳)/i.test(cName)) score += 25;
               if (!isFaceMat && !isHairMat && /(cloth|costume|wear|body|main|tex|albedo|base|服|衣装)/i.test(cName)) score += 20;
               if (score > bestScore) {
                 bestScore = score;
@@ -1053,6 +1528,7 @@
             if (bestEntry) {
               texToUse = getCachedTexture(bestEntry.dataUrl);
               texName = bestEntry.name;
+              texSource = '名前から推定';
             }
           }
 
@@ -1061,20 +1537,37 @@
             return oldMat;
           }
 
-          const stdMat = new THREE.MeshStandardMaterial({
+          // アニメ調のアバターは陰影を強く付けない方が元の見た目に近く、計算も軽い Lambert を使う
+          const stdMat = new THREE.MeshLambertMaterial({
             map: texToUse,
-            color: tint ? new THREE.Color().setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace) : 0xffffff,
-            roughness: 0.85,
-            metalness: 0,
-            side: THREE.DoubleSide,
-            alphaTest: renderMode === 'cutout' ? 0.5 : 0,
+            color: browSolid ? 0x3f3a3a : (tint ? new THREE.Color().setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace) : 0xffffff),
+            // .mat で裏面カリングが指定されていれば片面描画にする（描画負荷が半分になる）
+            side: matInfo && matInfo.cull === 2 ? THREE.FrontSide : (matInfo && matInfo.cull === 1 ? THREE.BackSide : THREE.DoubleSide),
+            alphaTest: renderMode === 'cutout' ? (matInfo && matInfo.cutoff != null ? matInfo.cutoff : 0.5) : (renderMode === 'transparent' ? 0.01 : 0),
             transparent: renderMode === 'transparent',
             depthWrite: renderMode !== 'transparent'
           });
           stdMat.name = oldMat.name;
+          debugLog('material', {
+            mesh: obj.name,
+            material: oldMat.name,
+            originalType: oldMat.type,
+            originalColor: oldMat.color ? '#' + oldMat.color.getHexString() : null,
+            originalOpacity: oldMat.opacity,
+            originalTransparent: oldMat.transparent,
+            originalAlphaTest: oldMat.alphaTest,
+            originalMaps: ['map', 'alphaMap', 'emissiveMap', 'specularMap', 'normalMap', 'bumpMap', 'aoMap']
+              .filter((k) => oldMat[k])
+              .map((k) => `${k}=${(oldMat[k].name || (oldMat[k].image && oldMat[k].image.src ? oldMat[k].image.src.slice(0, 40) : '?'))}`),
+            matFile: matInfo ? { guid: matInfo.guid, renderMode: matInfo.renderMode, cull: matInfo.cull, cutoff: matInfo.cutoff, color: matInfo.color } : null,
+            texture: texName || null,
+            textureSource: texSource,
+            renderMode,
+            tint
+          });
 
           // 顔・髪以外のパーツは衣装テクスチャ切替ボタンの対象に登録
-          const isFaceOrHair = /(face|skin|head|brow|lash|eye|iris|hair|ear|顔|肌|目|瞳|髪|耳)/i.test(mName + ' ' + meshNameLower);
+          const isFaceOrHair = /(face|skin|head|brow|lash|eye|iris|hair|\bears?\b|顔|肌|目|瞳|髪|耳)/i.test(mName + ' ' + meshNameLower);
           // 切替候補は、元のテクスチャと語幹が同じカラーバリエーションだけに絞る
           if (!isFaceOrHair && texName) {
             const stem = texStem(texName);
@@ -1088,7 +1581,43 @@
         });
 
         obj.material = Array.isArray(obj.material) ? newMats : newMats[0];
+
+        // 透け眉: 眉毛の材質を、前髪に隠れても薄く見えるよう重ね描きする。
+        // 顔と同じメッシュに入っている場合は、眉毛以外の材質を描かない複製を重ねる
+        const isBrowMat = (m) => m && m.visible !== false && m !== HIDDEN_MATERIAL && /(brow|mayu|眉)/i.test(m.name || '');
+        const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const singleBrowMesh = !Array.isArray(obj.material) && /(brow|mayu|眉)/i.test(meshNameLower);
+        if (matList.some(isBrowMat) || singleBrowMesh) {
+          const overlayMat = (m) => {
+            if (!(isBrowMat(m) || singleBrowMesh)) return HIDDEN_MATERIAL;
+            const c = m.clone();
+            c.transparent = true;
+            c.opacity = 0.55;
+            c.depthWrite = false;
+            c.depthFunc = THREE.AlwaysDepth;
+            return c;
+          };
+          const overlay = obj.clone();
+          overlay.material = Array.isArray(obj.material) ? obj.material.map(overlayMat) : overlayMat(obj.material);
+          overlay.renderOrder = 10;
+          overlay.userData.isBrowOverlay = true;
+          browOverlayQueue.push({ source: obj, overlay });
+        }
       });
+
+      if (DEBUG) {
+        const list = [];
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => m && m.name).join('+');
+          const morph = o.morphTargetDictionary ? Object.keys(o.morphTargetDictionary).length : 0;
+          list.push(`${o.name}${o.visible ? '' : '(非表示)'}[${mats}]${morph ? ' morph' + morph : ''}`);
+        });
+        debugLog('meshes', { list });
+      }
+      browOverlayQueue.forEach(({ source, overlay }) => source.parent.add(overlay));
+      browOverlays = browOverlayQueue.map((q) => q.overlay);
+      debugLog('browOverlay', { meshes: browOverlays.map((o) => o.name) });
 
       // VRMでない場合は自然なAポーズを適用
       riggedBones = setupNaturalPoseAndBones(model, vrmInstance);
@@ -1123,6 +1652,24 @@
         riggedBones.hipY = 1.56 * 0.5;
       }
 
+      // シェーダーのコンパイルとテクスチャ転送を先に済ませ、表示した瞬間の引っかかりを防ぐ
+      loadingUI.set('upload', 0, fileName);
+      await nextFrame();
+      try {
+        await waitForTextures(wrapper);
+        playerGroup.add(wrapper);
+        wrapper.visible = false;
+        if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+        wrapper.traverse((obj) => {
+          const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+          mats.forEach((m) => { if (m.map && m.map.image) renderer.initTexture(m.map); });
+        });
+      } catch (e) {
+        console.warn(e);
+      }
+      wrapper.visible = true;
+      loadingUI.set('upload', 1, fileName);
+
       currentAvatarRoot = wrapper;
       playerGroup.add(currentAvatarRoot);
       avatarHeight = 1.56;
@@ -1133,27 +1680,56 @@
         btnCycleClothTex.classList.remove('hidden');
       }
 
+      debugLog('loaded', {
+        file: fileName,
+        texturePool: loadedTexturePool.map((im) => im.name),
+        clothTargets: clothMaterialTargets.map((t) => ({ material: t.mat.name, variants: t.variants.map((v) => v.name) }))
+      });
+      mountCount++;
       showToast(`${fileName} を読み込みました！`);
     }
 
     async function handleAvatarFiles(fileList) {
       const files = Array.from(fileList || []);
+      // ここから作る URL は新しいアバター用。前のアバター分は表示を差し替えた後に解放する
+      staleObjectUrls = staleObjectUrls.concat(avatarObjectUrls);
+      avatarObjectUrls = [];
       if (files.length === 0) return;
+      if (isLoadingAvatar) {
+        showToast('別のモデルを読み込み中です。完了してからもう一度お試しください');
+        return;
+      }
+      isLoadingAvatar = true;
+      loadingUI.show();
+      loadingUI.set('extract', 0, `${files.length}個のファイル`);
+      await nextFrame();
+      try {
+        await loadAvatarFiles(files);
+      } finally {
+        isLoadingAvatar = false;
+        loadingUI.hide();
+      }
+    }
 
-      showToast('モデルを展開・読み込み中...', 6000);
-
+    async function loadAvatarFiles(files) {
       const fileEntries = [];
-      for (const f of files) {
+      for (let fi = 0; fi < files.length; fi++) {
+        const f = files[fi];
         const lower = f.name.toLowerCase();
+        loadingUI.set('extract', fi / files.length, f.name);
         if (lower.endsWith('.zip') && window.JSZip) {
           const zip = await window.JSZip.loadAsync(await f.arrayBuffer());
-          for (const [relPath, zObj] of Object.entries(zip.files)) {
+          const zipItems = Object.entries(zip.files);
+          let zi = 0;
+          for (const [relPath, zObj] of zipItems) {
+            if (++zi % 20 === 0) loadingUI.set('extract', (fi + zi / zipItems.length) / files.length, relPath);
             if (zObj.dir) continue;
             const baseName = relPath.split('/').pop();
             if (baseName.toLowerCase().endsWith('.unitypackage')) {
               const upEntries = await extractUnityPackageEntries(await zObj.async('arraybuffer'));
               fileEntries.push(...upEntries);
-            } else {
+            } else if (RELEVANT_FILE_RE.test(baseName)) {
+              // モデル・材質・画像以外（音声やドキュメントなど）は展開しない
               fileEntries.push({
                 path: relPath.replace(/\\/g, '/'),
                 name: baseName,
@@ -1165,12 +1741,18 @@
         } else if (lower.endsWith('.unitypackage')) {
           const upEntries = await extractUnityPackageEntries(await f.arrayBuffer());
           fileEntries.push(...upEntries);
-        } else {
+        } else if (RELEVANT_FILE_RE.test(f.name)) {
           const p = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
           fileEntries.push({ path: p, name: f.name, guid: '', blob: f });
         }
       }
 
+      await loadAvatarEntries(fileEntries);
+    }
+
+    // 展開済みのファイル一覧からアバターを組み立てる（保管したアバターの復元でも使う）
+    async function loadAvatarEntries(fileEntries, restoring = false) {
+      const mountBefore = mountCount;
       const urlMapByPath = new Map();
       const urlMapByName = new Map();
       const imageEntries = [];
@@ -1191,17 +1773,27 @@
             const ltMode = txt.match(/-\s*_TransparentMode:\s*(\d+)/);
             const renderType = (txt.match(/RenderType:\s*(\w+)/) || [])[1] || '';
             const queue = Number((txt.match(/m_CustomRenderQueue:\s*(-?\d+)/) || [])[1] || -1);
-            let renderMode = 'opaque';
+            let renderMode = null; // 判定材料がなければ null（モデル側の設定に任せる）
             if (ltMode) {
               renderMode = ['opaque', 'cutout', 'transparent'][Number(ltMode[1])] || 'transparent';
             } else if (/TransparentCutout/i.test(renderType) || (queue >= 2450 && queue < 3000)) {
               renderMode = 'cutout';
             } else if (/Transparent/i.test(renderType) || queue >= 3000) {
               renderMode = 'transparent';
+            } else if (renderType || queue >= 0) {
+              renderMode = 'opaque';
             }
             unityMatTexGuidMap.set(matName, {
               renderMode,
               guid: texMatch[1].toLowerCase(),
+              cull: (() => {
+                const m = txt.match(/-\s*_Cull:\s*(\d+)/);
+                return m ? Number(m[1]) : null;
+              })(),
+              cutoff: (() => {
+                const m = txt.match(/-\s*_Cutoff:\s*([\d.eE-]+)/);
+                return m ? Number(m[1]) : null;
+              })(),
               color: colMatch ? [Number(colMatch[1]), Number(colMatch[2]), Number(colMatch[3])] : null
             });
           }
@@ -1210,26 +1802,54 @@
 
       // 画像ファイルの変換・登録
       const imageFiles = fileEntries.filter((item) => /\.(png|jpg|jpeg|bmp|webp|tga|sph|spa)$/i.test(item.name));
+      // 同じ名前・同じサイズの画像（Unity 側と配布フォルダの重複など）は1回だけ変換する
+      const imageUrlCache = new Map();
+      const pooledImageKeys = new Set();
+      let imagesDone = 0;
+      loadingUI.set('images', 0, `${imageFiles.length}枚`);
       await Promise.all(
         imageFiles.map(async (item) => {
+          const dupKey = `${item.name.toLowerCase()}:${item.blob.size}`;
+          let dUrlPromise = imageUrlCache.get(dupKey);
+          const isFirst = !dUrlPromise;
+          if (isFirst) {
+            dUrlPromise = (async () => {
           const isTga = /\.tga$/i.test(item.name);
           const mime = guessMimeType(item.name);
           const dUrl = isTga
             ? await tgaBlobToPngDataUrl(item.blob)
-            : await optimizeImageBlobToDataURL(item.blob, mime);
+            : await optimizeImageBlobToUrl(item.blob, mime);
+          return dUrl;
+            })();
+            imageUrlCache.set(dupKey, dUrlPromise);
+          }
+          const dUrl = await dUrlPromise;
+          imagesDone++;
+          loadingUI.set('images', imagesDone / imageFiles.length, item.name);
           if (!dUrl) return;
           urlMapByPath.set(item.path, dUrl);
           urlMapByName.set(item.name.toLowerCase(), dUrl);
           if (item.guid) {
             urlMapByName.set(item.guid.toLowerCase(), dUrl);
           }
+          // GUID 照合用に重複分も登録するが、候補一覧（名前一致での選択や切替）には1枚だけ入れる
           if (/\.(png|jpg|jpeg|bmp|webp|tga)$/i.test(item.name)) {
+            if (!item.guid && pooledImageKeys.has(dupKey)) return;
+            pooledImageKeys.add(dupKey);
             imageEntries.push({ name: item.name, path: item.path, guid: item.guid || '', dataUrl: dUrl });
           }
         })
       );
 
       // モデル本体ファイルを検索（優先度: vrm > glb/gltf > pmx/pmd > fbx、最大サイズ選択）
+      debugLog('files', {
+        files: fileEntries.map((f) => `${f.path}${f.guid ? ' [' + f.guid + ']' : ''} (${f.blob.size} B)`),
+        matFiles: Object.fromEntries([...unityMatTexGuidMap].map(([k, v]) => {
+          const img = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === v.guid);
+          return [k, { ...v, tex: img ? img.name : '(画像なし)' }];
+        })),
+        images: imageEntries.map((im) => im.name)
+      });
       const modelCandidates = fileEntries.filter((item) => /\.(vrm|glb|gltf|pmx|pmd|fbx)$/i.test(item.name));
       if (modelCandidates.length === 0) {
         showToast('対応モデル（.vrm / .pmx / .fbx / .glb）が見つかりませんでした');
@@ -1265,41 +1885,53 @@
             loader.register((parser) => new VRMLoaderPlugin(parser));
           }
           const buf = await targetModel.blob.arrayBuffer();
-          loader.parse(buf, '', (gltf) => {
-            const vrm = gltf.userData.vrm || null;
-            if (vrm) {
-              VRMUtils.rotateVRM0(vrm);
-              mountLoadedAvatar(vrm.scene, targetModel.name, false, imageEntries, vrm, unityMatTexGuidMap);
-            } else {
-              mountLoadedAvatar(gltf.scene, targetModel.name, false, imageEntries, null, unityMatTexGuidMap);
-            }
-          }, (err) => {
+          loadingUI.set('parse', 0.1, targetModel.name);
+          await nextFrame();
+          let gltf;
+          try {
+            gltf = await loader.parseAsync(buf, '');
+          } catch (err) {
             console.error(err);
             showToast('GLTF/VRMの解析に失敗しました');
-          });
+            return;
+          }
+          const vrm = gltf.userData.vrm || null;
+          if (vrm) {
+            VRMUtils.rotateVRM0(vrm);
+            await mountLoadedAvatar(vrm.scene, targetModel.name, false, imageEntries, vrm, unityMatTexGuidMap);
+          } else {
+            await mountLoadedAvatar(gltf.scene, targetModel.name, false, imageEntries, null, unityMatTexGuidMap);
+          }
         } else if (ext === 'fbx') {
           const loader = new FBXLoader(manager);
           const buf = await targetModel.blob.arrayBuffer();
+          // FBX の解析は分割できないため、直前に進捗表示を描画しておく
+          loadingUI.set('parse', 0.1, `${targetModel.name}（${(buf.byteLength / 1048576).toFixed(1)} MB）`);
+          await nextFrame();
           const fbxObj = loader.parse(buf, '');
-          mountLoadedAvatar(fbxObj, targetModel.name, false, imageEntries, null, unityMatTexGuidMap);
+          await mountLoadedAvatar(fbxObj, targetModel.name, false, imageEntries, null, unityMatTexGuidMap);
         } else if (ext === 'pmx' || ext === 'pmd') {
-          const modelDataUrl = await new Promise((resolve) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result);
-            r.readAsDataURL(targetModel.blob);
-          });
-          urlMapByName.set(targetModel.name.toLowerCase(), modelDataUrl);
+          urlMapByName.set(targetModel.name.toLowerCase(), trackObjectUrl(targetModel.blob));
           const loader = new MMDLoader(manager);
-          loader.load(targetModel.name, (mmdMesh) => {
-            mountLoadedAvatar(mmdMesh, targetModel.name, true, imageEntries, null, unityMatTexGuidMap);
-          }, undefined, (err) => {
+          loadingUI.set('parse', 0.1, targetModel.name);
+          await nextFrame();
+          let mmdMesh;
+          try {
+            mmdMesh = await loader.loadAsync(targetModel.name);
+          } catch (err) {
             console.error(err);
             showToast('MMDモデルの解析に失敗しました');
-          });
+            return;
+          }
+          await mountLoadedAvatar(mmdMesh, targetModel.name, true, imageEntries, null, unityMatTexGuidMap);
         }
       } catch (err) {
         console.error(err);
         showToast('モデルの読み込み中にエラーが発生しました');
+      }
+      // 表示できたアバターだけを保管する（復元時は保管済みのため不要）
+      if (!restoring && mountCount !== mountBefore) {
+        saveAvatarSession(fileEntries).catch((e) => console.warn('アバターの保管に失敗しました', e));
       }
     }
 
@@ -1348,10 +1980,12 @@
 
     const viewBtns = document.querySelectorAll('.view-btn');
     function setViewMode(mode) {
-      if (mode !== 1 && zoomFovScale !== 1) {
-        zoomFovScale = 1;
-        updateCameraFov();
-      }
+      if (mode !== 1) zoomFovScale = 1;
+      BASE_VFOV = VIEW_VFOV[mode];
+      updateCameraFov();
+      // 2人称へ切り替えたときは、アバターの正面から見る位置で始める
+      if (mode === 2 && viewMode !== 2) camYaw = playerGroup.rotation.y;
+      if (mode !== 2 && viewMode === 2) camYaw = playerGroup.rotation.y;
       viewMode = mode;
       viewBtns.forEach((btn) => {
         const active = Number(btn.dataset.view) === mode;
@@ -1393,10 +2027,41 @@
     let lastPointerX = 0;
     let lastPointerY = 0;
 
+    let pointerDownX = 0;
+    let pointerDownY = 0;
     renderer.domElement.addEventListener('pointerdown', (e) => {
       isDraggingLook = true;
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
+      lastPointerX = pointerDownX = e.clientX;
+      lastPointerY = pointerDownY = e.clientY;
+    });
+
+    // マウス操作モード: 画面をクリック（ドラッグせずに離す）するとカーソルを隠して視点を動かせる。
+    // ESC キーで解除される（ブラウザ標準の動作）
+    const mouseLookHint = document.createElement('div');
+    mouseLookHint.textContent = 'マウス操作中　ESC で解除';
+    mouseLookHint.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:30;background:rgba(15,23,42,.8);color:#f1f5f9;font:600 12px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;pointer-events:none;display:none;';
+    document.body.appendChild(mouseLookHint);
+    const crosshair = document.createElement('div');
+    crosshair.style.cssText = 'position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.4);z-index:30;pointer-events:none;display:none;';
+    document.body.appendChild(crosshair);
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 5) return;
+      if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+        const req = renderer.domElement.requestPointerLock();
+        if (req && req.catch) req.catch(() => {});
+      }
+    });
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === renderer.domElement;
+      mouseLookHint.style.display = locked ? 'block' : 'none';
+      crosshair.style.display = locked && viewMode === 1 ? 'block' : 'none';
+      isDraggingLook = false;
+      // ロック直後ははっきり表示し、3秒後に薄くする
+      if (locked) {
+        mouseLookHint.style.opacity = '1';
+        setTimeout(() => { mouseLookHint.style.opacity = '0.45'; }, 3000);
+      }
     });
     window.addEventListener('pointermove', (e) => {
       if (document.pointerLockElement === renderer.domElement) {
@@ -1501,11 +2166,11 @@
 
     // 簡易当たり判定ボックス（壁＆大型什器）
     const colliders = [
-      // 左壁沿いデスク・ロッカー
+      // 左壁沿いデスク・サーバーラック
       { minX: -1.9, maxX: -1.05, minZ: 1.5, maxZ: 3.0 },   // 入口側PCデスク
       { minX: -1.9, maxX: -1.05, minZ: -0.9, maxZ: 1.0 },  // 奥側PCデスク
       { minX: -1.80, maxX: -1.16, minZ: 1.29, maxZ: 1.54 }, // 低いネットワーク機器テーブル
-      { minX: -1.9, maxX: -1.20, minZ: -2.25, maxZ: -1.25 }, // ロッカー
+      { minX: -1.9, maxX: -1.20, minZ: -2.25, maxZ: -1.25 }, // サーバーラック
       // 右壁沿いテーブル・冷蔵庫・ラック・本棚
       { minX: 1.12, maxX: 1.9, minZ: 1.65, maxZ: 3.25 },   // 白テーブル
       { minX: 1.22, maxX: 1.9, minZ: 0.25, maxZ: 0.85 },   // 冷蔵庫
@@ -1514,8 +2179,8 @@
     ];
     // 家具自体は縮めず、部屋と同じ量だけ当たり判定を奥行き方向へ移動
     colliders.forEach((c) => {
-      c.minZ += ROOM_Z_OFFSET;
-      c.maxZ += ROOM_Z_OFFSET;
+      c.minZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
+      c.maxZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
     });
 
     function resolveCollisions(pos) {
@@ -1555,6 +2220,11 @@
     const tmpSwingQuat = new THREE.Quaternion();
     const AXIS_X = new THREE.Vector3(1, 0, 0);
     let walkCycle = 0;
+    // 視野角を狭めた分、同じ大きさに写るようカメラを離す倍率
+    function fovDistanceScale() {
+      const half = (deg) => Math.tan(THREE.MathUtils.degToRad(deg / 2));
+      return half(REFERENCE_VFOV) / half(BASE_VFOV);
+    }
     let walkBlend = 0;
 
     // ==========================================
@@ -1605,6 +2275,8 @@
     const sitState = { active: false, seat: null, blend: 0, from: new THREE.Vector3(), fromYaw: 0, to: new THREE.Vector3() };
     const SIT_RANGE = 0.9;
     const btnSit = document.getElementById('btn-sit');
+    const btnSitSub = document.getElementById('btn-sit-sub');
+
     function nearestSeat() {
       let best = null;
       let bestD = SIT_RANGE;
@@ -1633,7 +2305,6 @@
         seat.seatY + 0.07 - currentHipY(),
         seat.z + ROOM_Z_OFFSET - Math.cos(seat.faceYaw) * back
       );
-      btnSit.textContent = '立つ';
     }
     function standUp() {
       if (!sitState.active) return;
@@ -1647,8 +2318,493 @@
         seat.z + ROOM_Z_OFFSET + Math.cos(seat.faceYaw) * 0.45
       );
       resolveCollisions(sitState.to);
-      btnSit.textContent = '座る';
     }
+    // ==========================================
+    // インタラクト（[E]: 調べる・拾う・座る・モニター、[C]: 座る/立つ）
+    // ==========================================
+    let uiModal = false; // モニター・写真モード表示中
+    const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
+
+    // 調べられる物（座標は部屋のローカル座標で、家具と同じだけ奥へずらす）
+    const inspectables = [
+      { x: 1.62, z: -2.15, title: '本棚', text: 'PC パーツの外箱や技術書が並ぶ本棚です。部員が持ち寄った本は自由に読めます。' },
+      { x: -1.42, z: 3.45, title: 'ホワイトボード', text: '活動予定やアイデアを書き出すホワイトボードです。' },
+      { x: -1.48, z: 1.41, title: 'ネットワーク機器', text: '部室のネットワークをまとめるルーターとスイッチングハブです。ランプが点滅していれば正常に動いています。' },
+      { x: 1.56, z: 0.55, title: '冷蔵庫と電子レンジ', text: '飲み物を冷やしておく冷蔵庫です。上には電子レンジと電気ケトルがあります。' },
+      { x: 1.58, z: -0.95, title: '機材ラック', text: '古いモニターや AV 機器を置いているメタルラックです。足元には緑のコンテナがあります。' },
+      { x: -1.55, z: -1.75, title: 'サーバーラック', text: '部のサーバーを収めたラックです。前面のランプで稼働状況が分かります。' },
+      { x: 1.52, z: 2.45, title: '作業テーブル', text: 'ノートPCと LAN ケーブルの束が置かれた作業テーブルです。' },
+      { x: -1.62, z: -2.52, title: '扇風機', text: '夏場に活躍する扇風機です。' },
+      { x: -1.55, z: 4.55, title: '引き出し棚', text: '色分けされた引き出しに、ネジやケーブルなどの小物を分けてしまっています。' }
+    ].map((it) => ({ ...it, wz: toWorldZ(it.z) }));
+
+    // 隠しアイテム（y は置く高さ）
+    const COLLECTIBLES = [
+      { id: 'usb', name: 'USBメモリ', x: 1.42, y: 0.76, z: 2.0, color: 0x2563eb, size: [0.07, 0.02, 0.025] },
+      { id: 'resistor', name: '抵抗器', x: -1.30, y: 0.52, z: 1.33, color: 0xd6a35c, size: [0.06, 0.018, 0.018] },
+      { id: 'sticker', name: '部のステッカー', x: 1.40, y: 1.25, z: 0.32, color: 0xf43f5e, size: [0.08, 0.008, 0.08] },
+      { id: 'raspi', name: 'シングルボードPC', x: 1.42, y: 0.59, z: -1.32, color: 0x16a34a, size: [0.09, 0.02, 0.06] },
+      { id: 'cat', name: '猫のフィギュア', x: 1.50, y: 1.53, z: -2.36, color: 0xf8fafc, size: [0.06, 0.08, 0.06] },
+      { id: 'battery', name: '乾電池', x: -1.38, y: 0.03, z: -2.72, color: 0xeab308, size: [0.02, 0.05, 0.02] },
+      { id: 'iron', name: 'はんだごて', x: -1.20, y: 0.76, z: 0.78, color: 0xef4444, size: [0.16, 0.02, 0.02] },
+      { id: 'cable', name: 'LANケーブル', x: -1.15, y: 0.03, z: 4.05, color: 0x22d3ee, size: [0.12, 0.02, 0.12] }
+    ];
+    const COLLECT_KEY = 'clubroom-walkthrough:collected';
+    let collected = new Set();
+    try {
+      collected = new Set(JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]'));
+    } catch (e) {}
+    const saveCollected = () => {
+      try { localStorage.setItem(COLLECT_KEY, JSON.stringify([...collected])); } catch (e) {}
+    };
+    // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く
+    const collectibleGroup = new THREE.Group();
+    scene.add(collectibleGroup);
+    const sparkleMat = new THREE.MeshBasicMaterial({ color: 0xfff7cc, transparent: true, opacity: 0.55, depthWrite: false });
+    const sparkleGeo = new THREE.OctahedronGeometry(0.03);
+    COLLECTIBLES.forEach((c) => {
+      const g = new THREE.Group();
+      g.position.set(c.x, c.y + 0.04, toWorldZ(c.z));
+      const body = new THREE.Mesh(new THREE.BoxGeometry(...c.size), new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.35 }));
+      const sparkle = new THREE.Mesh(sparkleGeo, sparkleMat);
+      sparkle.position.y = 0.1;
+      g.add(body, sparkle);
+      g.visible = !collected.has(c.id);
+      collectibleGroup.add(g);
+      c.group = g;
+      c.baseY = g.position.y;
+      c.wz = g.position.z;
+    });
+    function updateCollectibles(t) {
+      COLLECTIBLES.forEach((c, i) => {
+        if (!c.group.visible) return;
+        c.group.rotation.y = t * 1.6 + i;
+        c.group.position.y = c.baseY + Math.sin(t * 2.4 + i) * 0.015;
+      });
+    }
+
+    // 収集数の表示
+    const itemHud = document.createElement('div');
+    itemHud.style.cssText = 'position:fixed;top:72px;left:12px;z-index:20;padding:6px 10px;border-radius:12px;background:rgba(18,22,30,.78);color:#f1f5f9;font:600 12px/1.2 system-ui,sans-serif;border:1px solid rgba(255,255,255,.14);';
+    itemHud.className = 'ui-hud';
+    document.body.appendChild(itemHud);
+    function refreshItemHud() {
+      const done = collected.size >= COLLECTIBLES.length;
+      itemHud.textContent = done ? `隠しアイテム ${collected.size}/${COLLECTIBLES.length} コンプリート！` : `隠しアイテム ${collected.size}/${COLLECTIBLES.length}`;
+      itemHud.style.color = done ? '#fde047' : '#f1f5f9';
+    }
+    refreshItemHud();
+    function collectItem(c) {
+      collected.add(c.id);
+      saveCollected();
+      c.group.visible = false;
+      refreshItemHud();
+      if (collected.size >= COLLECTIBLES.length) {
+        showToast(`${c.name}を見つけました。隠しアイテムをすべて集めました！`, 5000);
+      } else {
+        showToast(`${c.name}を見つけました（${collected.size}/${COLLECTIBLES.length}）`);
+      }
+    }
+
+    // 調べたときの説明カード
+    const inspectCard = document.createElement('div');
+    inspectCard.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:30;width:min(420px,calc(100vw - 32px));padding:12px 14px;border-radius:14px;background:rgba(15,23,42,.92);color:#e2e8f0;font:13px/1.6 system-ui,sans-serif;display:none;border:1px solid rgba(255,255,255,.14);';
+    document.body.appendChild(inspectCard);
+    let inspecting = null;
+    function showInspect(it) {
+      inspecting = it;
+      inspectCard.innerHTML = '';
+      const h = document.createElement('div');
+      h.style.cssText = 'font-weight:700;color:#fff;margin-bottom:4px;';
+      h.textContent = it.title;
+      const b = document.createElement('div');
+      b.textContent = it.text;
+      inspectCard.append(h, b);
+      inspectCard.style.display = 'block';
+    }
+    function hideInspect() {
+      inspecting = null;
+      inspectCard.style.display = 'none';
+    }
+
+    // 近くで実行できる操作を1つ選ぶ（近いものを優先し、アイテムは少し優先する）
+    const ACTION_RANGE = 1.0;
+    function findAction() {
+      const px = playerGroup.position.x;
+      const pz = playerGroup.position.z;
+      if (sitState.active) {
+        return sitState.seat.hasMonitor ? { label: 'モニターを見る', run: openMonitor } : null;
+      }
+      let best = null;
+      let bestD = ACTION_RANGE;
+      const consider = (d, action) => {
+        if (d < bestD) {
+          bestD = d;
+          best = action;
+        }
+      };
+      COLLECTIBLES.forEach((c) => {
+        if (!c.group.visible) return;
+        consider(Math.hypot(c.x - px, c.wz - pz) - 0.3, { label: `拾う：${c.name}`, run: () => collectItem(c) });
+      });
+      seats.forEach((seat) => {
+        consider(Math.hypot(seat.x - px, seat.z + ROOM_Z_OFFSET - pz) - 0.1, { label: `座る：${seat.label}`, run: () => sitDown(seat) });
+      });
+      inspectables.forEach((it) => {
+        consider(Math.hypot(it.x - px, it.wz - pz) - 0.15, { label: `調べる：${it.title}`, run: () => (inspecting === it ? hideInspect() : showInspect(it)) });
+      });
+      return best;
+    }
+    let currentAction = null;
+    let actionLabelShown = '';
+    function updateInteraction() {
+      currentAction = uiModal ? null : findAction();
+      const label = currentAction ? `[E] ${currentAction.label}` : '';
+      if (label !== actionLabelShown) {
+        actionLabelShown = label;
+        btnSit.textContent = label;
+        btnSit.classList.toggle('hidden', !label);
+      }
+      // 座っている間は「立つ」も出す
+      const showStand = sitState.active && !uiModal;
+      if (btnSitSub.classList.contains('hidden') === showStand) btnSitSub.classList.toggle('hidden', !showStand);
+      // 離れたら説明カードを閉じる
+      if (inspecting && Math.hypot(inspecting.x - playerGroup.position.x, inspecting.wz - playerGroup.position.z) > 1.6) hideInspect();
+    }
+    function runAction() {
+      if (uiModal) return;
+      if (currentAction) currentAction.run();
+    }
+    function toggleSitKey() {
+      if (uiModal) return;
+      if (sitState.active) {
+        standUp();
+        return;
+      }
+      const seat = nearestSeat();
+      if (seat) sitDown(seat);
+      else showToast('近くに椅子がありません');
+    }
+    btnSit.addEventListener('click', runAction);
+    btnSitSub.addEventListener('click', () => { if (sitState.active) standUp(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'KeyE') runAction();
+      if (e.code === 'KeyC') toggleSitKey();
+      if (e.code === 'KeyP') togglePhotoMode();
+      if (e.code === 'Escape') {
+        if (monitorOpen) closeMonitor();
+        else if (photoMode) togglePhotoMode();
+        else hideInspect();
+      }
+    });
+
+    // ==========================================
+    // モニター（座った状態で [E]）
+    // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
+    // ==========================================
+    const SITE_URL = 'https://osu-denken.net/';
+    const SCREEN_PX_W = 1280; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
+    let monitorOpen = false;
+    // 画面の中身を入れる枠。カメラが画面の正面に来るため、3D の画面の4隅を画面座標へ変換した
+    // 長方形にそのまま重ねる（3D 変形を使わないので、クリックや入力が通常のページと同じく効く）
+    const screenFrame = document.createElement('div');
+    screenFrame.style.cssText = 'position:fixed;left:0;top:0;z-index:6;transform-origin:0 0;display:none;box-shadow:0 0 0 1px rgba(0,0,0,.4);';
+    document.body.appendChild(screenFrame);
+
+    // 画面の中身（サイト・コード・デスクトップ）
+    const screenEl = document.createElement('div');
+    screenEl.style.cssText = `width:${SCREEN_PX_W}px;background:#fff;overflow:hidden;pointer-events:auto;font:16px/1.5 system-ui,sans-serif;`;
+    screenEl.innerHTML = `
+      <div data-pane="site" style="width:100%;height:100%;display:flex;flex-direction:column;background:#e2e8f0;">
+        <div data-browser-tabs style="display:flex;gap:4px;align-items:flex-end;padding:8px 8px 0;background:#cbd5e1;font-size:18px;"></div>
+        <form data-browser-address style="display:flex;gap:8px;padding:8px;background:#f8fafc;border-bottom:1px solid #cbd5e1;">
+          <button type="button" data-browser-reload title="再読み込み" aria-label="再読み込み" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#334155;" onmouseenter="this.style.background='#e2e8f0'" onmouseleave="this.style.background='transparent'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+          <input name="url" style="flex:1;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:18px;user-select:text;-webkit-user-select:text;" />
+        </form>
+        <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
+      </div>
+      <pre data-pane="code" style="width:100%;height:100%;margin:0;padding:28px;background:#0b1220;color:#cbd5e1;font:22px/1.6 ui-monospace,Consolas,monospace;display:none;box-sizing:border-box;"></pre>
+      <div data-pane="desktop" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(135deg,#e0e7ff,#f8fafc);color:#1e3a8a;">
+        <div style="font-size:44px;font-weight:700;color:#475569;">大阪産業大学</div>
+        <div style="font-size:84px;font-weight:800;">電子計算研究部</div>
+      </div>`;
+    screenEl.querySelector('[data-pane="code"]').textContent = [
+      '// 部室ウォークスルーのメインループ（抜粋）',
+      'function animate() {',
+      '  requestAnimationFrame(animate);',
+      '  const dt = Math.min(clock.getDelta(), 0.05);',
+      '  updatePlayer(dt);',
+      '  updateCamera(dt);',
+      '  renderer.render(scene, camera);',
+      '}'
+    ].join(String.fromCharCode(10));
+    screenFrame.appendChild(screenEl);
+
+    // 画面の下に出す操作バー（通常の UI として表示）
+    const monitorBar = document.createElement('div');
+    monitorBar.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;display:none;gap:6px;align-items:center;padding:6px;border-radius:14px;background:rgba(15,23,42,.85);border:1px solid rgba(255,255,255,.14);font:600 12px system-ui,sans-serif;';
+    monitorBar.innerHTML = `
+      <button data-tab="site">部のサイト</button>
+      <button data-tab="code">コード</button>
+      <button data-tab="desktop">デスクトップ</button>
+      <button data-newtab>モニター内で新しいタブ</button>
+      <button data-close>戻る [ESC]</button>`;
+    monitorBar.querySelectorAll('button').forEach((b) => {
+      b.style.cssText = 'background:#334155;color:#f1f5f9;border-radius:9px;padding:6px 12px;';
+    });
+    document.body.appendChild(monitorBar);
+    ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => {
+      monitorBar.addEventListener(ev, (e) => e.stopPropagation());
+      screenEl.addEventListener(ev, (e) => e.stopPropagation());
+    });
+    function setMonitorTab(tab) {
+      screenEl.querySelectorAll('[data-pane]').forEach((el) => {
+        // サイトとデスクトップは縦並び（flex）の枠なので、block にすると中身の高さが0になる
+        el.style.display = el.dataset.pane === tab ? (tab === 'code' ? 'block' : 'flex') : 'none';
+      });
+      monitorBar.querySelectorAll('[data-tab]').forEach((b) => {
+        b.style.background = b.dataset.tab === tab ? '#2563eb' : '#334155';
+      });
+      // サイトは表示したときに初めて読み込む
+      if (tab === 'site' && browserTabs.length === 0) openBrowserTab(SITE_URL);
+    }
+
+    // ------------------------------------------
+    // モニター内の小さなブラウザ（タブ・アドレス欄）
+    // ------------------------------------------
+    const browserTabsEl = screenEl.querySelector('[data-browser-tabs]');
+    const browserViewsEl = screenEl.querySelector('[data-browser-views]');
+    const addressForm = screenEl.querySelector('[data-browser-address]');
+    const browserTabs = []; // { frame, url, title }
+    let activeBrowserTab = null;
+    function normalizeUrl(text) {
+      const t = text.trim();
+      if (!t) return null;
+      if (/^https?:\/\//i.test(t)) return t;
+      return `https://${t}`;
+    }
+    function renderBrowserTabs() {
+      browserTabsEl.innerHTML = '';
+      browserTabs.forEach((tab) => {
+        const el = document.createElement('div');
+        const active = tab === activeBrowserTab;
+        el.style.cssText = `display:flex;align-items:center;gap:8px;max-width:260px;padding:6px 10px;border-radius:10px 10px 0 0;cursor:pointer;background:${active ? '#f8fafc' : '#e2e8f0'};color:#1e293b;`;
+        const label = document.createElement('span');
+        label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        label.textContent = tab.title || tab.url;
+        const close = document.createElement('span');
+        close.textContent = '×';
+        close.style.cssText = 'padding:0 4px;color:#64748b;';
+        close.addEventListener('click', (e) => { e.stopPropagation(); closeBrowserTab(tab); });
+        el.append(label, close);
+        el.addEventListener('click', () => activateBrowserTab(tab));
+        browserTabsEl.appendChild(el);
+      });
+      const plus = document.createElement('div');
+      plus.textContent = '＋';
+      plus.title = '新しいタブ';
+      plus.style.cssText = 'padding:6px 12px;cursor:pointer;color:#334155;';
+      plus.addEventListener('click', () => openBrowserTab(SITE_URL));
+      browserTabsEl.appendChild(plus);
+    }
+    function activateBrowserTab(tab) {
+      activeBrowserTab = tab;
+      browserTabs.forEach((t) => { t.frame.style.display = t === tab ? 'block' : 'none'; });
+      addressForm.url.value = tab ? tab.url : '';
+      renderBrowserTabs();
+    }
+    // 同じドメインのページなら、別タブで開くリンクと window.open をモニター内のタブへ振り向ける。
+    // 別ドメインのページはブラウザの制限で中身に触れられないため、そのまま（別タブで開く）
+    function hookFrame(tab) {
+      try {
+        const win = tab.frame.contentWindow;
+        const doc = tab.frame.contentDocument;
+        if (!win || !doc) return;
+        tab.url = win.location.href;
+        tab.title = doc.title || tab.url;
+        win.open = (url) => { if (url) openBrowserTab(new URL(url, win.location.href).href); return null; };
+        doc.addEventListener('click', (e) => {
+          const a = e.target.closest && e.target.closest('a[href]');
+          if (a && (a.target === '_blank' || e.ctrlKey || e.metaKey || e.button === 1)) {
+            e.preventDefault();
+            openBrowserTab(a.href);
+          }
+        }, true);
+      } catch (e) {
+        // 別ドメイン
+      }
+      if (tab === activeBrowserTab) addressForm.url.value = tab.url;
+      renderBrowserTabs();
+    }
+    function openBrowserTab(url) {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:#fff;';
+      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms');
+      const tab = { frame, url, title: '' };
+      frame.addEventListener('load', () => hookFrame(tab));
+      frame.src = url;
+      browserViewsEl.appendChild(frame);
+      browserTabs.push(tab);
+      activateBrowserTab(tab);
+    }
+    function closeBrowserTab(tab) {
+      const i = browserTabs.indexOf(tab);
+      if (i < 0) return;
+      tab.frame.remove();
+      browserTabs.splice(i, 1);
+      activateBrowserTab(browserTabs[Math.min(i, browserTabs.length - 1)] || null);
+    }
+    addressForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = normalizeUrl(addressForm.url.value);
+      if (!url) return;
+      if (!activeBrowserTab) {
+        openBrowserTab(url);
+        return;
+      }
+      activeBrowserTab.url = url;
+      activeBrowserTab.title = '';
+      activeBrowserTab.frame.src = url;
+      renderBrowserTabs();
+    });
+    screenEl.querySelector('[data-browser-reload]').addEventListener('click', () => {
+      if (activeBrowserTab) activeBrowserTab.frame.src = activeBrowserTab.frame.src;
+    });
+    // アドレス欄の入力中は、部屋の操作キー（WASD・E など）を反応させない
+    screenEl.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    screenEl.addEventListener('keyup', (e) => e.stopPropagation());
+    monitorBar.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setMonitorTab(b.dataset.tab)));
+    monitorBar.querySelector('[data-close]').addEventListener('click', () => closeMonitor());
+    monitorBar.querySelector('[data-newtab]').addEventListener('click', () => {
+      setMonitorTab('site');
+      openBrowserTab(SITE_URL);
+    });
+
+    // カメラの移動先（画面の正面）
+    const monitorView = { screen: null, camPos: new THREE.Vector3(), target: new THREE.Vector3(), quat: new THREE.Quaternion(), size: [1, 1] };
+    const tmpCorner = new THREE.Vector3();
+    const tmpScreenQuat = new THREE.Quaternion();
+    const tmpScreenNormal = new THREE.Vector3();
+    function openMonitor() {
+      if (!sitState.active) return;
+      // 座っている椅子に一番近い画面を使う
+      const seatPos = new THREE.Vector3(sitState.seat.x, 1, sitState.seat.z + ROOM_Z_OFFSET);
+      let best = null;
+      let bestD = Infinity;
+      const wp = new THREE.Vector3();
+      for (const scr of monitorScreens) {
+        scr.getWorldPosition(wp);
+        const d = wp.distanceTo(seatPos);
+        if (d < bestD) {
+          bestD = d;
+          best = scr;
+        }
+      }
+      if (!best) return;
+      if (document.pointerLockElement) document.exitPointerLock();
+      const [sw, sh] = best.userData.screenSize;
+      best.getWorldPosition(monitorView.target);
+      best.getWorldQuaternion(tmpScreenQuat);
+      tmpScreenNormal.set(0, 0, 1).applyQuaternion(tmpScreenQuat);
+      // 画面の縦横比に合わせた解像度で中身を作る
+      screenEl.style.height = `${Math.round(SCREEN_PX_W * sh / sw)}px`;
+      monitorView.size = [sw, sh];
+      monitorView.quat.copy(tmpScreenQuat);
+      screenFrame.style.display = 'block';
+      screenFrame.style.opacity = '0';
+      // 画面の高さが視野の約8割になる距離まで寄る
+      const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+      const distV = (sh / 2) / Math.tan(halfV) / 0.8;
+      const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
+      const distH = (sw / 2) / Math.tan(halfH) / 0.9;
+      monitorView.camPos.copy(monitorView.target).addScaledVector(tmpScreenNormal, Math.max(distV, distH));
+      monitorView.screen = best;
+      monitorOpen = true;
+      uiModal = true;
+      monitorBar.style.display = 'flex';
+      if (currentAvatarRoot) currentAvatarRoot.visible = false;
+      hideInspect();
+      setMonitorTab('site');
+    }
+    function closeMonitor() {
+      monitorOpen = false;
+      uiModal = photoMode;
+      monitorBar.style.display = 'none';
+      screenFrame.style.display = 'none';
+      if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== 1;
+    }
+    // 開いている間は、カメラを画面の正面へ滑らかに寄せる
+    function updateMonitorCamera(dt) {
+      const k = 1 - Math.exp(-8 * dt);
+      camera.position.lerp(monitorView.camPos, k);
+      camera.lookAt(monitorView.target);
+    }
+    // 3D の画面の4隅を画面座標へ変換し、その外接長方形に中身を重ねる
+    function placeScreenFrame() {
+      const [sw, sh] = monitorView.size;
+      let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
+      for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        tmpCorner.set(cx * sw / 2, cy * sh / 2, 0).applyQuaternion(monitorView.quat).add(monitorView.target).project(camera);
+        const x = (tmpCorner.x + 1) / 2 * window.innerWidth;
+        const y = (1 - tmpCorner.y) / 2 * window.innerHeight;
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+      const scale = (maxX - minX) / SCREEN_PX_W;
+      screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / (SCREEN_PX_W * sh / sw)})`;
+      // カメラが寄り切ってから表示する（移動中は 3D の画面と形がずれるため）
+      const settled = camera.position.distanceTo(monitorView.camPos) < 0.01;
+      screenFrame.style.opacity = settled ? '1' : '0';
+      screenFrame.style.pointerEvents = settled ? 'auto' : 'none';
+    }
+
+    // ==========================================
+    // 写真モード（[P]: UI を隠して撮影し、PNG で保存）
+    // ==========================================
+    let photoMode = false;
+    const photoBar = document.createElement('div');
+    photoBar.id = 'photo-bar';
+    photoBar.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;display:none;gap:8px;';
+    const mkPhotoBtn = (label, bg) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = `background:${bg};color:#fff;font:700 13px system-ui,sans-serif;padding:10px 18px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.35);`;
+      return b;
+    };
+    const shutterBtn = mkPhotoBtn('撮影', '#2563eb');
+    const photoExitBtn = mkPhotoBtn('終了（P）', 'rgba(15,23,42,.85)');
+    photoBar.append(shutterBtn, photoExitBtn);
+    document.body.appendChild(photoBar);
+    ['pointerdown', 'touchstart'].forEach((ev) => photoBar.addEventListener(ev, (e) => e.stopPropagation()));
+    function togglePhotoMode() {
+      if (monitorOpen) return;
+      photoMode = !photoMode;
+      uiModal = photoMode;
+      document.body.classList.toggle('photo-mode', photoMode);
+      photoBar.style.display = photoMode ? 'flex' : 'none';
+      if (photoMode) hideInspect();
+    }
+    function takePhoto() {
+      // 描画直後に読み出せば preserveDrawingBuffer なしでも画像を取得できる
+      renderer.render(scene, camera);
+      renderer.domElement.toBlob((blob) => {
+        if (!blob) return;
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `clubroom-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        showToast('写真を保存しました');
+      }, 'image/png');
+    }
+    shutterBtn.addEventListener('click', takePhoto);
+    photoExitBtn.addEventListener('click', togglePhotoMode);
+    document.getElementById('btn-photo').addEventListener('click', togglePhotoMode);
+
     function toggleSit() {
       if (sitState.active) {
         standUp();
@@ -1657,10 +2813,7 @@
         if (seat) sitDown(seat);
       }
     }
-    btnSit.addEventListener('click', toggleSit);
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyE') toggleSit();
-    });
+
     function updateSitting(dt, wantsToMove) {
       if (sitState.active && wantsToMove && sitState.blend > 0.95) standUp();
       const target = sitState.active ? 1 : 0;
@@ -1682,11 +2835,11 @@
           playerGroup.rotation.y += diff * Math.min(1, dt * 10);
         }
       }
-      btnSit.classList.toggle('hidden', !sitState.active && !nearestSeat());
+      updateInteraction();
     }
 
     // カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
-    const CAM_OUTSIDE_MARGIN = 1.2;
+    const CAM_OUTSIDE_MARGIN = 1.6;
     const roomCenterX = 0;
     const roomCenterZ = ROOM_Z_OFFSET;
     function updateWallCutaway(camPos) {
@@ -1716,9 +2869,16 @@
         forwardInput -= joyVec.y;
         rightInput += joyVec.x;
       }
+      // モニターや写真モードの操作中は移動しない
+      if (uiModal) {
+        forwardInput = 0;
+        rightInput = 0;
+      }
 
-      tmpForward.set(Math.sin(camYaw), 0, Math.cos(camYaw));
-      tmpRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
+      // 移動は画面基準。2人称はカメラがアバターの正面側から見ているため、前後左右を反転する
+      const viewSign = viewMode === 2 ? -1 : 1;
+      tmpForward.set(Math.sin(camYaw) * viewSign, 0, Math.cos(camYaw) * viewSign);
+      tmpRight.set(Math.cos(camYaw) * viewSign, 0, -Math.sin(camYaw) * viewSign);
       tmpMove.set(0, 0, 0)
         .addScaledVector(tmpForward, forwardInput)
         .addScaledVector(tmpRight, -rightInput);
@@ -1745,6 +2905,7 @@
       }
 
       updateSitting(dt, isMoving);
+      updateCollectibles(clock.elapsedTime);
 
       // 歩行の振り幅は急に0へ戻さず、滑らかに増減させる
       walkBlend = THREE.MathUtils.damp(walkBlend, isMoving ? 1 : 0, 10, dt);
@@ -1758,7 +2919,9 @@
       const eyeY = avatarHeight * 0.90;
       tmpHeadPos.set(playerGroup.position.x, playerGroup.position.y + eyeY, playerGroup.position.z);
 
-      if (viewMode === 1) {
+      if (monitorOpen) {
+        updateMonitorCamera(dt);
+      } else if (viewMode === 1) {
         // 1人称：アバター目線から前を見る
         camera.position.copy(tmpHeadPos);
         camera.lookAt(
@@ -1768,10 +2931,12 @@
         );
       } else if (viewMode === 2) {
         // 2人称：アバターの正面側から顔・全身を見る
-        const frontYaw = playerGroup.rotation.y;
-        const dist2 = Math.min(camDist, 2.2);
+        // カメラ位置はアバターの向きではなく視点操作（camYaw）で決める。
+        // アバターの向きに追従させると、歩いて向きが変わるたびにカメラが回り込んで操作が狂う
+        const frontYaw = camYaw;
+        const dist2 = Math.min(camDist, 1.8) * fovDistanceScale();
         // 寄るほど注視点を顔へ近づける
-        const near2 = THREE.MathUtils.clamp((1.2 - dist2) / 0.85, 0, 1);
+        const near2 = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
         tmpCamPos.set(
           tmpHeadPos.x + Math.sin(frontYaw) * dist2,
           THREE.MathUtils.clamp(tmpHeadPos.y + 0.12, 0.35, ROOM_H - 0.2),
@@ -1782,8 +2947,9 @@
         camera.lookAt(tmpHeadPos.x, playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near2), tmpHeadPos.z);
       } else {
         // 3人称：背後から追従（全身と部屋が見やすい高さに注視）
-        const horizDist = camDist * Math.cos(camPitch);
-        const vertOffset = camDist * Math.sin(camPitch);
+        const viewDist = camDist * fovDistanceScale();
+        const horizDist = viewDist * Math.cos(camPitch);
+        const vertOffset = viewDist * Math.sin(camPitch);
         // 寄るほど注視点を頭の高さへ近づける
         const near3 = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
         const targetY = playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near3);
@@ -1798,7 +2964,16 @@
       }
 
       updateWallCutaway(camera.position);
+      // 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
+      if (browOverlays.length > 0) {
+        const toCamX = camera.position.x - playerGroup.position.x;
+        const toCamZ = camera.position.z - playerGroup.position.z;
+        const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
+        const show = front > 0.15 && viewMode !== 1;
+        for (const o of browOverlays) o.visible = show;
+      }
       renderer.render(scene, camera);
+      if (monitorOpen) placeScreenFrame();
     }
 
     // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
@@ -1808,3 +2983,4 @@
     });
 
     animate();
+    restoreAvatarSession();

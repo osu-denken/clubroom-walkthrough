@@ -76,9 +76,11 @@
         <div class="font-bold text-white mb-1.5">操作方法</div>
         <ul class="space-y-1 text-slate-300">
           <li>・<span class="text-white font-semibold">移動</span>：WASD / 矢印キー / 左下スティック</li>
-          <li>・<span class="text-white font-semibold">視点回転</span>：ドラッグ または 画面クリックでFPS操作</li>
+          <li>・<span class="text-white font-semibold">視点回転</span>：ドラッグ、または画面クリックでマウス操作（ESC で解除）</li>
           <li>・<span class="text-white font-semibold">ズーム</span>：ホイール / ピンチ</li>
-          <li>・<span class="text-white font-semibold">座る・立つ</span>：椅子の近くで [E] または「座る」ボタン</li>
+          <li>・<span class="text-white font-semibold">調べる・拾う</span>：近くで [E] または右下のボタン</li>
+          <li>・<span class="text-white font-semibold">座る・立つ</span>：椅子の近くで [C]（座ってモニターの前なら [E] で画面を見る）</li>
+          <li>・<span class="text-white font-semibold">写真モード</span>：[P] または「写真」ボタン</li>
           <li>・<span class="text-white font-semibold">視点切替</span>：右下ボタン または [1][2][3][V]</li>
         </ul>
         <div class="mt-2 pt-2 border-t border-white/10 text-[11px] text-slate-400">
@@ -89,13 +91,15 @@
   </div>
 
   <!-- 右下：椅子の近くで表示する着座ボタン -->
-  <div class="fixed bottom-20 right-4 z-20">
-    <button id="btn-sit" class="hidden glass-panel px-4 py-2 rounded-xl text-xs font-semibold text-white hover:bg-blue-600 transition">座る</button>
+  <div class="fixed bottom-20 right-4 z-20 flex flex-col items-end gap-1.5">
+    <button id="btn-sit" class="hidden glass-panel px-4 py-2 rounded-xl text-xs font-semibold text-white hover:bg-blue-600 transition"></button>
+    <button id="btn-sit-sub" class="hidden glass-panel px-4 py-2 rounded-xl text-xs font-semibold text-white hover:bg-blue-600 transition">[C] 立つ</button>
   </div>
 
   <!-- 右下：視点切替（1人称・2人称・3人称のみ） -->
   <div class="fixed bottom-5 right-4 z-20">
     <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1">
+      <button id="btn-photo" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition" title="写真モード [P]">写真 [P]</button>
       <button data-view="1" class="view-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition">1人称</button>
       <button data-view="2" class="view-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition">2人称</button>
       <button data-view="3" class="view-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow transition">3人称</button>
