@@ -769,7 +769,8 @@
 
     let currentVrm = null;
     let riggedBones = null;
-    let browOverlays = []; // 透け眉の重ね描きメッシュ（正面から見ているときだけ表示）
+    let browOverlays = [];
+    let browOverlayEnabled = false; // 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える // 透け眉の重ね描きメッシュ（正面から見ているときだけ表示）
     let avatarHeight = 1.56;
     let loadedTexturePool = [];
     let clothTextureIndex = 0;
@@ -1056,7 +1057,8 @@
     }
 
     // アバター表示に使うファイル（モデル・材質・画像）
-    const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp|tga|sph|spa)$/i;
+    // .prefab・.anim・FBX の .meta は、Unity 側のシェイプキーの既定値（表情パーツの表示・非表示）を読むために使う
+    const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp|tga|sph|spa|prefab|anim|fbx\.meta)$/i;
 
     // UnityPackage (tar.gz) 展開
     async function extractUnityPackageEntries(arrayBuffer) {
@@ -1099,6 +1101,8 @@
             entry.pathname = decoder.decode(fileData).replace(/\0.*$/, '').trim();
           } else if (itemType === 'asset') {
             entry.assetData = fileData;
+          } else if (itemType === 'asset.meta') {
+            entry.metaData = fileData;
           }
         }
       }
@@ -1113,6 +1117,10 @@
             guid,
             blob: new Blob([info.assetData])
           });
+          // FBX の .meta（Unity 内部 ID とメッシュ名の対応表）も取り出す
+          if (/\.fbx$/i.test(fileName) && info.metaData) {
+            results.push({ path: `${cleanPath}.meta`, name: `${fileName}.meta`, guid: '', blob: new Blob([info.metaData]) });
+          }
         }
       }
       return results;
@@ -1343,6 +1351,183 @@
       return Promise.all(pending);
     }
 
+    // 指定した材質グループの三角形を、つながった部分ごとに分け、左右反転した位置に
+    // 対になる部分があるものだけを残したジオメトリを作る（頂点データは元と共有する）
+    function buildSymmetricBrowGeometry(geo, materialIndices) {
+      const pos = geo.attributes.position;
+      if (!pos) return null;
+      // FBX から読み込んだ形状は頂点番号表（インデックス）を持たないことが多い。その場合は並び順がそのまま番号になる
+      const index = geo.index;
+      const vertexAt = (i) => (index ? index.getX(i) : i);
+      const total = index ? index.count : pos.count;
+      const groups = geo.groups.length ? geo.groups : [{ start: 0, count: total, materialIndex: 0 }];
+      const tris = [];
+      groups.forEach((g) => {
+        if (!materialIndices.includes(g.materialIndex)) return;
+        for (let i = g.start; i < g.start + g.count; i += 3) tris.push([vertexAt(i), vertexAt(i + 1), vertexAt(i + 2), g.materialIndex]);
+      });
+      if (tris.length === 0) {
+        debugLog('browFilter', { parts: 0, kept: 0, note: '眉の三角形なし' });
+        return null;
+      }
+      // 同じ位置の頂点をまとめて、つながった部分を求める
+      const parent = new Map();
+      const find = (a) => { while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a); } return a; };
+      const union = (a, b) => { const ra = find(a); const rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+      const keyOf = (v) => `${pos.getX(v).toFixed(5)},${pos.getY(v).toFixed(5)},${pos.getZ(v).toFixed(5)}`;
+      tris.forEach(([a, b, c]) => [a, b, c].forEach((v) => { const k = keyOf(v); if (!parent.has(k)) parent.set(k, k); }));
+      tris.forEach(([a, b, c]) => { union(keyOf(a), keyOf(b)); union(keyOf(b), keyOf(c)); });
+      const comps = new Map();
+      tris.forEach((t) => {
+        const root = find(keyOf(t[0]));
+        if (!comps.has(root)) comps.set(root, { tris: [], sx: 0, sy: 0, sz: 0, n: 0, minX: Infinity, maxX: -Infinity });
+        const c = comps.get(root);
+        c.tris.push(t);
+        for (let k = 0; k < 3; k++) {
+          const x = pos.getX(t[k]);
+          c.sx += x; c.sy += pos.getY(t[k]); c.sz += pos.getZ(t[k]); c.n++;
+          c.minX = Math.min(c.minX, x); c.maxX = Math.max(c.maxX, x);
+        }
+      });
+      const list = [...comps.values()].map((c) => ({ ...c, cx: c.sx / c.n, cy: c.sy / c.n, cz: c.sz / c.n }));
+      if (list.length < 2) {
+        debugLog('browFilter', { parts: list.length, kept: list.length, note: '分割できず' });
+        return null;
+      }
+      const spanX = Math.max(...list.map((c) => c.maxX)) - Math.min(...list.map((c) => c.minX));
+      const tol = Math.max(spanX * 0.08, 1e-4);
+      // 中心線（左右の中央）は、全体の X の中央とする
+      const midX = (Math.max(...list.map((c) => c.maxX)) + Math.min(...list.map((c) => c.minX))) / 2;
+      const isMirror = (c, o) => o !== c
+        && Math.abs((2 * midX - o.cx) - c.cx) < tol && Math.abs(o.cy - c.cy) < tol && Math.abs(o.cz - c.cz) < tol;
+      const paired = list.filter((c) => list.some((o) => isMirror(c, o)));
+      // 左右の対のうち、眉毛は一番大きい対。表情用の小さな記号の対は除く
+      // （眉毛が複数の部品に分かれている場合に備え、最大の対の半分以上の大きさの対は残す）
+      const maxTris = paired.reduce((m, c) => Math.max(m, c.tris.length), 0);
+      const kept = paired.filter((c) => c.tris.length >= maxTris * 0.5);
+      debugLog('browFilter', { parts: list.length, paired: paired.length, kept: kept.length, sizes: list.map((c) => c.tris.length).sort((a, b) => b - a).slice(0, 12) });
+      if (kept.length === 0 || kept.length === list.length) return null;
+      const out = new THREE.BufferGeometry();
+      Object.entries(geo.attributes).forEach(([name, attr]) => out.setAttribute(name, attr));
+      // シェイプキー（反映済みの既定値で形が変わる）も元と共有する
+      out.morphAttributes = geo.morphAttributes;
+      out.morphTargetsRelative = geo.morphTargetsRelative;
+      const idx = [];
+      kept.forEach((c) => c.tris.forEach((t) => idx.push(t[0], t[1], t[2])));
+      out.setIndex(idx);
+      out.addGroup(0, idx.length, kept[0].tris[0][3]);
+      out.boundingSphere = geo.boundingSphere;
+      return out;
+    }
+
+    // ==========================================
+    // Unity のシェイプキー既定値の読み取り
+    // VRChat 向けアバターは、表情用パーツ（怒りマークなど）をシェイプキーで隠している。
+    // その値は .prefab（m_BlendShapeWeights）と、既定の表情アニメーション（.anim）に書かれている
+    // ==========================================
+    let pendingBlendShapeDefaults = null;
+    async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
+      const result = { byIndex: new Map(), byName: new Map(), sources: [] }; // メッシュ名 → Map(番号|名前 → 0〜1)
+      const setIndex = (mesh, idx, value) => {
+        if (!result.byIndex.has(mesh)) result.byIndex.set(mesh, new Map());
+        result.byIndex.get(mesh).set(idx, value / 100);
+      };
+      const setName = (mesh, name, value) => {
+        if (!result.byName.has(mesh)) result.byName.set(mesh, new Map());
+        result.byName.get(mesh).set(name, value / 100);
+      };
+
+      // モデルの GUID（.unitypackage なら付いている。フォルダなら .fbx.meta から読む）
+      let modelGuid = (targetModel.guid || '').toLowerCase();
+      const metaEntry = fileEntries.find((f) => f.name.toLowerCase() === `${targetModel.name.toLowerCase()}.meta`
+        && (f.path === `${targetModel.path}.meta` || !fileEntries.some((g) => g !== f && g.name === f.name)));
+      const idToName = new Map(); // SkinnedMeshRenderer の内部 ID → メッシュ名
+      if (metaEntry) {
+        const meta = await metaEntry.blob.text();
+        if (!modelGuid) modelGuid = ((meta.match(/^guid:\s*([a-f0-9]{32})/m) || [])[1] || '').toLowerCase();
+        // 新しい形式: internalIDToNameTable / 古い形式: fileIDToRecycleName
+        for (const m of meta.matchAll(/-\s*first:\s*\r?\n\s*137:\s*(-?\d+)\s*\r?\n\s*second:\s*(.+)/g)) idToName.set(m[1], m[2].trim());
+        for (const m of meta.matchAll(/^\s*(137\d{5}):\s*(.+)$/gm)) idToName.set(m[1], m[2].trim());
+      }
+
+      // .prefab: 通常のプレハブ（SkinnedMeshRenderer に重みが直接ある）と、モデルを元にしたプレハブ（変更点として書かれる）
+      let bestPrefab = null;
+      for (const f of fileEntries.filter((e) => /\.prefab$/i.test(e.name))) {
+        const txt = await f.blob.text();
+        const weights = []; // [mesh, idx, value]
+        // 変更点（m_Modifications）
+        for (const m of txt.matchAll(/target:\s*\{fileID:\s*(-?\d+),\s*guid:\s*([a-f0-9]{32})[^}]*\}\s*\r?\n\s*propertyPath:\s*m_BlendShapeWeights\.Array\.data\[(\d+)\]\s*\r?\n\s*value:\s*([-\d.eE]+)/g)) {
+          if (modelGuid && m[2].toLowerCase() !== modelGuid) continue;
+          const mesh = idToName.get(m[1]);
+          if (mesh) weights.push([mesh, Number(m[3]), Number(m[4])]);
+        }
+        // 直接の値（GameObject 名 → SkinnedMeshRenderer）
+        const goNames = new Map();
+        for (const m of txt.matchAll(/--- !u!1 &(-?\d+)[\s\S]*?m_Name:\s*(.+)/g)) goNames.set(m[1], m[2].trim());
+        for (const block of txt.split(/(?=--- !u!137 &)/).filter((b) => b.startsWith('--- !u!137'))) {
+          const go = (block.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)/) || [])[1];
+          const meshGuid = ((block.match(/m_Mesh:\s*\{[^}]*guid:\s*([a-f0-9]{32})/) || [])[1] || '').toLowerCase();
+          if (modelGuid && meshGuid && meshGuid !== modelGuid) continue;
+          const list = block.match(/m_BlendShapeWeights:\s*\r?\n((?:\s*-\s*[-\d.eE]+\s*\r?\n)+)/);
+          const name = goNames.get(go);
+          if (!list || !name) continue;
+          list[1].trim().split(/\r?\n/).forEach((line, i) => weights.push([name, i, Number(line.replace(/[-\s]*/, ''))]));
+        }
+        const nonZero = weights.filter((w) => w[2] !== 0).length;
+        if (nonZero > 0 && (!bestPrefab || nonZero > bestPrefab.nonZero)) bestPrefab = { name: f.name, weights, nonZero };
+      }
+      if (bestPrefab) {
+        bestPrefab.weights.forEach(([mesh, idx, v]) => setIndex(mesh, idx, v));
+        result.sources.push(`${bestPrefab.name}(${bestPrefab.nonZero})`);
+      }
+
+      // 既定の表情アニメーション（名前に default を含むもの）。シェイプキー名で指定されている
+      const animFiles = fileEntries.filter((e) => /\.anim$/i.test(e.name) && /default/i.test(e.name));
+      // 同名のアニメーションが複数あれば、モデルと同じフォルダ階層に近いものを優先する
+      const modelRoot = targetModel.path.split('/').slice(0, 2).join('/');
+      animFiles.sort((a, b) => (b.path.startsWith(modelRoot) ? 1 : 0) - (a.path.startsWith(modelRoot) ? 1 : 0));
+      const usedAnimNames = new Set();
+      for (const f of animFiles) {
+        if (usedAnimNames.has(f.name)) continue;
+        usedAnimNames.add(f.name);
+        const txt = await f.blob.text();
+        let count = 0;
+        for (const block of txt.split(/\n\s*-\s*curve:/).slice(1)) {
+          const attr = (block.match(/attribute:\s*blendShape\.(.+)/) || [])[1];
+          if (!attr) continue;
+          const path = ((block.match(/path:\s*(.*)/) || [])[1] || '').trim();
+          const value = Number((block.match(/value:\s*([-\d.eE]+)/) || [])[1]);
+          if (Number.isNaN(value)) continue;
+          setName(path.split('/').pop(), attr.trim(), value);
+          count++;
+        }
+        if (count) result.sources.push(`${f.name}(${count})`);
+      }
+      debugLog('blendShapes', { sources: result.sources, metaMeshes: idToName.size });
+      return result.sources.length ? result : null;
+    }
+    // 読み取った既定値をモデルのシェイプキーへ反映する（メッシュ名で対応付け）
+    function applyBlendShapeDefaults(model, defaults) {
+      let applied = 0;
+      model.traverse((obj) => {
+        if (!obj.isMesh || !obj.morphTargetInfluences) return;
+        const byIdx = defaults.byIndex.get(obj.name);
+        if (byIdx) {
+          byIdx.forEach((v, i) => {
+            if (i < obj.morphTargetInfluences.length) { obj.morphTargetInfluences[i] = v; applied++; }
+          });
+        }
+        const byName = defaults.byName.get(obj.name);
+        if (byName && obj.morphTargetDictionary) {
+          byName.forEach((v, name) => {
+            const i = obj.morphTargetDictionary[name];
+            if (i !== undefined) { obj.morphTargetInfluences[i] = v; applied++; }
+          });
+        }
+      });
+      debugLog('blendShapesApplied', { applied });
+    }
+
     // 描画しない材質（重ね描き用メッシュで眉毛以外の部分に使う）
     const HIDDEN_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -1385,6 +1570,9 @@
       await waitForTextures(model, 1500);
       // VRM は表情をモーフで動かすため対象外
       if (!vrmInstance) {
+        // Unity の既定値を先に反映し、重みが入ったシェイプキーを残す
+        if (pendingBlendShapeDefaults) applyBlendShapeDefaults(model, pendingBlendShapeDefaults);
+        pendingBlendShapeDefaults = null;
         const removedMorphs = pruneMorphTargets(model);
         debugLog('morphPruned', { removed: removedMorphs });
       }
@@ -1463,7 +1651,13 @@
           // .mat から判定できない場合は、モデル側の透過設定（アルファマップ等）を使う
           let renderMode = matInfo ? matInfo.renderMode : null;
           // 名前に Transparent を含み、モデル側でも透過指定がある材質は半透明として扱う
-          if (oldMat.transparent && /transparent/i.test(mName)) renderMode = 'transparent';
+          // 名前に Transparent / Alpha を含み、モデル側でも透過指定（アルファマップ等）がある材質は半透明で描く。
+          // 表情の記号（怒りマークなど）を透明度で出し入れする材質が多く、不透明で描くと常に見えてしまう
+          if ((oldMat.transparent || oldMat.alphaMap || (matInfo && matInfo.cutoff != null && matInfo.cutoff < 0.05))
+            && /(transparent|alpha)/i.test(mName)) renderMode = 'transparent';
+          // .mat の切り抜き値が既定の0.5から小さく変えてある材質（髪など）は、透明部分を使う設定とみなして切り抜く。
+          // 不透明で描くと、画像の透明な領域に残っている色（模様など）が見えてしまう
+          if (renderMode !== 'transparent' && matInfo && matInfo.cutoff != null && matInfo.cutoff < 0.05) renderMode = 'cutout';
           if (!renderMode) {
             if (oldMat.transparent || oldMat.alphaMap || /transparent/i.test(mName)) renderMode = 'transparent';
             // 眉毛・睫毛はふちが半透明の画像が多く、切り抜くと細い線ごと消えるため半透明で描く
@@ -1543,7 +1737,10 @@
             color: browSolid ? 0x3f3a3a : (tint ? new THREE.Color().setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace) : 0xffffff),
             // .mat で裏面カリングが指定されていれば片面描画にする（描画負荷が半分になる）
             side: matInfo && matInfo.cull === 2 ? THREE.FrontSide : (matInfo && matInfo.cull === 1 ? THREE.BackSide : THREE.DoubleSide),
-            alphaTest: renderMode === 'cutout' ? (matInfo && matInfo.cutoff != null ? matInfo.cutoff : 0.5) : (renderMode === 'transparent' ? 0.01 : 0),
+            // 切り抜き値が極端に小さいと半端な透明部分が残るため、0.1 以上にする
+            alphaTest: renderMode === 'cutout' ? Math.max(0.1, matInfo && matInfo.cutoff != null ? matInfo.cutoff : 0.5) : (renderMode === 'transparent' ? 0.01 : 0),
+            // 切り抜きの縁のギザギザを、アンチエイリアスで滑らかにする
+            alphaToCoverage: renderMode === 'cutout',
             transparent: renderMode === 'transparent',
             depthWrite: renderMode !== 'transparent'
           });
@@ -1599,6 +1796,12 @@
           };
           const overlay = obj.clone();
           overlay.material = Array.isArray(obj.material) ? obj.material.map(overlayMat) : overlayMat(obj.material);
+          // 眉の材質に含まれる表情用の記号（「＊」など）は Unity では表情設定で隠れているため、
+          // 左右で対になっている部分（眉毛）だけを重ね描きする
+          const browGeo = buildSymmetricBrowGeometry(obj.geometry, Array.isArray(obj.material)
+            ? obj.material.map((m, i) => (isBrowMat(m) ? i : -1)).filter((i) => i >= 0)
+            : [0]);
+          if (browGeo) overlay.geometry = browGeo;
           overlay.renderOrder = 10;
           overlay.userData.isBrowOverlay = true;
           browOverlayQueue.push({ source: obj, overlay });
@@ -1866,6 +2069,13 @@
       modelCandidates.sort((a, b) => (priority(b.name) - priority(a.name)) || (b.blob.size - a.blob.size));
       const targetModel = modelCandidates[0];
       const ext = targetModel.name.split('.').pop().toLowerCase();
+      // Unity 側のシェイプキー既定値を読む（表示時に FBX へ反映する）
+      try {
+        pendingBlendShapeDefaults = await readUnityBlendShapeDefaults(fileEntries, targetModel);
+      } catch (e) {
+        console.warn(e);
+        pendingBlendShapeDefaults = null;
+      }
 
       // LoadingManager でローカル/アーカイブ内テクスチャ解決
       const manager = new THREE.LoadingManager();
@@ -2044,7 +2254,26 @@
     const crosshair = document.createElement('div');
     crosshair.style.cssText = 'position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.4);z-index:30;pointer-events:none;display:none;';
     document.body.appendChild(crosshair);
+    // デバッグ: Alt を押しながらアバターをクリックすると、その位置に描かれている材質をログに出す
+    const debugRaycaster = new THREE.Raycaster();
+    function debugPickAvatar(e) {
+      if (!currentAvatarRoot) return;
+      const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+      debugRaycaster.setFromCamera(ndc, camera);
+      const hits = debugRaycaster.intersectObject(currentAvatarRoot, true).filter((h) => h.object.visible);
+      const list = hits.slice(0, 4).map((h) => {
+        const mats = Array.isArray(h.object.material) ? h.object.material : [h.object.material];
+        const m = h.face && Array.isArray(h.object.material) ? mats[h.face.materialIndex] : mats[0];
+        return `${h.object.userData.isBrowOverlay ? '[透け眉] ' : ''}${h.object.name} / ${m ? m.name : '?'} (${m && m.transparent ? '半透明' : m && m.alphaTest ? '切り抜き' : '不透明'}${m && m.map ? '' : ', 画像なし'}) uv=${h.uv ? h.uv.x.toFixed(3) + ',' + h.uv.y.toFixed(3) : '-'}`;
+      });
+      debugLog('pick', { hits: list.length ? list : ['（アバターに当たりませんでした）'] });
+      showToast(list[0] || 'アバターに当たりませんでした');
+    }
     renderer.domElement.addEventListener('pointerup', (e) => {
+      if (DEBUG && e.altKey) {
+        debugPickAvatar(e);
+        return;
+      }
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
       if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 5) return;
       if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
@@ -2385,7 +2614,7 @@
 
     // 収集数の表示
     const itemHud = document.createElement('div');
-    itemHud.style.cssText = 'position:fixed;top:72px;left:12px;z-index:20;padding:6px 10px;border-radius:12px;background:rgba(18,22,30,.78);color:#f1f5f9;font:600 12px/1.2 system-ui,sans-serif;border:1px solid rgba(255,255,255,.14);';
+    itemHud.style.cssText = 'position:fixed;bottom:150px;left:16px;z-index:20;padding:6px 10px;border-radius:12px;background:rgba(18,22,30,.78);color:#f1f5f9;font:600 12px/1.2 system-ui,sans-serif;border:1px solid rgba(255,255,255,.14);';
     itemHud.className = 'ui-hud';
     document.body.appendChild(itemHud);
     function refreshItemHud() {
@@ -2492,6 +2721,10 @@
       if (e.code === 'KeyE') runAction();
       if (e.code === 'KeyC') toggleSitKey();
       if (e.code === 'KeyP') togglePhotoMode();
+      if (e.code === 'KeyB') {
+        browOverlayEnabled = !browOverlayEnabled;
+        showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
+      }
       if (e.code === 'Escape') {
         if (monitorOpen) closeMonitor();
         else if (photoMode) togglePhotoMode();
@@ -2970,7 +3203,7 @@
         const toCamZ = camera.position.z - playerGroup.position.z;
         const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
         const show = front > 0.15 && viewMode !== 1;
-        for (const o of browOverlays) o.visible = show;
+        for (const o of browOverlays) o.visible = show && browOverlayEnabled;
       }
       renderer.render(scene, camera);
       if (monitorOpen) placeScreenFrame();
