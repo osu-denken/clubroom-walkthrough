@@ -393,24 +393,24 @@
     addChair(-0.82, 2.20, 0.2);
 
     // 2つのPCデスクの間にある低いネットワーク機器用テーブル
+    // 机同士の隙間に収まるよう奥行きを抑え、天板は濃いグレーにする
     const networkTable = new THREE.Group();
-    networkTable.position.set(-1.48, 0, 1.265);
+    networkTable.position.set(-1.48, 0, 1.4125);
     roomGroup.add(networkTable);
-    const networkTableMat = new THREE.MeshLambertMaterial({ map: woodTex });
-    addBox(0.58, 0.035, 0.46, networkTableMat, 0, 0.48, 0, networkTable);
+    const networkTableMat = new THREE.MeshLambertMaterial({ color: 0x374151 });
+    addBox(0.58, 0.035, 0.22, networkTableMat, 0, 0.48, 0, networkTable);
     const networkLegMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-    [[-0.24, -0.18], [0.24, -0.18], [-0.24, 0.18], [0.24, 0.18]].forEach(([x, z]) => {
+    [[-0.24, -0.085], [0.24, -0.085], [-0.24, 0.085], [0.24, 0.085]].forEach(([x, z]) => {
       addBox(0.035, 0.46, 0.035, networkLegMat, x, 0.23, z, networkTable);
     });
-    // ルーター
-    addBox(0.24, 0.055, 0.16, 0x334155, -0.10, 0.525, -0.08, networkTable);
-    addBox(0.012, 0.18, 0.012, 0x1e293b, -0.19, 0.63, -0.13, networkTable);
-    addBox(0.012, 0.18, 0.012, 0x1e293b, -0.01, 0.63, -0.13, networkTable);
-    // スイッチングハブとポート・リンクランプ
-    addBox(0.26, 0.045, 0.12, 0x64748b, 0.12, 0.525, 0.12, networkTable);
+    // ルーターとスイッチングハブ
+    addBox(0.22, 0.055, 0.12, 0x334155, -0.12, 0.525, -0.035, networkTable);
+    addBox(0.012, 0.14, 0.012, 0x1e293b, -0.20, 0.62, -0.07, networkTable);
+    addBox(0.012, 0.14, 0.012, 0x1e293b, -0.04, 0.62, -0.07, networkTable);
+    addBox(0.24, 0.045, 0.09, 0x64748b, 0.14, 0.525, 0.045, networkTable);
     for (let i = 0; i < 8; i++) {
-      addBox(0.012, 0.012, 0.012, 0x1e293b, 0.025 + i * 0.027, 0.55, 0.055, networkTable);
-      addBox(0.009, 0.009, 0.009, i % 3 === 0 ? 0x22c55e : 0xeab308, 0.025 + i * 0.027, 0.55, 0.035, networkTable);
+      addBox(0.012, 0.012, 0.012, 0x1e293b, 0.055 + i * 0.024, 0.55, 0.005, networkTable);
+      addBox(0.009, 0.009, 0.009, i % 3 === 0 ? 0x22c55e : 0xeab308, 0.055 + i * 0.024, 0.55, -0.012, networkTable);
     }
 
     // 3. KODE 3連モニターメインデスク (Z = +0.20)
@@ -516,8 +516,14 @@
     const bookshelf = new THREE.Group();
     bookshelf.position.set(1.62, 0, -2.15);
     roomGroup.add(bookshelf);
-    addBox(0.38, 1.78, 0.84, 0x261c16, 0, 0.89, 0, bookshelf);
-    [0.36, 0.74, 1.12, 1.48].forEach((sy) => addBox(0.36, 0.03, 0.80, 0x3b2b22, -0.01, sy, 0, bookshelf));
+    // 本が見えるように、背板・側板・棚板で構成した開放型の本棚にする
+    const shelfWoodMat = new THREE.MeshLambertMaterial({ color: 0x261c16 });
+    addBox(0.025, 1.78, 0.80, shelfWoodMat, 0.17, 0.89, 0, bookshelf); // 背板
+    addBox(0.38, 1.78, 0.035, shelfWoodMat, 0, 0.89, -0.40, bookshelf); // 左側板
+    addBox(0.38, 1.78, 0.035, shelfWoodMat, 0, 0.89, 0.40, bookshelf); // 右側板
+    [0.12, 0.36, 0.74, 1.12, 1.48].forEach((sy) => {
+      addBox(0.36, 0.03, 0.80, 0x3b2b22, -0.01, sy, 0, bookshelf);
+    });
     // 本・バインダー
     const bookCols = [0xef4444, 0x3b82f6, 0xf8fafc, 0x10b981, 0xf59e0b, 0x6366f1];
     for (let s = 0; s < 3; s++) {
@@ -531,9 +537,7 @@
     addBox(0.34, 0.32, 0.36, 0x2563eb, 0, 1.94, -0.20, bookshelf);
 
     // --- D. 突き当たり奥壁側（Z = -halfD：奥のPC作業エリア＆窓） ---
-    const backDesk = createDesk(1.35, 0.68, 0.95, -4.35);
-    addMonitor(backDesk, -0.12, 0.24, 0, 0.54, 0.32, codeScreenTex);
-    addChair(0.28, -4.25, 0.15);
+    // 奥側には机を置かない（写真にないため削除）
     // 奥窓ロールスクリーン
     addBox(1.50, 1.35, 0.04, 0xf8fafc, -0.45, 1.75, -halfD + 0.03);
 
@@ -1346,8 +1350,7 @@
       { minX: 1.12, maxX: 1.9, minZ: 1.65, maxZ: 3.25 },   // 白テーブル
       { minX: 1.22, maxX: 1.9, minZ: 0.25, maxZ: 0.85 },   // 冷蔵庫
       { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 },   // 機材ラック＋本棚
-      // 奥デスク
-      { minX: 0.25, maxX: 1.65, minZ: -4.75, maxZ: -3.95 }
+
     ];
 
     function resolveCollisions(pos) {
