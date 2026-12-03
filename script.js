@@ -12,15 +12,29 @@
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xe2e8f0);
 
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.08, 60);
+    // 近距離まで寄っても欠けないよう near を小さくし、far は部屋の大きさに合わせて精度を確保する
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.02, 30);
+    // 視野角: 横長画面は垂直60°、縦長画面は水平60°を下回らないよう垂直視野角を広げる（上限90°）
+    const BASE_VFOV = 60;
+    const MIN_HFOV = 60;
+    let zoomFovScale = 1; // 1人称のズーム倍率（視野角を狭めて拡大）
+    function updateCameraFov() {
+      const aspect = window.innerWidth / window.innerHeight;
+      const vFromH = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(MIN_HFOV / 2)) / aspect));
+      const baseFov = Math.min(90, Math.max(BASE_VFOV, vFromH));
+      camera.aspect = aspect;
+      camera.fov = baseFov * zoomFovScale;
+      camera.updateProjectionMatrix();
+    }
+    updateCameraFov();
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 影を落とすオブジェクトがないため、シャドウマップの描画は行わない
+    renderer.shadowMap.enabled = false;
     container.appendChild(renderer.domElement);
 
     // 蛍光灯の付いた部室らしい均一で明るいライティング（天井も暗くならない設定）
@@ -32,16 +46,6 @@
 
     const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
     dirLight.position.set(1.6, 4.8, 2.4);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(512, 512);
-    dirLight.shadow.camera.near = 0.5;
-    dirLight.shadow.camera.far = 16;
-    const dShadow = 5.5;
-    dirLight.shadow.camera.left = -dShadow;
-    dirLight.shadow.camera.right = dShadow;
-    dirLight.shadow.camera.top = dShadow;
-    dirLight.shadow.camera.bottom = -dShadow;
-    dirLight.shadow.bias = -0.001;
     scene.add(dirLight);
 
     // ==========================================
@@ -207,7 +211,6 @@
       new THREE.MeshLambertMaterial({ map: carpetTex })
     );
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.receiveShadow = true;
     roomGroup.add(floorMesh);
 
     const ceilMesh = new THREE.Mesh(
@@ -219,15 +222,24 @@
     roomGroup.add(ceilMesh);
 
     const wallMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, emissive: 0xe2e8f0, emissiveIntensity: 0.14 });
+    // カメラが壁の外側に出たとき、壁と壁に付いた物をまとめて非表示にするためのグループ
+    const wallSides = {
+      left: new THREE.Group(),
+      right: new THREE.Group(),
+      front: new THREE.Group(),
+      back: new THREE.Group()
+    };
+    Object.values(wallSides).forEach((g) => roomGroup.add(g));
+
     const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wallMat);
     leftWall.rotation.y = Math.PI / 2;
     leftWall.position.set(-halfW, ROOM_H / 2, 0);
-    roomGroup.add(leftWall);
+    wallSides.left.add(leftWall);
 
     const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_D, ROOM_H), wallMat);
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(halfW, ROOM_H / 2, 0);
-    roomGroup.add(rightWall);
+    wallSides.right.add(rightWall);
 
     // 入口側の壁は、ドア1枚分の開口を空けて左右と上部に分割する
     const doorCenterX = -0.25;
@@ -244,25 +256,25 @@
       const segment = new THREE.Mesh(new THREE.PlaneGeometry(width, height), wallMat);
       segment.rotation.y = Math.PI;
       segment.position.set(x, y, halfD);
-      roomGroup.add(segment);
+      wallSides.front.add(segment);
     });
 
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, ROOM_H), wallMat);
     backWall.position.set(0, ROOM_H / 2, -halfD);
-    roomGroup.add(backWall);
+    wallSides.back.add(backWall);
 
     // 巾木（黒ライン）
     const baseMat = new THREE.MeshLambertMaterial({ color: 0x1e2026 });
     [
-      [0.03, 0.08, ROOM_D, -halfW + 0.015, 0.04, 0],
-      [0.03, 0.08, ROOM_D, halfW - 0.015, 0.04, 0],
-      [leftWallWidth, 0.08, 0.03, -halfW + leftWallWidth / 2, 0.04, halfD - 0.015],
-      [rightWallWidth, 0.08, 0.03, doorCenterX + doorWidth / 2 + rightWallWidth / 2, 0.04, halfD - 0.015],
-      [ROOM_W, 0.08, 0.03, 0, 0.04, -halfD + 0.015]
-    ].forEach(([w, h, d, x, y, z]) => {
+      [0.03, 0.08, ROOM_D, -halfW + 0.015, 0.04, 0, 'left'],
+      [0.03, 0.08, ROOM_D, halfW - 0.015, 0.04, 0, 'right'],
+      [leftWallWidth, 0.08, 0.03, -halfW + leftWallWidth / 2, 0.04, halfD - 0.015, 'front'],
+      [rightWallWidth, 0.08, 0.03, doorCenterX + doorWidth / 2 + rightWallWidth / 2, 0.04, halfD - 0.015, 'front'],
+      [ROOM_W, 0.08, 0.03, 0, 0.04, -halfD + 0.015, 'back']
+    ].forEach(([w, h, d, x, y, z, side]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), baseMat);
       m.position.set(x, y, z);
-      roomGroup.add(m);
+      wallSides[side].add(m);
     });
 
     // 天井蛍光灯（縦に3本）＆カセットエアコン（2基）
@@ -282,11 +294,25 @@
     });
 
     // 簡易ボックス生成ヘルパー
+    // 同じ色のマテリアルと同じ寸法のジオメトリは使い回す
+    const boxMatCache = new Map();
+    const boxGeoCache = new Map();
     function addBox(w, h, d, colorOrMat, x, y, z, parent = roomGroup) {
-      const mat = colorOrMat instanceof THREE.Material
-        ? colorOrMat
-        : new THREE.MeshLambertMaterial({ color: colorOrMat });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      let mat = colorOrMat;
+      if (!(colorOrMat instanceof THREE.Material)) {
+        mat = boxMatCache.get(colorOrMat);
+        if (!mat) {
+          mat = new THREE.MeshLambertMaterial({ color: colorOrMat });
+          boxMatCache.set(colorOrMat, mat);
+        }
+      }
+      const geoKey = `${w},${h},${d}`;
+      let geo = boxGeoCache.get(geoKey);
+      if (!geo) {
+        geo = new THREE.BoxGeometry(w, h, d);
+        boxGeoCache.set(geoKey, geo);
+      }
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;
@@ -295,7 +321,7 @@
     // --- A. 入口側（手前壁 Z = +halfD） ---
     const doorGroup = new THREE.Group();
     doorGroup.position.set(-0.25, 0, halfD - 0.03);
-    roomGroup.add(doorGroup);
+    wallSides.front.add(doorGroup);
     addBox(doorWidth, doorHeight, 0.06, 0xdbe0e6, 0, doorHeight / 2, 0, doorGroup);
     addBox(0.02, 2.10, 0.07, 0x94a3b8, 0.14, 1.05, 0, doorGroup); // 扉合わせ目
     addBox(0.14, 1.25, 0.07, 0x1e293b, 0.34, 1.15, 0, doorGroup); // 縦長スリット窓
@@ -360,7 +386,7 @@
       g.position.set(x, 0, z);
       roomGroup.add(g);
       addBox(d, 0.035, w, deskWoodMat, 0, 0.72, 0, g);
-      const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const legMat = 0x1e293b;
       [[-d / 2 + 0.04, -w / 2 + 0.04], [d / 2 - 0.04, -w / 2 + 0.04], [-d / 2 + 0.04, w / 2 - 0.04], [d / 2 - 0.04, w / 2 - 0.04]].forEach(([lx, lz]) => {
         addBox(0.04, 0.70, 0.04, legMat, lx, 0.35, lz, g);
       });
@@ -441,7 +467,7 @@
     );
     wallA4.rotation.y = Math.PI / 2;
     wallA4.position.set(-halfW + 0.01, 1.56, -0.45);
-    roomGroup.add(wallA4);
+    wallSides.left.add(wallA4);
     addChair(-0.78, -0.35, -0.25);
 
     // 4. グレーのスチールロッカー（黄色い掲示紙2枚・上の白い箱・オリーブ色ジャケット掛けチェア）(Z = -1.75)
@@ -546,7 +572,7 @@
     // --- D. 突き当たり奥壁側（Z = -halfD：奥のPC作業エリア＆窓） ---
     // 奥側には机を置かない（写真にないため削除）
     // 奥窓ロールスクリーン
-    addBox(1.50, 1.35, 0.04, 0xf8fafc, -0.45, 1.75, -halfD + 0.03);
+    addBox(1.50, 1.35, 0.04, 0xf8fafc, -0.45, 1.75, -halfD + 0.03, wallSides.back);
 
     // ==========================================
     // 4. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
@@ -668,6 +694,7 @@
       if (!sharedTexCache.has(dataUrl)) {
         const t = sharedTexLoader.load(dataUrl);
         t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = renderer.capabilities.getMaxAnisotropy();
         sharedTexCache.set(dataUrl, t);
       }
       return sharedTexCache.get(dataUrl);
@@ -879,23 +906,38 @@
 
     // 衣装テクスチャ切替ボタン処理
     btnCycleClothTex.addEventListener('click', () => {
-      if (loadedTexturePool.length === 0 || clothMaterialTargets.length === 0) return;
-      clothTextureIndex = (clothTextureIndex + 1) % loadedTexturePool.length;
-      const entry = loadedTexturePool[clothTextureIndex];
-      const tex = getCachedTexture(entry.dataUrl);
-      clothMaterialTargets.forEach((mat) => {
-        mat.map = tex;
-        mat.needsUpdate = true;
+      if (clothMaterialTargets.length === 0) return;
+      // 各マテリアルを、それぞれのカラーバリエーションの中で順に切り替える
+      clothTextureIndex++;
+      const names = new Set();
+      clothMaterialTargets.forEach((target) => {
+        target.index = (target.index + 1) % target.variants.length;
+        const entry = target.variants[target.index];
+        target.mat.map = getCachedTexture(entry.dataUrl);
+        target.mat.needsUpdate = true;
+        names.add(entry.name);
       });
-      showToast(`衣装テクスチャ (${clothTextureIndex + 1}/${loadedTexturePool.length}): ${entry.name}`);
+      showToast(`衣装テクスチャ: ${[...names].join(', ')}`);
     });
+
+    // 法線・マスク・影・発光などベースカラー以外の画像（衣装テクスチャ候補から外す）
+    const NON_ALBEDO_TEX_RE = /(normal|bump|_n\.|_nrm|mask|shadow|_sdw|emi(ss|t)|emission|matcap|outline|rim|spec|metal|rough|smooth|_ao[._]|occlusion|height|alpha|_msk)/i;
+    // 拡張子・色番号などを除いた比較用の語幹
+    function texStem(name) {
+      // 最後の区切り以降（色名・番号など）を落とす。例: Tops_Black.png → tops
+      const parts = name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[\s_\-.]+/).filter(Boolean);
+      return (parts.length >= 2 ? parts.slice(0, -1) : parts).join('_');
+    }
+    function nameTokens(name) {
+      return name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/).filter((t) => t.length >= 2);
+    }
 
     function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map()) {
       clearCustomModel();
       currentVrm = vrmInstance;
 
       // 法線マップのみ除外し、マスクやシェード含む全画像を候補に保持（顔・瞳系は後半へ）
-      const nonNormal = imageEntries.filter((img) => !/(normal|bump|_n\.)/i.test(img.name));
+      const nonNormal = imageEntries.filter((img) => !NON_ALBEDO_TEX_RE.test(img.name));
       const basePool = nonNormal.length > 0 ? nonNormal : [...imageEntries];
       loadedTexturePool = [...basePool].sort((a, b) => {
         const aIsFace = /(face|eye|lash|brow|iris|顔|目|瞳)/i.test(a.name) ? 1 : 0;
@@ -931,18 +973,27 @@
             return oldMat;
           }
 
-          let texToUse = oldMat.map || null;
-          if (texToUse) {
-            texToUse.colorSpace = THREE.SRGBColorSpace;
-          }
-
-          // テクスチャ未設定の場合、Unity .mat GUID または名前照合で割り当て
-          if (!texToUse && imageEntries.length > 0) {
-            const matchedGuid = unityMatTexGuidMap.get(mName);
-            if (matchedGuid) {
-              const foundByGuid = imageEntries.find((im) => im.guid.toLowerCase() === matchedGuid.toLowerCase());
-              if (foundByGuid) texToUse = getCachedTexture(foundByGuid.dataUrl);
+          // Unity の .mat があればそれを正とし、なければモデル内のテクスチャ参照を使う
+          let texToUse = null;
+          let texName = '';
+          let tint = null;
+          const matInfo = unityMatTexGuidMap.get(mName);
+          if (matInfo) {
+            const foundByGuid = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === matInfo.guid);
+            if (foundByGuid) {
+              texToUse = getCachedTexture(foundByGuid.dataUrl);
+              texName = foundByGuid.name;
             }
+            tint = matInfo.color;
+          }
+          if (!texToUse && oldMat.map) {
+            texToUse = oldMat.map;
+            texToUse.colorSpace = THREE.SRGBColorSpace;
+            texToUse.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            const src = (texToUse.name || (texToUse.image && texToUse.image.src) || '');
+            const srcName = src.startsWith('data:') ? '' : src.split('/').pop();
+            const byData = imageEntries.find((im) => texToUse.image && im.dataUrl === texToUse.image.src);
+            texName = byData ? byData.name : srcName;
           }
 
           if (!texToUse && loadedTexturePool.length > 0) {
@@ -951,9 +1002,15 @@
 
             let bestEntry = null;
             let bestScore = -999;
+            const matTokens = nameTokens(mName + ' ' + meshNameLower);
             for (const cand of loadedTexturePool) {
               const cName = cand.name.toLowerCase();
               let score = 0;
+              // マテリアル名・メッシュ名と共通する語が多い画像を優先する
+              const candTokens = nameTokens(cName);
+              for (const t of matTokens) {
+                if (candTokens.some((c) => c === t || (t.length >= 4 && (c.includes(t) || t.includes(c))))) score += 15;
+              }
               if (isFaceMat && /(face|skin|head|eye|iris|顔|肌|目)/i.test(cName)) score += 30;
               if (!isFaceMat && /(face|eye|lash|brow|iris|顔|目|瞳)/i.test(cName)) score -= 50;
               if (isHairMat && /(hair|ear|髪|耳)/i.test(cName)) score += 25;
@@ -965,6 +1022,7 @@
             }
             if (bestEntry) {
               texToUse = getCachedTexture(bestEntry.dataUrl);
+              texName = bestEntry.name;
             }
           }
 
@@ -975,9 +1033,9 @@
 
           const stdMat = new THREE.MeshStandardMaterial({
             map: texToUse,
-            color: 0xffffff,
-            roughness: 0.78,
-            metalness: 0.04,
+            color: tint ? new THREE.Color().setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace) : 0xffffff,
+            roughness: 0.85,
+            metalness: 0,
             side: THREE.DoubleSide,
             alphaTest: 0.4,
             transparent: false
@@ -986,8 +1044,14 @@
 
           // 顔・髪以外のパーツは衣装テクスチャ切替ボタンの対象に登録
           const isFaceOrHair = /(face|skin|head|brow|lash|eye|iris|hair|ear|顔|肌|目|瞳|髪|耳)/i.test(mName + ' ' + meshNameLower);
-          if (!isFaceOrHair) {
-            clothMaterialTargets.push(stdMat);
+          // 切替候補は、元のテクスチャと語幹が同じカラーバリエーションだけに絞る
+          if (!isFaceOrHair && texName) {
+            const stem = texStem(texName);
+            const variants = loadedTexturePool.filter((im) => stem.length >= 3 && texStem(im.name) === stem);
+            if (variants.length >= 2) {
+              const startIndex = Math.max(0, variants.findIndex((im) => im.name === texName));
+              clothMaterialTargets.push({ mat: stdMat, variants, index: startIndex });
+            }
           }
           return stdMat;
         });
@@ -1027,7 +1091,7 @@
       avatarNameLabel.textContent = fileName;
       btnResetAvatar.classList.remove('hidden');
 
-      if (!vrmInstance && loadedTexturePool.length > 0 && clothMaterialTargets.length > 0) {
+      if (!vrmInstance && clothMaterialTargets.length > 0) {
         btnCycleClothTex.classList.remove('hidden');
       }
 
@@ -1081,9 +1145,14 @@
           const txt = await mf.blob.text();
           const mNameMatch = txt.match(/m_Name:\s*([^\r\n]+)/);
           const matName = (mNameMatch ? mNameMatch[1] : mf.name.replace(/\.mat$/i, '')).trim().toLowerCase();
-          const texMatch = txt.match(/(?:_MainTex|_BaseMap|_BaseColorMap):[\s\S]{0,220}?guid:\s*([a-f0-9]{32})/i);
+          // 直後の m_Texture 行だけを見る（未設定時に次の項目の GUID を拾わないようにする）
+          const texMatch = txt.match(/-\s*(?:_MainTex|_BaseMap|_BaseColorMap):\s*\r?\n\s*m_Texture:\s*\{[^}]*guid:\s*([a-f0-9]{32})/i);
+          const colMatch = txt.match(/-\s*(?:_Color|_BaseColor):\s*\{r:\s*([\d.eE-]+),\s*g:\s*([\d.eE-]+),\s*b:\s*([\d.eE-]+)/);
           if (texMatch && matName) {
-            unityMatTexGuidMap.set(matName, texMatch[1].toLowerCase());
+            unityMatTexGuidMap.set(matName, {
+              guid: texMatch[1].toLowerCase(),
+              color: colMatch ? [Number(colMatch[1]), Number(colMatch[2]), Number(colMatch[3])] : null
+            });
           }
         } catch (e) {}
       }
@@ -1228,6 +1297,10 @@
 
     const viewBtns = document.querySelectorAll('.view-btn');
     function setViewMode(mode) {
+      if (mode !== 1 && zoomFovScale !== 1) {
+        zoomFovScale = 1;
+        updateCameraFov();
+      }
       viewMode = mode;
       viewBtns.forEach((btn) => {
         const active = Number(btn.dataset.view) === mode;
@@ -1291,8 +1364,37 @@
     window.addEventListener('pointerup', () => {
       isDraggingLook = false;
     });
+    // ズーム: 2・3人称はカメラ距離（ドリー）、1人称は視野角で拡大する
+    const CAM_DIST_MIN = 0.35;
+    const CAM_DIST_MAX = 4.2;
+    function applyZoom(factor) {
+      if (viewMode === 1) {
+        zoomFovScale = THREE.MathUtils.clamp(zoomFovScale * factor, 0.3, 1);
+        updateCameraFov();
+      } else {
+        camDist = THREE.MathUtils.clamp(camDist * factor, CAM_DIST_MIN, CAM_DIST_MAX);
+      }
+    }
     renderer.domElement.addEventListener('wheel', (e) => {
-      camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.0015, 0.85, 4.2);
+      applyZoom(Math.exp(e.deltaY * 0.0012));
+    }, { passive: true });
+    // 2本指ピンチでズーム
+    let pinchStartDist = 0;
+    renderer.domElement.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        isDraggingLook = false;
+      }
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 2 || pinchStartDist <= 0) return;
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      applyZoom(pinchStartDist / d);
+      pinchStartDist = d;
+      isDraggingLook = false;
+    }, { passive: true });
+    renderer.domElement.addEventListener('touchend', () => {
+      pinchStartDist = 0;
     }, { passive: true });
 
     // バーチャルスティック（スマホ・タブレット用）
@@ -1386,8 +1488,7 @@
 
     // リサイズ対応
     window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
+      updateCameraFov();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
@@ -1400,7 +1501,24 @@
     const tmpMove = new THREE.Vector3();
     const tmpHeadPos = new THREE.Vector3();
     const tmpCamPos = new THREE.Vector3();
+    const tmpSwingQuat = new THREE.Quaternion();
+    const AXIS_X = new THREE.Vector3(1, 0, 0);
     let walkCycle = 0;
+
+    // カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
+    const CAM_OUTSIDE_MARGIN = 1.2;
+    const roomCenterX = 0;
+    const roomCenterZ = ROOM_Z_OFFSET;
+    function updateWallCutaway(camPos) {
+      wallSides.left.visible = camPos.x > -halfW;
+      wallSides.right.visible = camPos.x < halfW;
+      wallSides.front.visible = camPos.z < worldMaxZ;
+      wallSides.back.visible = camPos.z > worldMinZ;
+    }
+    function clampCamera(camPos) {
+      camPos.x = THREE.MathUtils.clamp(camPos.x, roomCenterX - halfW - CAM_OUTSIDE_MARGIN, roomCenterX + halfW + CAM_OUTSIDE_MARGIN);
+      camPos.z = THREE.MathUtils.clamp(camPos.z, roomCenterZ - halfD - CAM_OUTSIDE_MARGIN, roomCenterZ + halfD + CAM_OUTSIDE_MARGIN);
+    }
 
     function animate() {
       requestAnimationFrame(animate);
@@ -1458,8 +1576,8 @@
       } else if (riggedBones) {
         const applySwing = (entry, angle) => {
           if (!entry) return;
-          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle);
-          entry.bone.quaternion.copy(entry.baseQuat).multiply(q);
+          tmpSwingQuat.setFromAxisAngle(AXIS_X, angle);
+          entry.bone.quaternion.copy(entry.baseQuat).multiply(tmpSwingQuat);
         };
         applySwing(riggedBones.leftUpperLeg, -swing * 0.65);
         applySwing(riggedBones.rightUpperLeg, swing * 0.65);
@@ -1478,44 +1596,50 @@
       if (viewMode === 1) {
         // 1人称：アバター目線から前を見る
         camera.position.copy(tmpHeadPos);
-        const lookTarget = tmpHeadPos.clone().add(
-          new THREE.Vector3(
-            Math.sin(camYaw) * Math.cos(camPitch),
-            -Math.sin(camPitch),
-            Math.cos(camYaw) * Math.cos(camPitch)
-          )
+        camera.lookAt(
+          tmpHeadPos.x + Math.sin(camYaw) * Math.cos(camPitch),
+          tmpHeadPos.y - Math.sin(camPitch),
+          tmpHeadPos.z + Math.cos(camYaw) * Math.cos(camPitch)
         );
-        camera.lookAt(lookTarget);
       } else if (viewMode === 2) {
         // 2人称：アバターの正面側から顔・全身を見る
         const frontYaw = playerGroup.rotation.y;
         const dist2 = Math.min(camDist, 2.2);
+        // 寄るほど注視点を顔へ近づける
+        const near2 = THREE.MathUtils.clamp((1.2 - dist2) / 0.85, 0, 1);
         tmpCamPos.set(
           tmpHeadPos.x + Math.sin(frontYaw) * dist2,
           THREE.MathUtils.clamp(tmpHeadPos.y + 0.12, 0.35, ROOM_H - 0.2),
           tmpHeadPos.z + Math.cos(frontYaw) * dist2
         );
-        tmpCamPos.x = THREE.MathUtils.clamp(tmpCamPos.x, -halfW + 0.22, halfW - 0.22);
-        tmpCamPos.z = THREE.MathUtils.clamp(tmpCamPos.z, worldMinZ + 0.22, worldMaxZ - 0.22);
+        clampCamera(tmpCamPos);
         camera.position.copy(tmpCamPos);
-        camera.lookAt(tmpHeadPos.x, playerGroup.position.y + avatarHeight * 0.62, tmpHeadPos.z);
+        camera.lookAt(tmpHeadPos.x, playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near2), tmpHeadPos.z);
       } else {
         // 3人称：背後から追従（全身と部屋が見やすい高さに注視）
         const horizDist = camDist * Math.cos(camPitch);
         const vertOffset = camDist * Math.sin(camPitch);
-        const targetY = playerGroup.position.y + avatarHeight * 0.68;
+        // 寄るほど注視点を頭の高さへ近づける
+        const near3 = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
+        const targetY = playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near3);
         tmpCamPos.set(
           tmpHeadPos.x - Math.sin(camYaw) * horizDist,
-          THREE.MathUtils.clamp(targetY + 0.25 + vertOffset, 0.35, ROOM_H - 0.22),
+          THREE.MathUtils.clamp(targetY + 0.25 * (1 - near3) + vertOffset, 0.2, ROOM_H - 0.22),
           tmpHeadPos.z - Math.cos(camYaw) * horizDist
         );
-        tmpCamPos.x = THREE.MathUtils.clamp(tmpCamPos.x, -halfW + 0.22, halfW - 0.22);
-        tmpCamPos.z = THREE.MathUtils.clamp(tmpCamPos.z, -halfD + 0.22, halfD - 0.22);
+        clampCamera(tmpCamPos);
         camera.position.copy(tmpCamPos);
         camera.lookAt(playerGroup.position.x, targetY, playerGroup.position.z);
       }
 
+      updateWallCutaway(camera.position);
       renderer.render(scene, camera);
     }
+
+    // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
+    roomGroup.updateMatrixWorld(true);
+    roomGroup.traverse((obj) => {
+      obj.matrixAutoUpdate = false;
+    });
 
     animate();
