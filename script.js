@@ -26,6 +26,7 @@ import {
   worldMinZ,
   worldMaxZ
 } from './room.js';
+import { createPcBuild } from './pc-build.js';
 import INSPECTABLES from './data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from './data/collectibles.json' with { type: 'json' };
 
@@ -44,6 +45,57 @@ function showToast(msg, duration = 3500) {
   toastBox.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastBox.classList.add('hidden'), duration);
+}
+
+// ------------------------------------------
+// 達成の表示（アイテムをすべて集めた・PCを完成させた）。紙吹雪と短いファンファーレを添える
+// ------------------------------------------
+const CONFETTI_COLORS = ['#38bdf8', '#a78bfa', '#f472b6', '#facc15', '#4ade80'];
+let achievementTimer = null;
+function showAchievement(icon, title, detail) {
+  document.querySelector('.achievement')?.remove();
+  const box = createElement('div', 'achievement');
+  box.innerHTML = `<i class="achievement-icon fa-solid fa-${icon}"></i><div class="achievement-label">達成</div>`;
+  box.append(
+    createElement('div', 'achievement-title', { textContent: title }),
+    createElement('div', 'achievement-detail', { textContent: detail })
+  );
+  for (let i = 0; i < 40; i++) {
+    const piece = createElement('span', 'confetti');
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+    piece.style.animationDelay = `${Math.random() * 0.6}s`;
+    piece.style.setProperty('--drift', `${(Math.random() - 0.5) * 160}px`);
+    piece.style.setProperty('--spin', `${360 + Math.random() * 720}deg`);
+    box.append(piece);
+  }
+  box.addEventListener('click', () => box.remove());
+  document.body.append(box);
+  clearTimeout(achievementTimer);
+  achievementTimer = setTimeout(() => {
+    box.classList.add('is-leaving');
+    setTimeout(() => box.remove(), 400);
+  }, 5000);
+  playFanfare();
+}
+// ド・ミ・ソ・ドの分散和音を三角波で鳴らす
+function playFanfare() {
+  const ctx = getAudio();
+  const t0 = ctx.currentTime + 0.05;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const t = t0 + i * 0.11;
+    const len = i === 3 ? 0.7 : 0.18;
+    osc.type = 'triangle';
+    osc.frequency.value = f;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.12, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + len);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + len + 0.05);
+  });
 }
 
 const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
@@ -235,7 +287,8 @@ scene.background = new THREE.Color(0xe2e8f0);
 // 近距離まで寄っても欠けないよう near を小さくし、far は部屋の大きさに合わせて精度を確保する
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.02, 30);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// alpha: モニターの画面の部分だけ透明にして、後ろに置いたページ（iframe）を見せるため
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -453,12 +506,24 @@ function updateCamera(dt) {
 // ==========================================
 // 押下中のキー（移動入力用）。キーごとの操作は「キー操作」にまとめる
 const keys = {};
+// W（↑）を素早く2回押すと、離すまで走る
+const DOUBLE_TAP_MS = 300;
+let lastForwardTap = 0;
+let sprintHeld = false;
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
+  if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
+    if (e.timeStamp - lastForwardTap < DOUBLE_TAP_MS) sprintHeld = true;
+    lastForwardTap = e.timeStamp;
+  }
 });
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
+  if (!keys['KeyW'] && !keys['ArrowUp']) sprintHeld = false;
 });
+function crouchKeyHeld() {
+  return !!(keys['ShiftLeft'] || keys['ShiftRight']);
+}
 
 // マウスドラッグ＆ポインターロック視点操作
 const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）
@@ -636,6 +701,9 @@ const KEY_ACTIONS = {
   KeyH: () => helpCard.classList.toggle('hidden'),
   KeyE: runAction,
   KeyC: toggleSitKey,
+  Space: startJump,
+  ControlLeft: toggleDeepCrouch,
+  ControlRight: toggleDeepCrouch,
   KeyP: togglePhotoMode,
   KeyR: toggleRadialMenu,
   KeyB: toggleBrowOverlay,
@@ -644,6 +712,8 @@ const KEY_ACTIONS = {
 window.addEventListener('keydown', (e) => {
   // 押しっぱなしによる繰り返し入力では、切り替え操作を連続で実行しない
   if (e.repeat) return;
+  // Space でフォーカス中のボタンが押されたり、ページがスクロールしたりしないようにする
+  if (e.code === 'Space' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault();
   const action = KEY_ACTIONS[e.code];
   if (action) action();
 });
@@ -675,7 +745,7 @@ colliders.forEach((c) => {
 
 const PLAYER_RADIUS = 0.26;
 // 移動速度（m/s）。アクションメニューの「速度」で選ぶ。
-// Shift を押している間は走る（通常は「小走り」、小走り以上を選んでいるときは「走る」）
+// W の二度押しで走る（通常は「小走り」、小走り以上を選んでいるときは「走る」）。Shift でしゃがむ間は遅くする
 const SPEED_LEVELS = [
   { label: 'ゆっくり歩く', speed: 1.0 },
   { label: '歩く', speed: 1.6 },
@@ -690,8 +760,8 @@ function setSpeedLevel(i) {
   showToast(`速度: ${SPEED_LEVELS[i].label}`);
 }
 function currentMoveSpeed() {
-  const shift = keys['ShiftLeft'] || keys['ShiftRight'];
-  const level = shift ? (speedLevel < 3 ? 3 : 4) : speedLevel;
+  if (crouching) return deepCrouch ? 0.6 : 0.8;
+  const level = sprintHeld ? (speedLevel < 3 ? 3 : 4) : speedLevel;
   return SPEED_LEVELS[level].speed;
 }
 // 壁と什器にめり込んだ位置を、めり込みの最も浅い方向へ押し戻す
@@ -717,7 +787,7 @@ function resolveCollisions(pos) {
 // キーボードとジョイスティックから、画面基準の前後・左右の入力量を求める
 function readMoveInput() {
   // モニターや写真モードの操作中は移動しない
-  if (uiModal) return { forward: 0, right: 0 };
+  if (uiModal || buildState.phase === 'work') return { forward: 0, right: 0 };
   let forward = 0;
   let right = 0;
   if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
@@ -729,6 +799,58 @@ function readMoveInput() {
     right += joyVec.x;
   }
   return { forward, right };
+}
+
+// ------------------------------------------
+// しゃがむ（Shift）・ジャンプ（Space）
+// ------------------------------------------
+let crouching = false;
+let crouchBlend = 0;
+// Ctrl で深くしゃがむ（VRChat の屈む操作に近い）。Ctrl+W でタブが閉じないよう、押すたびに切り替える
+let deepCrouch = false;
+let deepCrouchBlend = 0;
+function toggleDeepCrouch() {
+  if (!deepCrouch && !canJumpOrCrouch()) return;
+  deepCrouch = !deepCrouch;
+}
+const jump = { active: false, y: 0, vy: 0, t: 0 };
+const JUMP_SPEED = 3.2; // 跳ぶ瞬間の上向きの速さ（m/s）。約0.5 m 上がる
+const GRAVITY = 9.8;
+function canJumpOrCrouch() {
+  return !uiModal && !sitState.active && buildState.phase !== 'work';
+}
+function startJump() {
+  if (jump.active || !canJumpOrCrouch()) return;
+  deepCrouch = false;
+  jump.active = true;
+  jump.vy = JUMP_SPEED;
+  jump.t = 0;
+  playFootstep(1, 1);
+}
+function updateCrouchJump(dt) {
+  if (sitState.active) deepCrouch = false;
+  crouching = (crouchKeyHeld() || deepCrouch) && canJumpOrCrouch() && !jump.active;
+  deepCrouchBlend = THREE.MathUtils.damp(deepCrouchBlend, deepCrouch && !jump.active ? 1 : 0, 10, dt);
+  if (crouching) sprintHeld = false;
+  crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching ? 1 : 0, 12, dt);
+  if (!jump.active) return;
+  jump.t += dt;
+  jump.vy -= GRAVITY * dt;
+  jump.y += jump.vy * dt;
+  if (jump.y <= 0) {
+    jump.active = false;
+    jump.y = 0;
+    playFootstep(1, -1);
+    playFootstep(1, 1);
+  }
+  playerGroup.position.y = jump.y;
+}
+// ジャンプ中の脚の曲げ（0〜1）。踏み切り直後は伸ばし、頂点付近で膝を引き寄せ、着地に向けて伸ばす
+function jumpTuck() {
+  if (!jump.active) return 0;
+  const air = (2 * JUMP_SPEED) / GRAVITY;
+  const u = THREE.MathUtils.clamp(jump.t / air, 0, 1);
+  return Math.sin(Math.PI * u) ** 2;
 }
 
 // プレイヤーを移動・回転させる。移動したかどうかを返す
@@ -756,7 +878,7 @@ function updatePlayerMovement(dt, input) {
   const targetRot = viewMode === VIEW.FIRST ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);
   playerGroup.rotation.y += wrapAngle(targetRot - playerGroup.rotation.y) * Math.min(1, dt * 12);
 
-  advanceGait(dt, speed);
+  if (!jump.active) advanceGait(dt, speed);
   return true;
 }
 
@@ -859,22 +981,34 @@ function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   const armL = armAmp * Math.cos(Math.PI * 2 * (u - 0.45));
   const armR = -armL;
   const elbow = THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(30, 90, sprintAmt), runAmt) * DEG;
+  // ジャンプ中は腕を少し前へ上げて釣り合いを取る
+  const jumpArm = 35 * DEG * jumpTuck();
   const rest = 6 * DEG * (1 - walkAmt) * (1 - sitAmt);
 
   const mix = (walk, sit) => THREE.MathUtils.lerp(walk * walkAmt, sit, sitAmt);
   const sit = sitState.seat && sitState.seat.floor ? SIT_POSE.floor : SIT_POSE.chair;
   // エモートでしゃがむときは、股関節と膝を曲げて腰を落とす
   const body = emoteBody();
+  // Shift でしゃがむときは腰を落として上体を少し前へ傾ける
+  // 座っている間は脚を座った姿勢に保ち、エモートのしゃがむ量は上体の前傾だけにする
+  body.lean += body.crouch * 25 * DEG * sitAmt;
+  body.crouch *= 1 - sitAmt;
+  body.crouch = Math.max(body.crouch, 0.45 * crouchBlend, 0.9 * deepCrouchBlend);
+  body.lean += (18 + 12 * deepCrouchBlend) * DEG * crouchBlend;
   const crouchHip = 70 * DEG * body.crouch;
   const crouchKnee = 120 * DEG * body.crouch;
-  setJoint(rig.leftUpperLeg, -(mix(l.hip, sit.hip) + crouchHip));
-  setJoint(rig.rightUpperLeg, -(mix(r.hip, sit.hip) + crouchHip));
-  setJoint(rig.leftLowerLeg, mix(l.knee, sit.knee) + crouchKnee);
-  setJoint(rig.rightLowerLeg, mix(r.knee, sit.knee) + crouchKnee);
+  // ジャンプ中は膝を胸へ引き寄せる（腰は下げない）
+  const tuck = jumpTuck();
+  const tuckHip = 55 * DEG * tuck;
+  const tuckKnee = 80 * DEG * tuck;
+  setJoint(rig.leftUpperLeg, -(mix(l.hip, sit.hip) + crouchHip + tuckHip));
+  setJoint(rig.rightUpperLeg, -(mix(r.hip, sit.hip) + crouchHip + tuckHip * 0.8));
+  setJoint(rig.leftLowerLeg, mix(l.knee, sit.knee) + crouchKnee + tuckKnee);
+  setJoint(rig.rightLowerLeg, mix(r.knee, sit.knee) + crouchKnee + tuckKnee);
   // 肘は歩行中も軽く曲げ、座ると手を膝に置く程度に曲げる
   const arms = {
-    leftUpper: mix(armL, sit.upperArm),
-    rightUpper: mix(armR, sit.upperArm),
+    leftUpper: mix(armL, sit.upperArm) + jumpArm,
+    rightUpper: mix(armR, sit.upperArm) + jumpArm,
     leftLower: mix(elbow + Math.max(0, armL) * 0.5, sit.lowerArm) + rest,
     rightLower: mix(elbow + Math.max(0, armR) * 0.5, sit.lowerArm) + rest
   };
@@ -993,6 +1127,8 @@ function updateDebugSkeleton() {
   scene.add(debugPose.helper);
 }
 function playEmote(id, def = EMOTES[id]) {
+  // 1人称では自分の体はほとんど見えないため、体の動きは付けない
+  if (viewMode === VIEW.FIRST) return;
   emoteState.id = id;
   emoteState.def = def;
   emoteState.t = 0;
@@ -1253,6 +1389,69 @@ function footImpact(when, gain, pan, bright) {
     src.start(when, Math.random() * 0.1);
     src.stop(when + decay + 0.02);
   });
+}
+// 組み立ての効果音（ノイズと発振音を加工して鳴らす）
+function playSfx(name) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const now = audioCtx.currentTime;
+  const noise = (when, type, freq, q, level, decay) => {
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const env = audioCtx.createGain();
+    env.gain.setValueAtTime(0, when);
+    env.gain.linearRampToValueAtTime(level, when + 0.003);
+    env.gain.exponentialRampToValueAtTime(0.0005, when + decay);
+    src.connect(filter).connect(env).connect(audioCtx.destination);
+    src.start(when, Math.random() * 0.1);
+    src.stop(when + decay + 0.02);
+  };
+  switch (name) {
+    case 'click': // ツメやレバーが「カチッ」とはまる音
+      noise(now, 'bandpass', 3200, 2, 0.5, 0.018);
+      noise(now + 0.012, 'bandpass', 2200, 2, 0.3, 0.025);
+      break;
+    case 'screw': // ドライバーでねじを締める「チチチッ」
+      for (let i = 0; i < 7; i++) noise(now + i * 0.045, 'bandpass', 4200 + Math.random() * 600, 3, 0.12, 0.012);
+      break;
+    case 'thunk': // パーツを置いた音
+      noise(now, 'lowpass', 500, 0.8, 0.45, 0.06);
+      break;
+    case 'beep': {
+      // 起動時の「ピッ」
+      const osc = audioCtx.createOscillator();
+      osc.frequency.value = 1050;
+      const env = audioCtx.createGain();
+      env.gain.setValueAtTime(0.06, now);
+      env.gain.setValueAtTime(0.06, now + 0.16);
+      env.gain.linearRampToValueAtTime(0, now + 0.18);
+      osc.connect(env).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.2);
+      break;
+    }
+    case 'power': {
+      // ファンが回り始める「フォーン」
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(150, now);
+      filter.frequency.exponentialRampToValueAtTime(900, now + 1.2);
+      const env = audioCtx.createGain();
+      env.gain.setValueAtTime(0, now);
+      env.gain.linearRampToValueAtTime(0.08, now + 0.8);
+      env.gain.linearRampToValueAtTime(0, now + 2.4);
+      src.connect(filter).connect(env).connect(audioCtx.destination);
+      src.start(now);
+      src.stop(now + 2.5);
+      break;
+    }
+  }
 }
 function playFootstep(runAmt, side) {
   if (!audioCtx || audioCtx.state !== 'running') return;
@@ -1572,7 +1771,7 @@ function resetCollectibles() {
 }
 function announceCollected(c) {
   if (collected.size >= COLLECTIBLES.length) {
-    showToast(`${c.name}を見つけました。隠しアイテムをすべて集めました！`, 5000);
+    showAchievement('trophy', '隠しアイテムをすべて集めました', `${COLLECTIBLES.length}個のアイテムをコンプリート`);
   } else {
     showToast(`${c.name}を見つけました（${collected.size}/${COLLECTIBLES.length}）`);
   }
@@ -1605,14 +1804,35 @@ function hideInspect() {
 
 // 近くで実行できる操作を1つ選ぶ（近いものを優先し、アイテムは少し優先する）
 const ACTION_RANGE = 1.0;
+const SEATED_REACH = 0.9; // 座ったまま手が届く距離（m）
 // [E] で実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
 // margin は物の大きさの分だけ距離を縮める値で、同じ距離なら先に並んだ候補を優先する
 const actionTargets = [
+  // PC の組み立て（案内の文言は進み具合で変わる）
+  {
+    target: {
+      get x() {
+        return pcStation.x;
+      },
+      get wz() {
+        return pcStation.wz;
+      }
+    },
+    margin: 0.35,
+    seatedOk: true,
+    get verb() {
+      return pcBuild.nextVerb();
+    },
+    name: '',
+    run: () => startBuildStep(),
+    available: () => !pcBuild.busy && buildState.phase === 'none'
+  },
   ...COLLECTIBLES.map((c) => ({
     target: c,
     margin: 0.3,
     verb: '拾う',
     name: c.name,
+    seatedOk: true,
     run: () => collectItem(c),
     available: () => c.group.visible
   })),
@@ -1627,10 +1847,12 @@ const actionTargets = [
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', run: openMonitor };
 function findAction() {
-  if (sitState.active) return sitState.phase === 'seated' && sitState.seat.hasMonitor ? MONITOR_ACTION : null;
+  // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
+  if (sitState.active && sitState.phase !== 'seated') return null;
   let best = null;
-  let bestD = ACTION_RANGE;
+  let bestD = sitState.active ? SEATED_REACH : ACTION_RANGE;
   for (const action of actionTargets) {
+    if (sitState.active && !action.seatedOk) continue;
     if (action.available && !action.available()) continue;
     const d = distToPlayer(action.target) - action.margin;
     if (d < bestD) {
@@ -1638,6 +1860,7 @@ function findAction() {
       best = action;
     }
   }
+  if (!best && sitState.active && sitState.seat.hasMonitor) return MONITOR_ACTION;
   return best;
 }
 let currentAction = null;
@@ -1961,6 +2184,7 @@ function openMonitor() {
   const distH = sw / 2 / Math.tan(halfH) / 0.9;
   monitorView.camPos.copy(monitorView.target).addScaledVector(tmpScreenNormal, Math.max(distV, distH));
   monitorView.screen = best;
+  hideLiveScreen();
   monitorOpen = true;
   uiModal = true;
   monitorBar.style.display = 'flex';
@@ -1973,9 +2197,93 @@ function closeMonitor() {
   monitorOpen = false;
   uiModal = photoMode;
   monitorBar.style.display = 'none';
-  screenFrame.style.display = 'none';
+  showLiveScreen(monitorView.screen);
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
 }
+// ------------------------------------------
+// モニターから離れても、最後に見ていたページをその画面に表示し続ける。
+// 別サイトのページは画像として取り出せないため、ページの要素をそのまま 3D の画面の位置へ射影変換して
+// キャンバスの後ろに置き、画面のメッシュは透明な「穴」にして後ろを見せる（手前の物体は正しく画面を隠す）
+// ------------------------------------------
+const SCREEN_HOLE = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, blending: THREE.NoBlending });
+const live = { screen: null, material: null, size: [1, 1] };
+function showLiveScreen(screen) {
+  if (!screen) {
+    screenFrame.style.display = 'none';
+    return;
+  }
+  live.screen = screen;
+  live.material = screen.material;
+  live.size = screen.userData.screenSize;
+  screen.material = SCREEN_HOLE;
+  screenFrame.classList.add('is-live');
+  screenFrame.style.opacity = '1';
+  screenFrame.style.pointerEvents = 'none';
+}
+function hideLiveScreen() {
+  if (live.screen) live.screen.material = live.material;
+  live.screen = null;
+  screenFrame.classList.remove('is-live');
+}
+// 要素の4隅（左上・右上・右下・左下）を画面上の4点へ写す射影変換を、CSS の matrix3d で表す
+function quadTransform(w, h, p) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
+  const dx3 = x0 - x1 + x2 - x3;
+  const dy3 = y0 - y1 + y2 - y3;
+  let g = 0;
+  let k = 0;
+  if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) {
+    const dx1 = x1 - x2;
+    const dx2 = x3 - x2;
+    const dy1 = y1 - y2;
+    const dy2 = y3 - y2;
+    const det = dx1 * dy2 - dx2 * dy1;
+    g = (dx3 * dy2 - dx2 * dy3) / det;
+    k = (dx1 * dy3 - dx3 * dy1) / det;
+  }
+  const a = (x1 - x0 + g * x1) / w;
+  const b = (x3 - x0 + k * x3) / h;
+  const d = (y1 - y0 + g * y1) / w;
+  const e = (y3 - y0 + k * y3) / h;
+  return `matrix3d(${a},${d},0,${g / w},${b},${e},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
+}
+const liveTmp = {
+  q: new THREE.Quaternion(),
+  center: new THREE.Vector3(),
+  v: new THREE.Vector3(),
+  view: new THREE.Vector3()
+};
+function projectLiveScreen() {
+  const scr = live.screen;
+  if (!scr) return;
+  const [sw, sh] = live.size;
+  scr.getWorldPosition(liveTmp.center);
+  scr.getWorldQuaternion(liveTmp.q);
+  // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない
+  liveTmp.v.set(0, 0, 1).applyQuaternion(liveTmp.q);
+  const facing = liveTmp.view.copy(camera.position).sub(liveTmp.center).dot(liveTmp.v) > 0;
+  const pts = [];
+  for (const [cx, cy] of [
+    [-1, 1],
+    [1, 1],
+    [1, -1],
+    [-1, -1]
+  ]) {
+    const v = liveTmp.v
+      .set((cx * sw) / 2, (cy * sh) / 2, 0)
+      .applyQuaternion(liveTmp.q)
+      .add(liveTmp.center);
+    if (v.clone().applyMatrix4(camera.matrixWorldInverse).z > -camera.near) {
+      screenFrame.style.visibility = 'hidden';
+      return;
+    }
+    v.project(camera);
+    pts.push([((v.x + 1) / 2) * window.innerWidth, ((1 - v.y) / 2) * window.innerHeight]);
+  }
+  screenFrame.style.visibility = facing ? 'visible' : 'hidden';
+  screenFrame.style.transform = quadTransform(screenEl.offsetWidth, screenEl.offsetHeight, pts);
+}
+
 // 開いている間は、カメラを画面の正面へ滑らかに寄せる
 function updateMonitorCamera(dt) {
   const k = 1 - Math.exp(-8 * dt);
@@ -2142,7 +2450,8 @@ function otherItems() {
     { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
-    { label: 'アイテムをリセット', icon: 'box-open', run: resetCollectibles }
+    { label: 'アイテムをリセット', icon: 'box-open', run: resetCollectibles },
+    { label: 'PCを分解する', icon: 'screwdriver-wrench', run: resetPcBuild }
   ];
 }
 
@@ -2286,7 +2595,151 @@ window.addEventListener(
 );
 
 // ==========================================
-// 11. メインループ
+// 11. PC の組み立て（2連モニターの席の横の床。[E] でパーツを1つずつ取り付け、最後に電源を入れる）
+// ==========================================
+const pcBuild = createPcBuild({ sfx: playSfx });
+// 2連モニターの席の右横の床に、マットを椅子の方へ広げて置く。座ったままでも手が届く
+pcBuild.group.position.set(-0.3, 0, toWorldZ(2.85));
+pcBuild.group.rotation.y = Math.PI;
+scene.add(pcBuild.group);
+pcBuild.group.updateMatrixWorld(true);
+{
+  const { minX, maxX, minZ, maxZ } = pcBuild.footprint;
+  const a = pcBuild.group.localToWorld(new THREE.Vector3(minX, 0, minZ));
+  const b = pcBuild.group.localToWorld(new THREE.Vector3(maxX, 0, maxZ));
+  colliders.push({
+    minX: Math.min(a.x, b.x),
+    maxX: Math.max(a.x, b.x),
+    minZ: Math.min(a.z, b.z),
+    maxZ: Math.max(a.z, b.z)
+  });
+}
+// 作業する位置（マットの手前）と、操作できる範囲の中心
+const pcWorkSpot = pcBuild.group.localToWorld(new THREE.Vector3(0, 0, 0.95));
+const pcStationPos = pcBuild.group.localToWorld(new THREE.Vector3(0, 0, 0.45));
+const pcStation = { x: pcStationPos.x, wz: pcStationPos.z };
+// phase: none / walk（作業位置へ歩く）/ work（取り付け中）
+const buildState = { phase: 'none', job: null };
+
+function startBuildStep() {
+  if (pcBuild.busy || buildState.phase !== 'none') return;
+  // 1人称と座っているときは、歩いて近づく動きを省き、その場で始める
+  if (viewMode === VIEW.FIRST || sitState.active) {
+    beginBuildWork();
+    return;
+  }
+  buildState.phase = 'walk';
+}
+// 右肩（または左肩）から、指定した位置への向き（アバター基準）
+const buildTmp = { shoulder: new THREE.Vector3(), target: new THREE.Vector3(), q: new THREE.Quaternion() };
+function reachDirTo(worldPos, side, sideOffset = 0) {
+  const rig = riggedBones || defaultAvatarParts;
+  const upper = rig && rig[`${side}UpperArm`];
+  if (!upper) return [0, -0.5, 1];
+  upper.bone.getWorldPosition(buildTmp.shoulder);
+  playerGroup.getWorldQuaternion(buildTmp.q).invert();
+  const d = buildTmp.target.copy(worldPos).sub(buildTmp.shoulder).applyQuaternion(buildTmp.q);
+  d.x += sideOffset;
+  return [d.x, d.y, d.z];
+}
+function beginBuildWork() {
+  const job = pcBuild.start();
+  if (!job) return;
+  buildState.phase = 'work';
+  buildState.job = job;
+  actionShown = null;
+  const targetPos = new THREE.Vector3();
+  const stationPos = pcBuild.group.getWorldPosition(new THREE.Vector3());
+  // 手を伸ばしてパーツを掴み、運んで差し込むまで、手はパーツを追いかける。
+  // 床に近いほど深くしゃがむ。大きなパーツは両手で持つ
+  playEmote('build', {
+    duration: job.duration,
+    face: { x: stationPos.x, z: stationPos.z },
+    aim: (t) => {
+      // ドライバーを使う間は、右手で柄を握ってねじの上へ運ぶ
+      if (job.tool && t > job.tool.from && t < job.tool.to) {
+        job.tool.object.localToWorld(targetPos.set(0, 0, 0.12));
+        const dir = reachDirTo(targetPos, 'right', 0.02);
+        return { rightUpper: dir, rightLower: dir, rightPalm: [0, -1, 0.3] };
+      }
+      job.target.getWorldPosition(targetPos);
+      const hold = job.kind === 'power' ? t < job.pressAt + 0.3 : t < job.releaseAt;
+      if (!hold) return {};
+      const pose = {
+        rightUpper: reachDirTo(targetPos, 'right', 0.04),
+        rightLower: reachDirTo(targetPos, 'right', 0.04),
+        rightPalm: [0, -1, 0.3]
+      };
+      if (job.twoHands) {
+        pose.leftUpper = reachDirTo(targetPos, 'left', -0.04);
+        pose.leftLower = pose.leftUpper;
+        pose.leftPalm = [0, -1, 0.3];
+      }
+      return pose;
+    },
+    body: () => {
+      job.target.getWorldPosition(targetPos);
+      const low = THREE.MathUtils.clamp((0.75 - targetPos.y) / 0.7, 0, 1);
+      return { lean: 12 + 28 * low, crouch: 0.6 * low };
+    },
+    grip: (t) =>
+      (job.kind === 'part' && t > job.grabAt - 0.05 && t < job.releaseAt) ||
+      (job.tool && t > job.tool.from && t < job.tool.to)
+        ? 1
+        : 0,
+    hand: job.kind === 'power' ? 'point' : undefined
+  });
+}
+function updateBuild(dt, wantsToMove) {
+  if (buildState.phase === 'walk') {
+    // 移動の入力があればやめる
+    if (wantsToMove) {
+      buildState.phase = 'none';
+      return false;
+    }
+    const dx = pcWorkSpot.x - playerGroup.position.x;
+    const dz = pcWorkSpot.z - playerGroup.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.04) {
+      beginBuildWork();
+      return false;
+    }
+    const step = Math.min(dist, WALK_SPEED * 0.7 * dt);
+    playerGroup.position.x += (dx / dist) * step;
+    playerGroup.position.z += (dz / dist) * step;
+    playerGroup.rotation.y += wrapAngle(Math.atan2(dx, dz) - playerGroup.rotation.y) * Math.min(1, dt * 12);
+    advanceGait(dt, WALK_SPEED * 0.7);
+    return true;
+  }
+  const result = pcBuild.update(dt, clock.elapsedTime);
+  if (result) {
+    buildState.phase = 'none';
+    buildState.job = null;
+    actionShown = null;
+    if (result.done) showToast(`${result.done}を取り付けました（${result.index}/${result.total}）`);
+    if (result.done && result.index === result.total) showToast('組み立て完了。電源ボタンを押して起動しましょう');
+    if (result.power && !buildState.celebrated) {
+      buildState.celebrated = true;
+      showAchievement(
+        'computer',
+        '自作PCが完成しました',
+        'CPU・メモリ・SSD・クーラー・グラボ・電源を組み込み、起動に成功'
+      );
+    } else if (result.power !== undefined) showToast(result.power ? 'PCが起動しました' : 'PCの電源を切りました');
+  }
+  return false;
+}
+function resetPcBuild() {
+  if (pcBuild.busy) return;
+  pcBuild.reset();
+  buildState.phase = 'none';
+  buildState.celebrated = false;
+  actionShown = null;
+  showToast('PCを分解して、パーツをマットに戻しました');
+}
+
+// ==========================================
+// 12. メインループ
 // ==========================================
 const clock = new THREE.Clock();
 
@@ -2294,13 +2747,15 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
+  updateCrouchJump(dt);
   const isMoving = updatePlayerMovement(dt, readMoveInput());
   const walkingToSeat = updateSitting(dt, isMoving);
   updateCollectibles(clock.elapsedTime);
   updatePickups(dt);
+  const walkingToPc = updateBuild(dt, isMoving);
 
   // 歩行・走行の振り幅は急に切り替えず、滑らかに増減させる
-  const walking = sitState.active ? walkingToSeat : isMoving;
+  const walking = sitState.active ? walkingToSeat : (isMoving && !jump.active) || walkingToPc;
   walkBlend = THREE.MathUtils.damp(walkBlend, walking ? 1 : 0, 10, dt);
   // 速度が小走り（約2.6 m/s）を超えたら走るフォームにする
   const speedNow = walking ? gaitSpeed : 0;
@@ -2317,6 +2772,7 @@ function animate() {
   updateBrowOverlays();
   renderer.render(scene, camera);
   if (monitorOpen) placeScreenFrame();
+  else projectLiveScreen();
 }
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
