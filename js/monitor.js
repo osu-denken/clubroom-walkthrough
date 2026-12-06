@@ -13,6 +13,7 @@ import { photoMode } from './photo.js';
 // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
 // ==========================================
 const SITE_URL = 'https://osu-denken.net/';
+const CODE_URL = 'https://christianjann.github.io/vscode-web/';
 const SCREEN_PX_W = 1280; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
 export let monitorOpen = false;
 // 画面の中身を入れる枠。カメラが画面の正面に来るため、3D の画面の4隅を画面座標へ変換した
@@ -35,21 +36,10 @@ screenEl.innerHTML = `
         </form>
         <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
       </div>
-      <pre data-pane="code" style="width:100%;height:100%;margin:0;padding:28px;background:#0b1220;color:#cbd5e1;font:22px/1.6 ui-monospace,Consolas,monospace;display:none;box-sizing:border-box;"></pre>
       <div data-pane="desktop" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(135deg,#e0e7ff,#f8fafc);color:#1e3a8a;">
         <div style="font-size:44px;font-weight:700;color:#475569;">大阪産業大学</div>
         <div style="font-size:84px;font-weight:800;">電子計算研究部</div>
       </div>`;
-screenEl.querySelector('[data-pane="code"]').textContent = [
-  '// 部室ウォークスルーのメインループ（抜粋）',
-  'function animate() {',
-  '  requestAnimationFrame(animate);',
-  '  const dt = Math.min(clock.getDelta(), 0.05);',
-  '  updatePlayer(dt);',
-  '  updateCamera(dt);',
-  '  renderer.render(scene, camera);',
-  '}'
-].join(String.fromCharCode(10));
 screenFrame.appendChild(screenEl);
 
 // 画面の下に出す操作バー（通常の UI として表示）
@@ -67,15 +57,20 @@ document.body.appendChild(monitorBar);
   screenEl.addEventListener(ev, (e) => e.stopPropagation());
 });
 function setMonitorTab(tab) {
+  const pane = tab === 'code' ? 'site' : tab;
   screenEl.querySelectorAll('[data-pane]').forEach((el) => {
-    // サイトとデスクトップは縦並び（flex）の枠なので、block にすると中身の高さが0になる
-    el.style.display = el.dataset.pane === tab ? (tab === 'code' ? 'block' : 'flex') : 'none';
+    el.style.display = el.dataset.pane === pane ? 'flex' : 'none';
   });
-  monitorBar.querySelectorAll('[data-tab]').forEach((b) => {
-    b.style.background = b.dataset.tab === tab ? '#2563eb' : '#334155';
-  });
-  // サイトは表示したときに初めて読み込む
-  if (tab === 'site' && browserTabs.length === 0) openBrowserTab(SITE_URL);
+  if (tab === 'code') {
+    const editorTab = browserTabs.find((t) => t.url === CODE_URL);
+    if (editorTab) activateBrowserTab(editorTab);
+    else openBrowserTab(CODE_URL);
+  } else if (tab === 'site' && (!activeBrowserTab || activeBrowserTab.url === CODE_URL)) {
+    const siteTab = browserTabs.find((t) => t.url !== CODE_URL);
+    if (siteTab) activateBrowserTab(siteTab);
+    else openBrowserTab(SITE_URL);
+  }
+  updateMonitorTabButtons();
 }
 
 // ------------------------------------------
@@ -92,6 +87,14 @@ const MAX_ZOOM = 300;
 const ZOOM_STEP = 10;
 const browserTabs = [];
 let activeBrowserTab = null;
+
+function updateMonitorTabButtons() {
+  const desktopVisible = screenEl.querySelector('[data-pane="desktop"]').style.display !== 'none';
+  const tab = desktopVisible ? 'desktop' : activeBrowserTab?.url === CODE_URL ? 'code' : 'site';
+  monitorBar.querySelectorAll('[data-tab]').forEach((button) => {
+    button.style.background = button.dataset.tab === tab ? '#2563eb' : '#334155';
+  });
+}
 
 function updateBrowserZoom() {
   const zoom = activeBrowserTab?.zoom ?? 100;
@@ -153,10 +156,13 @@ function loadFrame(tab, url) {
   frame.src = embed || url;
 }
 function renderBrowserTabs() {
+  updateMonitorTabButtons();
   browserTabsEl.innerHTML = '';
   browserTabs.forEach((tab) => {
     const el = createElement('div', tab === activeBrowserTab ? 'browser-tab is-active' : 'browser-tab');
-    const label = createElement('span', 'browser-tab-title', { textContent: tab.title || tab.url });
+    const label = createElement('span', 'browser-tab-title', {
+      textContent: tab.title || (tab.url === CODE_URL ? 'VS Code Web' : tab.url)
+    });
     const close = createElement('span', 'browser-tab-close', { textContent: '×' });
     close.addEventListener('click', (e) => {
       e.stopPropagation();
