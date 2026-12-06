@@ -18,6 +18,7 @@ import { toggleFloorSit, toggleSitKey } from './sitting.js';
 import { hideInspect, runAction } from './interact.js';
 import { closeMonitor, fullscreenByPage, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
+import { handlePcSelectionKey, pcSelectionOpen } from './pc-station.js';
 import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial-menu.js';
 
 // ==========================================
@@ -38,7 +39,7 @@ export function setSprintHeld(v) {
 const sprintKeys = () => (viewMode === VIEW.FIRST ? FORWARD_KEYS : MOVE_KEYS);
 const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
 window.addEventListener('keydown', (e) => {
-  if (isTyping(e)) return;
+  if (pcSelectionOpen || isTyping(e)) return;
   keys[e.code] = true;
   if (sprintKeys().includes(e.code) && !e.repeat) {
     if (e.timeStamp - (lastTap[e.code] || -1e9) < DOUBLE_TAP_MS) sprintHeld = true;
@@ -84,7 +85,7 @@ let lastPointerY = 0;
 let pointerDownX = 0;
 let pointerDownY = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (monitorOpen) return;
+  if (monitorOpen || pcSelectionOpen) return;
   isDraggingLook = true;
   lastPointerX = pointerDownX = e.clientX;
   lastPointerY = pointerDownY = e.clientY;
@@ -95,7 +96,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 const crosshair = createElement('div', 'crosshair');
 document.body.appendChild(crosshair);
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (monitorOpen) return;
+  if (monitorOpen || pcSelectionOpen) return;
   if (DEBUG && e.altKey) {
     debugPickAvatar(e);
     return;
@@ -109,12 +110,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
-  if (locked && monitorOpen) document.exitPointerLock();
-  crosshair.style.display = locked && !monitorOpen && viewMode === VIEW.FIRST ? 'block' : 'none';
+  const allowLook = !monitorOpen && !pcSelectionOpen;
+  if (locked && !allowLook) document.exitPointerLock();
+  crosshair.style.display = locked && allowLook && viewMode === VIEW.FIRST ? 'block' : 'none';
   isDraggingLook = false;
 });
 window.addEventListener('pointermove', (e) => {
-  if (monitorOpen) {
+  if (monitorOpen || pcSelectionOpen) {
     isDraggingLook = false;
     return;
   }
@@ -261,6 +263,10 @@ const KEY_ACTIONS = {
   Escape: onEscape
 };
 window.addEventListener('keydown', (e) => {
+  if (pcSelectionOpen) {
+    handlePcSelectionKey(e);
+    return;
+  }
   // 押しっぱなしによる繰り返し入力では、切り替え操作を連続で実行しない
   if (e.repeat) return;
   // 入力欄（デバッグパネルなど）で文字を打っているときは、部屋の操作をしない

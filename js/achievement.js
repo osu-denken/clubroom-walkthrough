@@ -2,52 +2,71 @@ import { createElement } from './util.js';
 import { getAudio } from './audio.js';
 
 // ------------------------------------------
-// 達成の表示（アイテムをすべて集めた・PCを完成させた）。紙吹雪と短いファンファーレを添える
+// アイテムの全回収と、自作PCの初回起動を知らせる
 // ------------------------------------------
-const CONFETTI_COLORS = ['#38bdf8', '#a78bfa', '#f472b6', '#facc15', '#4ade80'];
 let achievementTimer = null;
 export function showAchievement(icon, title, detail) {
   document.querySelector('.achievement')?.remove();
   const box = createElement('div', 'achievement');
-  box.innerHTML = `<i class="achievement-icon fa-solid fa-${icon}"></i><div class="achievement-label">達成</div>`;
-  box.append(
+  box.setAttribute('role', 'status');
+  const symbol = createElement('i', `achievement-icon fa-solid fa-${icon}`);
+  symbol.setAttribute('aria-hidden', 'true');
+  const text = createElement('div');
+  text.append(
     createElement('div', 'achievement-title', { textContent: title }),
     createElement('div', 'achievement-detail', { textContent: detail })
   );
-  for (let i = 0; i < 40; i++) {
-    const piece = createElement('span', 'confetti');
-    piece.style.left = `${Math.random() * 100}%`;
-    piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
-    piece.style.animationDelay = `${Math.random() * 0.6}s`;
-    piece.style.setProperty('--drift', `${(Math.random() - 0.5) * 160}px`);
-    piece.style.setProperty('--spin', `${360 + Math.random() * 720}deg`);
-    box.append(piece);
-  }
-  box.addEventListener('click', () => box.remove());
+  box.append(symbol, text);
   document.body.append(box);
   clearTimeout(achievementTimer);
   achievementTimer = setTimeout(() => {
     box.classList.add('is-leaving');
     setTimeout(() => box.remove(), 400);
   }, 5000);
-  playFanfare();
+  playCompletionChime(icon === 'computer');
 }
-// ド・ミ・ソ・ドの分散和音を三角波で鳴らす
-function playFanfare() {
+
+function playCompletionChime(isPc) {
   const ctx = getAudio();
-  const t0 = ctx.currentTime + 0.05;
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const t = t0 + i * 0.11;
-    const len = i === 3 ? 0.7 : 0.18;
-    osc.type = 'triangle';
-    osc.frequency.value = f;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.12, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + len);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + len + 0.05);
+  if (ctx.state !== 'running') return;
+  // PCは起動ビープに続く和音、アイテム回収はすぐに鳴るベル風の音。
+  const start = ctx.currentTime + (isPc ? 0.63 : 0.025);
+  const notes = isPc
+    ? [
+        [50, 0, 0.44],
+        [57, 0.12, 0.52],
+        [62, 0.29, 0.85],
+        [66, 0.29, 0.75],
+        [69, 0.36, 0.65]
+      ]
+    : [
+        [67, 0, 0.32],
+        [71, 0.11, 0.35],
+        [74, 0.24, 0.68],
+        [79, 0.32, 0.58]
+      ];
+  notes.forEach(([note, offset, length]) => {
+    const frequency = 440 * 2 ** ((note - 69) / 12);
+    const at = start + offset;
+    const partials = isPc
+      ? [
+          [1, 0.042, length],
+          [2, 0.01, length * 0.45]
+        ]
+      : [
+          [1, 0.046, length],
+          [2.76, 0.012, 0.15]
+        ];
+    partials.forEach(([ratio, volume, decay]) => {
+      const oscillator = ctx.createOscillator();
+      const envelope = ctx.createGain();
+      oscillator.frequency.value = frequency * ratio;
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(volume, at + (isPc ? 0.035 : 0.008));
+      envelope.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+      oscillator.connect(envelope).connect(ctx.destination);
+      oscillator.start(at);
+      oscillator.stop(at + decay + 0.02);
+    });
   });
 }

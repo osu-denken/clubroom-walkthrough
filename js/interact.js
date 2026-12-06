@@ -10,7 +10,7 @@ import { playEmote } from './pose.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
 import { photoMode } from './photo.js';
-import { buildState, pcBuild, pcStation, startBuildStep } from './pc-station.js';
+import { buildState, pcBuild, pcSelectionOpen, pcStation, startBuildStep } from './pc-station.js';
 
 // ==========================================
 // 7. インタラクト（[E]: 調べる・拾う・座る・モニター、[C]: 座る/立つ）
@@ -155,7 +155,7 @@ export function resetCollectibles() {
 }
 function announceCollected(c) {
   if (collected.size >= COLLECTIBLES.length) {
-    showAchievement('trophy', '隠しアイテムをすべて集めました', `${COLLECTIBLES.length}個のアイテムをコンプリート`);
+    showAchievement('trophy', '隠しアイテム、全部見つけた！', `回収数 ${collected.size} / ${COLLECTIBLES.length}`);
   } else {
     showToast(`${c.name}を見つけました（${collected.size}/${COLLECTIBLES.length}）`);
   }
@@ -191,26 +191,27 @@ const ACTION_RANGE = 1.0;
 const SEATED_REACH = 0.9; // 座ったまま手が届く距離（m）
 // [E] で実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
 // margin は物の大きさの分だけ距離を縮める値で、同じ距離なら先に並んだ候補を優先する
-const actionTargets = [
-  // PC の組み立て（案内の文言は進み具合で変わる）
-  {
-    target: {
-      get x() {
-        return pcStation.x;
-      },
-      get wz() {
-        return pcStation.wz;
-      }
+// PC の組み立て（案内の文言は進み具合で変わる）
+const PC_ACTION = {
+  target: {
+    get x() {
+      return pcStation.x;
     },
-    margin: 0.35,
-    seatedOk: true,
-    get verb() {
-      return pcBuild.nextVerb();
-    },
-    name: '',
-    run: () => startBuildStep(),
-    available: () => !pcBuild.busy && buildState.phase === 'none'
+    get wz() {
+      return pcStation.wz;
+    }
   },
+  margin: 0.35,
+  seatedOk: true,
+  get verb() {
+    return pcBuild.nextVerb();
+  },
+  name: '',
+  run: () => startBuildStep(),
+  available: () => !pcBuild.busy && buildState.phase === 'none'
+};
+const actionTargets = [
+  PC_ACTION,
   ...COLLECTIBLES.map((c) => ({
     target: c,
     margin: 0.3,
@@ -234,10 +235,14 @@ const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true,
 function findAction() {
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
   if (sitState.active && sitState.phase !== 'seated') return null;
+  const reach = sitState.active ? SEATED_REACH : ACTION_RANGE;
+  if (photoMode && distToPlayer(PC_ACTION.target) - PC_ACTION.margin < reach) {
+    return PC_ACTION.available() ? PC_ACTION : null;
+  }
   // モニターのある席では、モニターを優先する
   if (sitState.active && sitState.seat.hasMonitor) return MONITOR_ACTION;
   let best = null;
-  let bestD = sitState.active ? SEATED_REACH : ACTION_RANGE;
+  let bestD = reach;
   for (const action of actionTargets) {
     if (sitState.active && !action.seatedOk) continue;
     if (action.available && !action.available()) continue;
@@ -268,7 +273,7 @@ function renderActionPrompt(el, key, verb, name = '') {
 }
 export function updateInteraction() {
   // 写真モードでも、画面を出さない操作（拾う・組み立てる・座る）は案内を出さずに使える
-  currentAction = uiModal && !photoMode ? null : findAction();
+  currentAction = pcSelectionOpen || (uiModal && !photoMode) ? null : findAction();
   if (photoMode && currentAction && currentAction.opensUi) currentAction = null;
   if (currentAction !== actionShown) {
     actionShown = currentAction;
@@ -282,8 +287,9 @@ export function updateInteraction() {
   if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
 }
 export function runAction() {
-  if (uiModal && !photoMode) return;
-  if (currentAction) currentAction.run();
+  if (pcSelectionOpen || (uiModal && !photoMode)) return;
+  const action = photoMode ? findAction() : currentAction;
+  if (action && (!photoMode || !action.opensUi)) action.run();
 }
 renderActionPrompt(btnSitSub, 'C', '立つ');
 btnSit.addEventListener('click', runAction);

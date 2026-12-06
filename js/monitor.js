@@ -554,7 +554,7 @@ const liveTmp = {
   v: new THREE.Vector3(),
   view: new THREE.Vector3()
 };
-export function projectLiveScreen() {
+export function projectLiveScreen(viewCamera = camera) {
   const scr = live.screen;
   if (!scr) return;
   const [sw, sh] = live.size;
@@ -562,7 +562,7 @@ export function projectLiveScreen() {
   scr.getWorldQuaternion(liveTmp.q);
   // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない
   liveTmp.v.set(0, 0, 1).applyQuaternion(liveTmp.q);
-  const facing = liveTmp.view.copy(camera.position).sub(liveTmp.center).dot(liveTmp.v) > 0;
+  const facing = liveTmp.view.copy(viewCamera.position).sub(liveTmp.center).dot(liveTmp.v) > 0;
   const pts = [];
   for (const [cx, cy] of [
     [-1, 1],
@@ -574,11 +574,11 @@ export function projectLiveScreen() {
       .set((cx * sw) / 2, (cy * sh) / 2, 0)
       .applyQuaternion(liveTmp.q)
       .add(liveTmp.center);
-    if (v.clone().applyMatrix4(camera.matrixWorldInverse).z > -camera.near) {
+    if (v.clone().applyMatrix4(viewCamera.matrixWorldInverse).z > -viewCamera.near) {
       screenFrame.classList.add('is-offscreen');
       return;
     }
-    v.project(camera);
+    v.project(viewCamera);
     pts.push([((v.x + 1) / 2) * window.innerWidth, ((1 - v.y) / 2) * window.innerHeight]);
   }
   screenFrame.classList.toggle('is-offscreen', !facing);

@@ -226,11 +226,11 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     g.add(box(0.008, 0.125, 0.004, strip, 0, 0, 0.017));
     return g;
   };
-  addPart('ram1', makeRam(), pose(0.11, 0.0035, 0.29, 0, 0, 90 * DEG), {
+  addPart('ram1', makeRam(), pose(0.11, 0.0035, 0.275, 0, 0, 90 * DEG), {
     pos: onBoard(RAM_X[1], 0.05, 0.0235),
     quat: new THREE.Quaternion()
   });
-  addPart('ram2', makeRam(), pose(0.11, 0.0035, 0.33, 0, 0, 90 * DEG), {
+  addPart('ram2', makeRam(), pose(0.11, 0.0035, 0.365, 0, 0, 90 * DEG), {
     pos: onBoard(RAM_X[3], 0.05, 0.0235),
     quat: new THREE.Quaternion()
   });
@@ -351,6 +351,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     {
       id: 'cpu',
       label: 'CPU',
+      requires: 'board',
       insert: new THREE.Vector3(0, 0, 0.05),
       before: { dur: 0.5, run: (t) => (lever.rotation.x = 1.4 * ease(phase(t, 0, 0.5))) },
       after: {
@@ -365,6 +366,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     ].map(([id, slot], i) => ({
       id,
       label: `メモリ（${i + 1}枚目）`,
+      requires: 'board',
       insert: new THREE.Vector3(0, 0, 0.07),
       press: 0.003,
       before: { dur: 0.4, run: (t) => setLatches(slot, ease(phase(t, 0, 0.4))) },
@@ -377,6 +379,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     {
       id: 'ssd',
       label: 'M.2 SSD',
+      requires: 'board',
       // 斜めに差し込んでから倒し、ねじで留める
       insert: new THREE.Vector3(-0.03, 0, 0.012),
       tilt: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -20 * DEG),
@@ -396,6 +399,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     {
       id: 'cooler',
       label: 'CPUクーラー',
+      requires: 'cpu',
       twoHands: true,
       insert: new THREE.Vector3(0, 0, 0.09),
       press: 0.002,
@@ -426,6 +430,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     {
       id: 'gpu',
       label: 'グラフィックボード',
+      requires: 'board',
       twoHands: true,
       insert: new THREE.Vector3(0, 0, 0.08),
       press: 0.003,
@@ -467,7 +472,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
   const holdEnd = (s) => T.reach + T.lift + T.carry + T.insert + T.settle;
   const durationOf = (s) => (s.before ? s.before.dur : 0) + holdEnd(s) + (s.after ? s.after.dur : 0);
 
-  let stepIndex = 0;
+  const installed = new Set();
   let current = null; // { step, t, path, played }
   let powered = false;
   let power = 0; // 0〜1（ファンの回転と光の強さ）
@@ -536,14 +541,14 @@ export function createPcBuild({ sfx = () => {} } = {}) {
 
   // 次に行う操作の名前（[E] の案内に出す）
   function nextVerb() {
-    if (stepIndex < steps.length) return `${steps[stepIndex].label}を取り付ける`;
+    if (installed.size < steps.length) return '取り付けるパーツを選ぶ';
     return powered ? '電源を切る' : '電源を入れる';
   }
 
   // 次の手順を始める。アバターの動きに使う情報を返す
-  function start() {
+  function start(id) {
     if (current || powerAnim >= 0) return null;
-    if (stepIndex >= steps.length) {
+    if (id === undefined && installed.size === steps.length) {
       powerAnim = 0;
       powered = !powered;
       sfx('click');
@@ -553,7 +558,8 @@ export function createPcBuild({ sfx = () => {} } = {}) {
       }
       return { kind: 'power', target: powerButton, duration: 1.2, pressAt: 0.45, label: powered ? '起動' : '停止' };
     }
-    const step = steps[stepIndex];
+    const step = steps.find((s) => s.id === id);
+    if (!step || installed.has(id) || missingPart(step)) return null;
     current = { step, t: 0, path: startCarry(step) };
     const pre = step.before ? step.before.dur : 0;
     return {
@@ -582,8 +588,8 @@ export function createPcBuild({ sfx = () => {} } = {}) {
       animate(current.step, current.t, current.path);
       playSounds(current.step, prev, current.t);
       if (current.t >= durationOf(current.step)) {
-        result = { done: current.step.label, index: stepIndex + 1, total: steps.length };
-        stepIndex++;
+        installed.add(current.step.id);
+        result = { done: current.step.label, index: installed.size, total: steps.length };
         current = null;
       }
     }
@@ -611,7 +617,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
   // すべてのパーツをマットへ戻す
   function reset() {
     current = null;
-    stepIndex = 0;
+    installed.clear();
     powered = false;
     powerAnim = -1;
     Object.values(parts).forEach((p) => {
@@ -626,17 +632,27 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     });
   }
 
+  function missingPart(step) {
+    if (step.requires && !installed.has(step.requires)) return steps.find((s) => s.id === step.requires).label;
+    return '';
+  }
+
   return {
     group,
     nextVerb,
     start,
     update,
     reset,
+    get remainingParts() {
+      return steps
+        .filter((s) => !installed.has(s.id))
+        .map((s) => ({ id: s.id, label: s.label, needs: missingPart(s), object: s.part.object }));
+    },
     get busy() {
       return Boolean(current) || powerAnim >= 0;
     },
     get progress() {
-      return stepIndex;
+      return installed.size;
     },
     // ケースの占める範囲（当たり判定用、ローカル座標）
     footprint: { minX: -0.23, maxX: 0.23, minZ: -0.12, maxZ: 0.12 }
