@@ -235,15 +235,26 @@ body.photo-mode > .monitor-frame.is-live.is-offscreen {
   bottom: 20px;
   z-index: 40;
   display: none;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   padding: 6px;
   border: var(--panel-border);
   border-radius: 14px;
   background: var(--panel-bg-soft);
   font: 600 12px var(--ui-font);
 }
+/* モニターの操作中は使わない操作を隠し、操作バーと重ならないようにする */
+body.monitor-open > #joystick-base,
+body.monitor-open > #view-bar,
+body.monitor-open > #action-buttons {
+  visibility: hidden;
+}
 .monitor-bar button {
+  white-space: nowrap;
   padding: 6px 12px;
   border-radius: 9px;
   background: #334155;
@@ -293,9 +304,20 @@ body.photo-mode > .monitor-frame.is-live.is-offscreen {
   bottom: 24px;
   z-index: 50;
   display: none;
+  flex-wrap: wrap;
   gap: 8px;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+/* タッチ操作ではスティックの上に置く */
+@media not ((hover: hover) and (pointer: fine)) {
+  #photo-bar {
+    bottom: 160px;
+  }
 }
 #photo-bar button {
+  white-space: nowrap;
   padding: 10px 18px;
   border-radius: 999px;
   background: var(--panel-bg-soft);
@@ -424,6 +446,24 @@ body.photo-mode > .monitor-frame.is-live.is-offscreen {
   }
   #avatar-name-label {
     max-width: 200px;
+  }
+}
+/* 狭い画面では「操作」ボタンも同じ並びに入れ、ファイル名と同じ行の右端に置く */
+#btn-toggle-help {
+  margin-left: auto;
+}
+@media (max-width: 639px) {
+  .toolbar {
+    display: contents;
+  }
+  #top-bar {
+    gap: 6px;
+  }
+}
+/* タッチ操作では、ボタンのキー表記を隠す */
+@media not ((hover: hover) and (pointer: fine)) {
+  .key-hint {
+    display: none;
   }
 }
 #top-messages {

@@ -35,12 +35,12 @@ export function movePhotoCamera(forward, right) {
 export const PHOTO_LIFT_SPEED = 0.9;
 const photoBar = createElement('div', 'center-x', { id: 'photo-bar' });
 const shutterBtn = createElement('button', 'is-primary', { textContent: '撮影' });
-const photoExitBtn = createElement('button', '', { textContent: '終了（P）' });
+const photoExitBtn = createElement('button', '', { innerHTML: '終了<span class="key-hint">（P）</span>' });
 // 移動キーで動かす対象（カメラ／本人）の切り替え
 const photoMoveBtn = createElement('button');
 export let photoMovesAvatar = false;
 function renderPhotoMoveBtn() {
-  photoMoveBtn.textContent = photoMovesAvatar ? '移動: 本人' : '移動: カメラ（Alt で本人）';
+  photoMoveBtn.innerHTML = photoMovesAvatar ? '移動: 本人' : '移動: カメラ<span class="key-hint">（Alt で本人）</span>';
 }
 function togglePhotoMoveTarget() {
   if (!photoMode) return;

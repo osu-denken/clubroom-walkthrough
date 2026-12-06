@@ -57,7 +57,7 @@ monitorBar.innerHTML = `
       <button data-tab="desktop">デスクトップ</button>
       <button data-newtab>モニター内で新しいタブ</button>
       <button data-fullscreen>全画面</button>
-      <button data-close>戻る [ESC]</button>`;
+      <button data-close>戻る<span class="key-hint"> [ESC]</span></button>`;
 document.body.appendChild(monitorBar);
 ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => {
   monitorBar.addEventListener(ev, (e) => e.stopPropagation());
@@ -252,6 +252,7 @@ const monitorView = {
   screen: null,
   camPos: new THREE.Vector3(),
   target: new THREE.Vector3(),
+  normal: new THREE.Vector3(),
   quat: new THREE.Quaternion(),
   size: [1, 1]
 };
@@ -285,17 +286,13 @@ export function openMonitor() {
   monitorView.quat.copy(tmpScreenQuat);
   screenFrame.style.display = 'block';
   screenFrame.style.opacity = '0';
-  // 画面の高さが視野の約8割になる距離まで寄る
-  const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
-  const distV = sh / 2 / Math.tan(halfV) / 0.8;
-  const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-  const distH = sw / 2 / Math.tan(halfH) / 0.9;
-  monitorView.camPos.copy(monitorView.target).addScaledVector(tmpScreenNormal, Math.max(distV, distH));
+  monitorView.normal.copy(tmpScreenNormal);
   monitorView.screen = best;
   hideLiveScreen();
   monitorOpen = true;
   setUiModal(true);
   monitorBar.style.display = 'flex';
+  document.body.classList.add('monitor-open');
   if (currentAvatarRoot) currentAvatarRoot.visible = false;
   hideInspect();
   setMonitorTab('site');
@@ -305,6 +302,7 @@ export function closeMonitor() {
   monitorOpen = false;
   setUiModal(photoMode);
   monitorBar.style.display = 'none';
+  document.body.classList.remove('monitor-open');
   showLiveScreen(monitorView.screen);
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
 }
@@ -395,6 +393,13 @@ export function projectLiveScreen() {
 
 // 開いている間は、カメラを画面の正面へ滑らかに寄せる
 export function updateMonitorCamera(dt) {
+  // 画面の高さが視野の約8割、幅が約9割に収まる距離。画面の回転や大きさの変更に合わせて毎回求める
+  const [sw, sh] = monitorView.size;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  // 横長のスマホなど高さが足りないときは、下の操作バーに重ならない大きさにする
+  const free = 1 - (2 * (monitorBar.offsetHeight + 32)) / window.innerHeight;
+  const dist = Math.max(sh / 2 / tanV / THREE.MathUtils.clamp(free, 0.4, 0.8), sw / 2 / (tanV * camera.aspect) / 0.9);
+  monitorView.camPos.copy(monitorView.target).addScaledVector(monitorView.normal, dist);
   const k = 1 - Math.exp(-8 * dt);
   camera.position.lerp(monitorView.camPos, k);
   camera.lookAt(monitorView.target);

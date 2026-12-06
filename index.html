@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>電研部室ウォークスルー</title>
+  <meta name="theme-color" content="#111318" />
+  <meta name="apple-mobile-web-app-title" content="電研部室" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mmd-parser@1.0.4/build/mmdparser.min.js"></script>
   <script>
@@ -50,7 +55,7 @@
         <span id="avatar-name-label">標準アバター</span>
       </div>
 
-      <button id="btn-toggle-help" class="btn">操作 [H]</button>
+      <button id="btn-toggle-help" class="btn">操作<span class="key-hint"> [H]</span></button>
     </div>
 
     <div id="top-messages">
@@ -86,8 +91,8 @@
 
   <!-- 右下：写真モードと視点切替（押すたびに 1人称 → 2人称 → 3人称） -->
   <div id="view-bar" class="glass-panel">
-    <button id="btn-action-menu" title="アクションメニュー [R]">メニュー [R]</button>
-    <button id="btn-photo" title="写真モード [P]">写真 [P]</button>
+    <button id="btn-action-menu" title="アクションメニュー [R]">メニュー<span class="key-hint"> [R]</span></button>
+    <button id="btn-photo" title="写真モード [P]">写真<span class="key-hint"> [P]</span></button>
     <button id="btn-view" title="視点切替 [V]">視点：3人称</button>
   </div>
 
@@ -105,5 +110,6 @@
   </div>
 
   <script type="module" src="./script.js"></script>
+  <script type="module" src="./js/pwa.js"></script>
 </body>
 </html>
