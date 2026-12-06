@@ -1,0 +1,189 @@
+import * as THREE from 'three';
+import { currentAvatarRoot, avatarHeight } from '../avatar-loader.js';
+import { wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../room.js';
+import { camera, playerGroup, renderer } from './scene.js';
+import { crouchKeyHeld, keys } from './input.js';
+import { monitorOpen, updateMonitorCamera } from './monitor.js';
+import { PHOTO_LIFT_SPEED, photoLift, photoMode, photoShift, setPhotoLift } from './photo.js';
+
+// ==========================================
+// 3. 視点・カメラ（1人称・2人称・3人称）
+// ==========================================
+// 視点モード。視点ボタンと [V] で 1人称 → 2人称 → 3人称 → 1人称 の順に切り替える
+export const VIEW = { FIRST: 1, SECOND: 2, THIRD: 3 };
+// 視点ごとの垂直視野角。広角ほど顔の中央（鼻先）が大きく写り、輪郭が引き伸ばされる。
+// ポートレート撮影で好まれる中望遠（35mm判 85mm 前後 ≒ 垂直16°）に寄せるほど顔の歪みが減るが、
+// 狭い部室では引きが取れないため、顔を見る2人称は35°、追従する3人称は45°とし、
+// 視野角を狭めた分だけカメラを離して写る大きさを保つ。
+const VIEW_VFOV = { [VIEW.FIRST]: 60, [VIEW.SECOND]: 35, [VIEW.THIRD]: 45 };
+const REFERENCE_VFOV = 60; // camDist はこの視野角での距離として扱う
+let viewVfov = VIEW_VFOV[VIEW.THIRD]; // 現在の視点の垂直視野角
+// 縦長画面でも水平視野角がこの値を下回らないよう、垂直視野角を広げる（上限90°）
+const MIN_HFOV = 60;
+let zoomFovScale = 1; // 1人称のズーム倍率（視野角を狭めて拡大）
+export function updateCameraFov() {
+  const aspect = window.innerWidth / window.innerHeight;
+  const vFromH = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(MIN_HFOV / 2)) / aspect));
+  const baseFov = Math.min(90, Math.max(viewVfov, vFromH));
+  camera.aspect = aspect;
+  camera.fov = baseFov * zoomFovScale;
+  camera.updateProjectionMatrix();
+}
+updateCameraFov();
+
+export let viewMode = VIEW.THIRD;
+export let camYaw = Math.PI;
+export function setCamYaw(v) {
+  return (camYaw = v);
+} // 部屋の奥(-Z)を見る初期向き
+export let camPitch = 0.08;
+export function setCamPitch(v) {
+  return (camPitch = v);
+}
+let camDist = 2.45;
+
+export const VIEW_LABELS = { [VIEW.FIRST]: '1人称', [VIEW.SECOND]: '2人称', [VIEW.THIRD]: '3人称' };
+const btnView = document.getElementById('btn-view');
+export function setViewMode(mode) {
+  if (mode !== VIEW.FIRST) zoomFovScale = 1;
+  viewVfov = VIEW_VFOV[mode];
+  updateCameraFov();
+  // 2人称は正面から、ほかは背後から見るため、2人称への出入りではカメラの向きをアバターの向きに合わせ直す
+  if ((mode === VIEW.SECOND) !== (viewMode === VIEW.SECOND)) camYaw = playerGroup.rotation.y;
+  viewMode = mode;
+  btnView.textContent = `視点：${VIEW_LABELS[mode]}`;
+  // 1人称時は自分の頭部が視界を遮らないよう非表示
+  if (currentAvatarRoot) {
+    currentAvatarRoot.visible = mode !== VIEW.FIRST;
+  }
+}
+export const cycleViewMode = () => setViewMode((viewMode % 3) + 1);
+btnView.addEventListener('click', cycleViewMode);
+
+// ズーム: 2・3人称はカメラ距離（ドリー）、1人称は視野角で拡大する
+const CAM_DIST_MIN = 0.35;
+const CAM_DIST_MAX = 4.2;
+export function applyZoom(factor) {
+  if (viewMode === VIEW.FIRST) {
+    zoomFovScale = THREE.MathUtils.clamp(zoomFovScale * factor, 0.3, 1);
+    updateCameraFov();
+  } else {
+    camDist = THREE.MathUtils.clamp(camDist * factor, CAM_DIST_MIN, CAM_DIST_MAX);
+  }
+}
+renderer.domElement.addEventListener(
+  'wheel',
+  (e) => {
+    applyZoom(Math.exp(e.deltaY * 0.0012));
+  },
+  { passive: true }
+);
+
+// 視野角を狭めた分、同じ大きさに写るようカメラを離す倍率
+function fovDistanceScale() {
+  const half = (deg) => Math.tan(THREE.MathUtils.degToRad(deg / 2));
+  return half(REFERENCE_VFOV) / half(viewVfov);
+}
+// カメラがどれだけ寄っているか（距離 1.2 m 以上で 0、0.35 m で 1）。寄るほど注視点を顔へ近づける
+const closeUpAmount = () => THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
+
+// カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
+const CAM_OUTSIDE_MARGIN = 1.6;
+const roomCenterX = 0;
+const roomCenterZ = ROOM_Z_OFFSET;
+export function updateWallCutaway(camPos) {
+  wallSides.left.visible = camPos.x > -halfW;
+  wallSides.right.visible = camPos.x < halfW;
+  wallSides.front.visible = camPos.z < worldMaxZ;
+  wallSides.back.visible = camPos.z > worldMinZ;
+}
+function clampCamera(camPos) {
+  camPos.x = THREE.MathUtils.clamp(
+    camPos.x,
+    roomCenterX - halfW - CAM_OUTSIDE_MARGIN,
+    roomCenterX + halfW + CAM_OUTSIDE_MARGIN
+  );
+  camPos.z = THREE.MathUtils.clamp(
+    camPos.z,
+    roomCenterZ - halfD - CAM_OUTSIDE_MARGIN,
+    roomCenterZ + halfD + CAM_OUTSIDE_MARGIN
+  );
+}
+
+const tmpHeadPos = new THREE.Vector3();
+const tmpCamPos = new THREE.Vector3();
+// 1人称：アバター目線から前を見る
+function updateFirstPersonCamera(headPos) {
+  camera.position.copy(headPos);
+  camera.lookAt(
+    headPos.x + Math.sin(camYaw) * Math.cos(camPitch),
+    headPos.y - Math.sin(camPitch),
+    headPos.z + Math.cos(camYaw) * Math.cos(camPitch)
+  );
+}
+
+// 2人称：アバターの正面側から顔・全身を見る
+// カメラ位置はアバターの向きではなく視点操作（camYaw）で決める。
+// アバターの向きに追従させると、歩いて向きが変わるたびにカメラが回り込んで操作が狂う
+function updateSecondPersonCamera(headPos) {
+  const dist = Math.min(camDist, 1.8) * fovDistanceScale();
+  const near = closeUpAmount();
+  tmpCamPos.set(
+    headPos.x + Math.sin(camYaw) * dist,
+    THREE.MathUtils.clamp(headPos.y + 0.12, 0.35, ROOM_H - 0.2),
+    headPos.z + Math.cos(camYaw) * dist
+  );
+  clampCamera(tmpCamPos);
+  camera.position.copy(tmpCamPos);
+  camera.lookAt(
+    headPos.x,
+    playerGroup.position.y + photoLift + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near),
+    headPos.z
+  );
+}
+
+// 3人称：背後から追従（全身と部屋が見やすい高さに注視）
+function updateThirdPersonCamera(headPos) {
+  const viewDist = camDist * fovDistanceScale();
+  const horizDist = viewDist * Math.cos(camPitch);
+  const vertOffset = viewDist * Math.sin(camPitch);
+  const near = closeUpAmount();
+  // 写真モードでずらした分（photoShift・photoLift）は、カメラと注視点を一緒に平行移動する
+  const targetY = playerGroup.position.y + photoLift + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near);
+  tmpCamPos.set(
+    headPos.x - Math.sin(camYaw) * horizDist,
+    THREE.MathUtils.clamp(targetY + 0.25 * (1 - near) + vertOffset, 0.2, ROOM_H - 0.22),
+    headPos.z - Math.cos(camYaw) * horizDist
+  );
+  clampCamera(tmpCamPos);
+  camera.position.copy(tmpCamPos);
+  camera.lookAt(headPos.x, targetY, headPos.z);
+}
+
+export function updateCamera(dt) {
+  // しゃがんで腰を落とした分だけ、目の高さも下げる
+  const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;
+  const eyeY = avatarHeight * 0.9 + crouchDrop;
+  // 写真モードでは Space で上、Shift で下へカメラを動かせる（床から天井の手前まで）
+  if (photoMode) {
+    const dir = (keys['Space'] ? 1 : 0) - (crouchKeyHeld() ? 1 : 0);
+    setPhotoLift(THREE.MathUtils.clamp(photoLift + dir * PHOTO_LIFT_SPEED * dt, 0.15 - eyeY, 2.6 - eyeY));
+  }
+  tmpHeadPos.set(
+    playerGroup.position.x + photoShift.x,
+    playerGroup.position.y + eyeY + photoLift,
+    playerGroup.position.z + photoShift.z
+  );
+  if (monitorOpen) return updateMonitorCamera(dt);
+
+  switch (viewMode) {
+    case VIEW.FIRST:
+      updateFirstPersonCamera(tmpHeadPos);
+      break;
+    case VIEW.SECOND:
+      updateSecondPersonCamera(tmpHeadPos);
+      break;
+    default:
+      updateThirdPersonCamera(tmpHeadPos);
+  }
+}

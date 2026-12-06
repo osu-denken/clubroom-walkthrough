@@ -1,0 +1,432 @@
+import * as THREE from 'three';
+import { monitorScreens } from '../room.js';
+import { currentAvatarRoot } from '../avatar-loader.js';
+import { createElement, showToast } from './util.js';
+import { camera } from './scene.js';
+import { VIEW, viewMode } from './camera.js';
+import { sitState } from './sitting.js';
+import { hideInspect, setUiModal, uiModal } from './interact.js';
+import { photoMode } from './photo.js';
+
+// ==========================================
+// 8. モニター（座った状態で [E]）
+// 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
+// ==========================================
+const SITE_URL = 'https://osu-denken.net/';
+const SCREEN_PX_W = 1280; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
+export let monitorOpen = false;
+// 画面の中身を入れる枠。カメラが画面の正面に来るため、3D の画面の4隅を画面座標へ変換した
+// 長方形にそのまま重ねる（3D 変形を使わないので、クリックや入力が通常のページと同じく効く）
+const screenFrame = createElement('div', 'monitor-frame');
+document.body.appendChild(screenFrame);
+
+// 画面の中身（サイト・コード・デスクトップ）
+const screenEl = createElement('div', 'monitor-screen');
+screenEl.style.width = `${SCREEN_PX_W}px`;
+screenEl.innerHTML = `
+      <div data-pane="site" style="width:100%;height:100%;display:flex;flex-direction:column;background:#e2e8f0;">
+        <div data-browser-tabs style="display:flex;gap:4px;align-items:flex-end;padding:8px 8px 0;background:#cbd5e1;font-size:18px;"></div>
+        <form data-browser-address style="display:flex;gap:8px;padding:8px;background:#f8fafc;border-bottom:1px solid #cbd5e1;">
+          <button type="button" data-browser-reload title="再読み込み" aria-label="再読み込み" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#334155;" onmouseenter="this.style.background='#e2e8f0'" onmouseleave="this.style.background='transparent'"><i class="fa-solid fa-rotate-right" style="font-size:18px" aria-hidden="true"></i></button>
+          <input name="url" style="flex:1;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:18px;user-select:text;-webkit-user-select:text;" />
+        </form>
+        <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
+      </div>
+      <pre data-pane="code" style="width:100%;height:100%;margin:0;padding:28px;background:#0b1220;color:#cbd5e1;font:22px/1.6 ui-monospace,Consolas,monospace;display:none;box-sizing:border-box;"></pre>
+      <div data-pane="desktop" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(135deg,#e0e7ff,#f8fafc);color:#1e3a8a;">
+        <div style="font-size:44px;font-weight:700;color:#475569;">大阪産業大学</div>
+        <div style="font-size:84px;font-weight:800;">電子計算研究部</div>
+      </div>`;
+screenEl.querySelector('[data-pane="code"]').textContent = [
+  '// 部室ウォークスルーのメインループ（抜粋）',
+  'function animate() {',
+  '  requestAnimationFrame(animate);',
+  '  const dt = Math.min(clock.getDelta(), 0.05);',
+  '  updatePlayer(dt);',
+  '  updateCamera(dt);',
+  '  renderer.render(scene, camera);',
+  '}'
+].join(String.fromCharCode(10));
+screenFrame.appendChild(screenEl);
+
+// 画面の下に出す操作バー（通常の UI として表示）
+const monitorBar = createElement('div', 'monitor-bar center-x');
+monitorBar.innerHTML = `
+      <button data-tab="site">部のサイト</button>
+      <button data-tab="code">コード</button>
+      <button data-tab="desktop">デスクトップ</button>
+      <button data-newtab>モニター内で新しいタブ</button>
+      <button data-fullscreen>全画面</button>
+      <button data-close>戻る [ESC]</button>`;
+document.body.appendChild(monitorBar);
+['pointerdown', 'wheel', 'touchstart'].forEach((ev) => {
+  monitorBar.addEventListener(ev, (e) => e.stopPropagation());
+  screenEl.addEventListener(ev, (e) => e.stopPropagation());
+});
+function setMonitorTab(tab) {
+  screenEl.querySelectorAll('[data-pane]').forEach((el) => {
+    // サイトとデスクトップは縦並び（flex）の枠なので、block にすると中身の高さが0になる
+    el.style.display = el.dataset.pane === tab ? (tab === 'code' ? 'block' : 'flex') : 'none';
+  });
+  monitorBar.querySelectorAll('[data-tab]').forEach((b) => {
+    b.style.background = b.dataset.tab === tab ? '#2563eb' : '#334155';
+  });
+  // サイトは表示したときに初めて読み込む
+  if (tab === 'site' && browserTabs.length === 0) openBrowserTab(SITE_URL);
+}
+
+// ------------------------------------------
+// モニター内の小さなブラウザ（タブ・アドレス欄）
+// ------------------------------------------
+const browserTabsEl = screenEl.querySelector('[data-browser-tabs]');
+const browserViewsEl = screenEl.querySelector('[data-browser-views]');
+const addressForm = screenEl.querySelector('[data-browser-address]');
+const browserTabs = []; // { frame, url, title }
+let activeBrowserTab = null;
+function normalizeUrl(text) {
+  const t = text.trim();
+  if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  return `https://${t}`;
+}
+function renderBrowserTabs() {
+  browserTabsEl.innerHTML = '';
+  browserTabs.forEach((tab) => {
+    const el = createElement('div', tab === activeBrowserTab ? 'browser-tab is-active' : 'browser-tab');
+    const label = createElement('span', 'browser-tab-title', { textContent: tab.title || tab.url });
+    const close = createElement('span', 'browser-tab-close', { textContent: '×' });
+    close.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeBrowserTab(tab);
+    });
+    el.append(label, close);
+    el.addEventListener('click', () => activateBrowserTab(tab));
+    browserTabsEl.appendChild(el);
+  });
+  const plus = createElement('div', 'browser-tab-new', { textContent: '＋', title: '新しいタブ' });
+  plus.addEventListener('click', () => openBrowserTab(SITE_URL));
+  browserTabsEl.appendChild(plus);
+}
+function activateBrowserTab(tab) {
+  activeBrowserTab = tab;
+  browserTabs.forEach((t) => {
+    t.frame.style.display = t === tab ? 'block' : 'none';
+  });
+  addressForm.url.value = tab ? tab.url : '';
+  renderBrowserTabs();
+}
+// 同じドメインのページなら、別タブで開くリンクと window.open をモニター内のタブへ振り向ける。
+// 別ドメインのページはブラウザの制限で中身に触れられないため、そのまま（別タブで開く）
+function hookFrame(tab) {
+  try {
+    const win = tab.frame.contentWindow;
+    const doc = tab.frame.contentDocument;
+    if (!win || !doc) return;
+    tab.url = win.location.href;
+    tab.title = doc.title || tab.url;
+    win.open = (url) => {
+      if (url) openBrowserTab(new URL(url, win.location.href).href);
+      return null;
+    };
+    doc.addEventListener(
+      'click',
+      (e) => {
+        const a = e.target.closest && e.target.closest('a[href]');
+        if (a && (a.target === '_blank' || e.ctrlKey || e.metaKey || e.button === 1)) {
+          e.preventDefault();
+          openBrowserTab(a.href);
+        }
+      },
+      true
+    );
+  } catch (e) {
+    // 別ドメイン
+  }
+  if (tab === activeBrowserTab) addressForm.url.value = tab.url;
+  renderBrowserTabs();
+}
+function openBrowserTab(url) {
+  const frame = createElement('iframe', 'browser-frame');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  // サイト内の動画などが使う全画面表示を許可する
+  frame.setAttribute('allow', 'fullscreen');
+  frame.setAttribute('allowfullscreen', '');
+  // ブラウザゲームがマウスを固定（ポインターロック）できるよう許可する
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-pointer-lock');
+  const tab = { frame, url, title: '' };
+  frame.addEventListener('load', () => hookFrame(tab));
+  frame.src = url;
+  browserViewsEl.appendChild(frame);
+  browserTabs.push(tab);
+  activateBrowserTab(tab);
+}
+function closeBrowserTab(tab) {
+  const i = browserTabs.indexOf(tab);
+  if (i < 0) return;
+  tab.frame.remove();
+  browserTabs.splice(i, 1);
+  activateBrowserTab(browserTabs[Math.min(i, browserTabs.length - 1)] || null);
+}
+// サイト側から「この URL を新しいタブで開きたい」と知らされたら、モニター内のタブで開く。
+// 別ドメインのページの中身には触れられないため、サイト側に送信用のスクリプトを入れてもらう方式にしている
+// （送信側のスクリプトは README を参照）
+window.addEventListener('message', (e) => {
+  const data = e.data;
+  if (!data || data.type !== 'clubroom:open' || typeof data.url !== 'string') return;
+  if (!browserTabs.some((t) => t.frame.contentWindow === e.source)) return; // モニター内のページからだけ受け付ける
+  try {
+    const url = new URL(data.url, e.origin).href;
+    if (!/^https?:/i.test(url)) return;
+    openBrowserTab(url);
+  } catch (err) {}
+});
+addressForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = normalizeUrl(addressForm.url.value);
+  if (!url) return;
+  if (!activeBrowserTab) {
+    openBrowserTab(url);
+    return;
+  }
+  activeBrowserTab.url = url;
+  activeBrowserTab.title = '';
+  activeBrowserTab.frame.src = url;
+  renderBrowserTabs();
+});
+screenEl.querySelector('[data-browser-reload]').addEventListener('click', () => {
+  if (activeBrowserTab) activeBrowserTab.frame.src = activeBrowserTab.frame.src;
+});
+// アドレス欄の入力中は、部屋の操作キー（WASD・E など）を反応させない
+screenEl.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') e.stopPropagation();
+});
+screenEl.addEventListener('keyup', (e) => e.stopPropagation());
+monitorBar
+  .querySelectorAll('[data-tab]')
+  .forEach((b) => b.addEventListener('click', () => setMonitorTab(b.dataset.tab)));
+monitorBar.querySelector('[data-close]').addEventListener('click', () => closeMonitor());
+// 全画面: タブとアドレス欄を隠し、ページをモニター画面いっぱいに表示する
+export let monitorFullscreen = false;
+const fullscreenBtn = monitorBar.querySelector('[data-fullscreen]');
+export function setMonitorFullscreen(on) {
+  monitorFullscreen = on;
+  fullscreenBtn.textContent = on ? '全画面を終了' : '全画面';
+  fullscreenBtn.style.background = on ? '#2563eb' : '#334155';
+  browserTabsEl.style.display = on ? 'none' : 'flex';
+  addressForm.style.display = on ? 'none' : 'flex';
+  if (on) {
+    // 入力がページ側へ移ると ESC がこちらに届かない。ブラウザの全画面表示は ESC で必ず解除されるため、
+    // ページ全体を全画面にしておき、その解除をきっかけに元へ戻す
+    // Keyboard Lock API に対応したブラウザ（Chrome・Edge）では ESC を確保し、短押しはページ（ゲーム）へ渡す。
+    // この状態では ESC の長押しだけが全画面の解除になる
+    const canLockEsc = !!(navigator.keyboard && navigator.keyboard.lock);
+    const req = document.documentElement.requestFullscreen
+      ? document.documentElement.requestFullscreen()
+      : Promise.reject(new Error('fullscreen unsupported'));
+    req.then(() => (canLockEsc ? navigator.keyboard.lock(['Escape']) : null)).catch(() => {});
+    // マウスとキーボードの入力をページ（ゲームなど）へ移す
+    if (activeBrowserTab) activeBrowserTab.frame.focus();
+    showToast(
+      canLockEsc
+        ? '全画面中は入力がモニター内のページに入ります。ESC を長押しすると戻ります'
+        : '全画面中は入力がモニター内のページに入ります。ESC で戻ります',
+      4500
+    );
+  } else {
+    if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    window.focus();
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && monitorFullscreen) setMonitorFullscreen(false);
+});
+fullscreenBtn.addEventListener('click', () => setMonitorFullscreen(!monitorFullscreen));
+monitorBar.querySelector('[data-newtab]').addEventListener('click', () => {
+  setMonitorTab('site');
+  openBrowserTab(SITE_URL);
+});
+
+// カメラの移動先（画面の正面）
+const monitorView = {
+  screen: null,
+  camPos: new THREE.Vector3(),
+  target: new THREE.Vector3(),
+  quat: new THREE.Quaternion(),
+  size: [1, 1]
+};
+const tmpCorner = new THREE.Vector3();
+const tmpScreenQuat = new THREE.Quaternion();
+const tmpScreenNormal = new THREE.Vector3();
+export function openMonitor() {
+  if (!sitState.active) return;
+  // 座っている椅子に一番近い画面を使う
+  const seatPos = new THREE.Vector3(sitState.seat.x, 1, sitState.seat.wz);
+  let best = null;
+  let bestD = Infinity;
+  const wp = new THREE.Vector3();
+  for (const scr of monitorScreens) {
+    scr.getWorldPosition(wp);
+    const d = wp.distanceTo(seatPos);
+    if (d < bestD) {
+      bestD = d;
+      best = scr;
+    }
+  }
+  if (!best) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  const [sw, sh] = best.userData.screenSize;
+  best.getWorldPosition(monitorView.target);
+  best.getWorldQuaternion(tmpScreenQuat);
+  tmpScreenNormal.set(0, 0, 1).applyQuaternion(tmpScreenQuat);
+  // 画面の縦横比に合わせた解像度で中身を作る
+  screenEl.style.height = `${Math.round((SCREEN_PX_W * sh) / sw)}px`;
+  monitorView.size = [sw, sh];
+  monitorView.quat.copy(tmpScreenQuat);
+  screenFrame.style.display = 'block';
+  screenFrame.style.opacity = '0';
+  // 画面の高さが視野の約8割になる距離まで寄る
+  const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+  const distV = sh / 2 / Math.tan(halfV) / 0.8;
+  const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
+  const distH = sw / 2 / Math.tan(halfH) / 0.9;
+  monitorView.camPos.copy(monitorView.target).addScaledVector(tmpScreenNormal, Math.max(distV, distH));
+  monitorView.screen = best;
+  hideLiveScreen();
+  monitorOpen = true;
+  setUiModal(true);
+  monitorBar.style.display = 'flex';
+  if (currentAvatarRoot) currentAvatarRoot.visible = false;
+  hideInspect();
+  setMonitorTab('site');
+}
+export function closeMonitor() {
+  if (monitorFullscreen) setMonitorFullscreen(false);
+  monitorOpen = false;
+  setUiModal(photoMode);
+  monitorBar.style.display = 'none';
+  showLiveScreen(monitorView.screen);
+  if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
+}
+// ------------------------------------------
+// モニターから離れても、最後に見ていたページをその画面に表示し続ける。
+// 別サイトのページは画像として取り出せないため、ページの要素をそのまま 3D の画面の位置へ射影変換して
+// キャンバスの後ろに置き、画面のメッシュは透明な「穴」にして後ろを見せる（手前の物体は正しく画面を隠す）
+// ------------------------------------------
+const SCREEN_HOLE = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, blending: THREE.NoBlending });
+const live = { screen: null, material: null, size: [1, 1] };
+function showLiveScreen(screen) {
+  if (!screen) {
+    screenFrame.style.display = 'none';
+    return;
+  }
+  live.screen = screen;
+  live.material = screen.material;
+  live.size = screen.userData.screenSize;
+  screen.material = SCREEN_HOLE;
+  screenFrame.classList.add('is-live');
+  screenFrame.style.opacity = '1';
+  screenFrame.style.pointerEvents = 'none';
+}
+function hideLiveScreen() {
+  if (live.screen) live.screen.material = live.material;
+  live.screen = null;
+  screenFrame.classList.remove('is-live');
+}
+// 要素の4隅（左上・右上・右下・左下）を画面上の4点へ写す射影変換を、CSS の matrix3d で表す
+function quadTransform(w, h, p) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
+  const dx3 = x0 - x1 + x2 - x3;
+  const dy3 = y0 - y1 + y2 - y3;
+  let g = 0;
+  let k = 0;
+  if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) {
+    const dx1 = x1 - x2;
+    const dx2 = x3 - x2;
+    const dy1 = y1 - y2;
+    const dy2 = y3 - y2;
+    const det = dx1 * dy2 - dx2 * dy1;
+    g = (dx3 * dy2 - dx2 * dy3) / det;
+    k = (dx1 * dy3 - dx3 * dy1) / det;
+  }
+  const a = (x1 - x0 + g * x1) / w;
+  const b = (x3 - x0 + k * x3) / h;
+  const d = (y1 - y0 + g * y1) / w;
+  const e = (y3 - y0 + k * y3) / h;
+  return `matrix3d(${a},${d},0,${g / w},${b},${e},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
+}
+const liveTmp = {
+  q: new THREE.Quaternion(),
+  center: new THREE.Vector3(),
+  v: new THREE.Vector3(),
+  view: new THREE.Vector3()
+};
+export function projectLiveScreen() {
+  const scr = live.screen;
+  if (!scr) return;
+  const [sw, sh] = live.size;
+  scr.getWorldPosition(liveTmp.center);
+  scr.getWorldQuaternion(liveTmp.q);
+  // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない
+  liveTmp.v.set(0, 0, 1).applyQuaternion(liveTmp.q);
+  const facing = liveTmp.view.copy(camera.position).sub(liveTmp.center).dot(liveTmp.v) > 0;
+  const pts = [];
+  for (const [cx, cy] of [
+    [-1, 1],
+    [1, 1],
+    [1, -1],
+    [-1, -1]
+  ]) {
+    const v = liveTmp.v
+      .set((cx * sw) / 2, (cy * sh) / 2, 0)
+      .applyQuaternion(liveTmp.q)
+      .add(liveTmp.center);
+    if (v.clone().applyMatrix4(camera.matrixWorldInverse).z > -camera.near) {
+      screenFrame.style.visibility = 'hidden';
+      return;
+    }
+    v.project(camera);
+    pts.push([((v.x + 1) / 2) * window.innerWidth, ((1 - v.y) / 2) * window.innerHeight]);
+  }
+  screenFrame.style.visibility = facing ? 'visible' : 'hidden';
+  screenFrame.style.transform = quadTransform(screenEl.offsetWidth, screenEl.offsetHeight, pts);
+}
+
+// 開いている間は、カメラを画面の正面へ滑らかに寄せる
+export function updateMonitorCamera(dt) {
+  const k = 1 - Math.exp(-8 * dt);
+  camera.position.lerp(monitorView.camPos, k);
+  camera.lookAt(monitorView.target);
+}
+// 3D の画面の4隅を画面座標へ変換し、その外接長方形に中身を重ねる
+export function placeScreenFrame() {
+  const [sw, sh] = monitorView.size;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [cx, cy] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1]
+  ]) {
+    tmpCorner
+      .set((cx * sw) / 2, (cy * sh) / 2, 0)
+      .applyQuaternion(monitorView.quat)
+      .add(monitorView.target)
+      .project(camera);
+    const x = ((tmpCorner.x + 1) / 2) * window.innerWidth;
+    const y = ((1 - tmpCorner.y) / 2) * window.innerHeight;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  const scale = (maxX - minX) / SCREEN_PX_W;
+  screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / ((SCREEN_PX_W * sh) / sw)})`;
+  // カメラが寄り切ってから表示する（移動中は 3D の画面と形がずれるため）
+  const settled = camera.position.distanceTo(monitorView.camPos) < 0.01;
+  screenFrame.style.opacity = settled ? '1' : '0';
+  screenFrame.style.pointerEvents = settled ? 'auto' : 'none';
+}

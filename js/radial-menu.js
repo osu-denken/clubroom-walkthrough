@@ -1,0 +1,251 @@
+import { availableExpressions, getActiveExpression, setExpression } from '../avatar-loader.js';
+import { createElement } from './util.js';
+import { browOverlayEnabled, renderer, toggleBrowOverlay } from './scene.js';
+import { VIEW, VIEW_LABELS, setViewMode, viewMode } from './camera.js';
+import { helpCard } from './input.js';
+import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
+import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';
+import { sitOnFloor, sitState, standUp } from './sitting.js';
+import { resetCollectibles } from './interact.js';
+import { monitorOpen } from './monitor.js';
+import { photoMode, togglePhotoMode } from './photo.js';
+import { resetPcBuild } from './pc-station.js';
+
+// ==========================================
+// 10. アクションメニュー（[R]: VRChat のような円形メニュー）
+// マウスを動かした方向の項目が選ばれ、クリックで決定する。数字キーでも選べる。
+// 中央（または右クリック・Esc・Backspace）で1つ前の階層へ戻り、最上位では閉じる
+// ==========================================
+const RADIAL_DEADZONE = 40; // 中央からこの距離（px）までは何も選ばない
+const RADIAL_RADIUS = 150;
+export const radial = { open: false, relock: false, path: [], items: [], hover: -1, cursor: { x: 0, y: 0 } };
+const radialEl = createElement('div', 'hidden', { id: 'radial-menu' });
+const radialHighlight = createElement('div', 'radial-highlight');
+const radialItemsEl = createElement('div', 'radial-items');
+const radialCenter = createElement('button', 'radial-center');
+const radialCursor = createElement('div', 'radial-cursor');
+radialEl.append(radialHighlight, radialItemsEl, radialCenter, radialCursor);
+document.body.appendChild(radialEl);
+
+// 階層ごとの項目。children は開くたびに作る（アバターや状態で中身が変わるため）
+const RADIAL_ROOT = {
+  label: 'メニュー',
+  children: () => [
+    { label: '表情', icon: 'face-smile', children: expressionItems },
+    { label: 'エモート', icon: 'hand', children: emoteItems },
+    { label: '速度', icon: 'person-running', children: speedItems },
+    { label: '視点', icon: 'video', children: viewItems },
+    { label: 'その他', icon: 'gear', children: otherItems }
+  ]
+};
+// メニューのアイコン（Font Awesome の名前から fa- を除いたもの）
+const EXPRESSION_ICONS = {
+  joy: 'face-laugh-beam',
+  angry: 'face-angry',
+  sad: 'face-sad-tear',
+  surprised: 'face-surprise',
+  wink: 'face-grin-wink',
+  blink: 'face-tired',
+  jito: 'face-rolling-eyes'
+};
+const SPEED_ICONS = [
+  'person-walking',
+  'person-walking',
+  'person-walking-arrow-right',
+  'person-running',
+  'person-running'
+];
+const VIEW_ICONS = { [VIEW.FIRST]: 'eye', [VIEW.SECOND]: 'user', [VIEW.THIRD]: 'street-view' };
+function expressionItems() {
+  const active = getActiveExpression();
+  const list = availableExpressions().map(({ id, label }) => ({
+    label,
+    icon: EXPRESSION_ICONS[id],
+    active: id === active,
+    run: () => setExpression(id)
+  }));
+  if (list.length === 0) return [{ label: '表情がありません', disabled: true }];
+  if (active) list.push({ label: '元に戻す', icon: 'rotate-left', run: () => setExpression(active) });
+  return list;
+}
+function emoteItems() {
+  return Object.entries(EMOTES).map(([id, e]) => ({
+    label: e.label,
+    icon: e.icon,
+    active: emoteState.id === id,
+    run: () => playEmote(id)
+  }));
+}
+function speedItems() {
+  return SPEED_LEVELS.map((level, i) => ({
+    label: level.label,
+    icon: SPEED_ICONS[i],
+    active: speedLevel === i,
+    run: () => setSpeedLevel(i)
+  }));
+}
+function viewItems() {
+  return [
+    ...[VIEW.FIRST, VIEW.SECOND, VIEW.THIRD].map((mode) => ({
+      label: VIEW_LABELS[mode],
+      icon: VIEW_ICONS[mode],
+      active: viewMode === mode,
+      run: () => setViewMode(mode)
+    })),
+    { label: '写真モード', icon: 'camera', run: togglePhotoMode }
+  ];
+}
+function otherItems() {
+  return [
+    // メニューからはその場の床に座る（椅子には [C] か [E] で座る）
+    {
+      label: sitState.active ? '立つ' : '座る',
+      icon: 'chair',
+      run: () => (sitState.active ? standUp() : sitOnFloor())
+    },
+    { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
+    { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
+    { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
+    { label: 'アイテムをリセット', icon: 'box-open', run: resetCollectibles },
+    { label: 'PCを分解する', icon: 'screwdriver-wrench', run: resetPcBuild }
+  ];
+}
+
+function radialLevel() {
+  return radial.path[radial.path.length - 1];
+}
+function renderRadial() {
+  const level = radialLevel();
+  radial.items = level.children();
+  radial.hover = -1;
+  const span = 360 / radial.items.length;
+  radialItemsEl.replaceChildren(
+    ...radial.items.map((item, i) => {
+      // 上を0°として時計回りに並べる
+      const rad = i * span * DEG;
+      const el = createElement('button', 'radial-item', {
+        innerHTML: `<i class="radial-icon fa-solid fa-${item.icon || 'circle'}" aria-hidden="true"></i><span>${item.label}</span><kbd class="key-cap">${i + 1}</kbd>`
+      });
+      el.classList.toggle('is-active', Boolean(item.active));
+      el.classList.toggle('is-disabled', Boolean(item.disabled));
+      el.style.left = `${50 + 34 * Math.sin(rad)}%`;
+      el.style.top = `${50 - 34 * Math.cos(rad)}%`;
+      el.addEventListener('pointerenter', () => setRadialHover(i));
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        chooseRadialItem(i);
+      });
+      return el;
+    })
+  );
+  radialCenter.textContent = radial.path.length > 1 ? '戻る' : '閉じる';
+  radialCenter.title = level.label;
+  setRadialHover(-1);
+}
+function setRadialHover(i) {
+  radial.hover = i;
+  [...radialItemsEl.children].forEach((el, j) => el.classList.toggle('is-hover', j === i));
+  radialHighlight.style.display = i < 0 ? 'none' : 'block';
+  if (i < 0) return;
+  const span = 360 / radial.items.length;
+  radialHighlight.style.setProperty('--from', `${i * span - span / 2}deg`);
+  radialHighlight.style.setProperty('--span', `${span}deg`);
+}
+
+// 開いている間はポインターロックを外す（Esc でロック解除ではなくメニューの「戻る」になるように）。
+// 閉じるときに元の状態へ戻す
+function openRadialMenu() {
+  if (photoMode || monitorOpen) return;
+  radial.relock = document.pointerLockElement === renderer.domElement;
+  if (radial.relock) document.exitPointerLock();
+  radial.open = true;
+  radial.path = [RADIAL_ROOT];
+  radial.cursor = { x: 0, y: 0 };
+  radialCursor.style.transform = 'translate(-50%, -50%)';
+  renderRadial();
+  radialEl.classList.remove('hidden');
+}
+function closeRadialMenu() {
+  radial.open = false;
+  radialEl.classList.add('hidden');
+  if (radial.relock && renderer.domElement.requestPointerLock) {
+    const req = renderer.domElement.requestPointerLock();
+    if (req && req.catch) req.catch(() => {});
+  }
+  radial.relock = false;
+}
+export function toggleRadialMenu() {
+  if (radial.open) closeRadialMenu();
+  else openRadialMenu();
+}
+export function radialBack() {
+  if (radial.path.length <= 1) return closeRadialMenu();
+  radial.path.pop();
+  renderRadial();
+}
+function chooseRadialItem(i) {
+  const item = radial.items[i];
+  if (!item || item.disabled) return;
+  if (item.children) {
+    radial.path.push(item);
+    radial.cursor = { x: 0, y: 0 };
+    renderRadial();
+    return;
+  }
+  closeRadialMenu();
+  item.run();
+}
+
+// メニューの中心からのマウスの方向で、選ぶ項目を決める
+export function moveRadialCursor(e) {
+  if (e.pointerType !== 'mouse') return;
+  const rect = radialItemsEl.getBoundingClientRect();
+  radial.cursor.x = e.clientX - (rect.left + rect.width / 2);
+  radial.cursor.y = e.clientY - (rect.top + rect.height / 2);
+  const len = Math.hypot(radial.cursor.x, radial.cursor.y);
+  if (len > RADIAL_RADIUS) {
+    radial.cursor.x *= RADIAL_RADIUS / len;
+    radial.cursor.y *= RADIAL_RADIUS / len;
+  }
+  radialCursor.style.transform = `translate(calc(-50% + ${radial.cursor.x}px), calc(-50% + ${radial.cursor.y}px))`;
+  if (len < RADIAL_DEADZONE) return setRadialHover(-1);
+  const angle = (Math.atan2(radial.cursor.x, -radial.cursor.y) / DEG + 360) % 360;
+  const span = 360 / radial.items.length;
+  setRadialHover(Math.round(angle / span) % radial.items.length);
+}
+
+// 項目の上でなくても、選んでいる方向の項目をクリックで決定する
+radialEl.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || e.target.closest('.radial-item, .radial-center')) return;
+  e.preventDefault();
+  if (radial.hover >= 0) chooseRadialItem(radial.hover);
+  else closeRadialMenu();
+});
+radialEl.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  radialBack();
+});
+radialCenter.addEventListener('click', (e) => {
+  e.stopPropagation();
+  radialBack();
+});
+['pointerdown', 'touchstart'].forEach((ev) => radialEl.addEventListener(ev, (e) => e.stopPropagation()));
+document.getElementById('btn-action-menu').addEventListener('click', toggleRadialMenu);
+
+// 開いている間は、数字キーで項目を選び、Backspace で戻る（視点切替の数字キーより先に処理する）
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.repeat || !radial.open) return;
+    if (e.code === 'Backspace') {
+      e.stopImmediatePropagation();
+      radialBack();
+      return;
+    }
+    const match = /^Digit([1-9])$/.exec(e.code);
+    if (!match) return;
+    e.stopImmediatePropagation();
+    chooseRadialItem(Number(match[1]) - 1);
+  },
+  true
+);
