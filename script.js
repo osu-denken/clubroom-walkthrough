@@ -1,8 +1,5 @@
     import * as THREE from 'three';
-    import {
-      initAvatarLoader, restoreAvatarSession,
-      defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones, browOverlays, avatarHeight
-    } from './avatar-loader.js';
+    import { initAvatarLoader, restoreAvatarSession, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones, browOverlays, avatarHeight } from './avatar-loader.js';
     import { roomGroup, seats, monitorScreens, wallSides, ROOM_H, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z, halfW, halfD, worldMinZ, worldMaxZ } from './room.js';
 
     // ==========================================
@@ -14,20 +11,22 @@
 
     // 近距離まで寄っても欠けないよう near を小さくし、far は部屋の大きさに合わせて精度を確保する
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.02, 30);
-    // 視野角: 横長画面は垂直60°、縦長画面は水平60°を下回らないよう垂直視野角を広げる（上限90°）
+    // 視点モード。値は index.html の視点ボタンの data-view と対応する
+    const VIEW = { FIRST: 1, SECOND: 2, THIRD: 3 };
     // 視点ごとの垂直視野角。広角ほど顔の中央（鼻先）が大きく写り、輪郭が引き伸ばされる。
     // ポートレート撮影で好まれる中望遠（35mm判 85mm 前後 ≒ 垂直16°）に寄せるほど顔の歪みが減るが、
     // 狭い部室では引きが取れないため、顔を見る2人称は35°、追従する3人称は45°とし、
     // 視野角を狭めた分だけカメラを離して写る大きさを保つ。
-    const VIEW_VFOV = { 1: 60, 2: 35, 3: 45 };
+    const VIEW_VFOV = { [VIEW.FIRST]: 60, [VIEW.SECOND]: 35, [VIEW.THIRD]: 45 };
     const REFERENCE_VFOV = 60; // camDist はこの視野角での距離として扱う
-    let BASE_VFOV = VIEW_VFOV[3];
+    let viewVfov = VIEW_VFOV[VIEW.THIRD]; // 現在の視点の垂直視野角
+    // 縦長画面でも水平視野角がこの値を下回らないよう、垂直視野角を広げる（上限90°）
     const MIN_HFOV = 60;
     let zoomFovScale = 1; // 1人称のズーム倍率（視野角を狭めて拡大）
     function updateCameraFov() {
       const aspect = window.innerWidth / window.innerHeight;
       const vFromH = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(MIN_HFOV / 2)) / aspect));
-      const baseFov = Math.min(90, Math.max(BASE_VFOV, vFromH));
+      const baseFov = Math.min(90, Math.max(viewVfov, vFromH));
       camera.aspect = aspect;
       camera.fov = baseFov * zoomFovScale;
       camera.updateProjectionMatrix();
@@ -182,19 +181,18 @@
     // ==========================================
     // 3. 移動・視点操作（1人称・2人称・3人称）
     // ==========================================
-    let viewMode = 3; // 1: 1人称, 2: 2人称, 3: 3人称
+    let viewMode = VIEW.THIRD;
     let camYaw = Math.PI; // 部屋の奥(-Z)を見る初期向き
     let camPitch = 0.08;
     let camDist = 2.45;
 
     const viewBtns = document.querySelectorAll('.view-btn');
     function setViewMode(mode) {
-      if (mode !== 1) zoomFovScale = 1;
-      BASE_VFOV = VIEW_VFOV[mode];
+      if (mode !== VIEW.FIRST) zoomFovScale = 1;
+      viewVfov = VIEW_VFOV[mode];
       updateCameraFov();
-      // 2人称へ切り替えたときは、アバターの正面から見る位置で始める
-      if (mode === 2 && viewMode !== 2) camYaw = playerGroup.rotation.y;
-      if (mode !== 2 && viewMode === 2) camYaw = playerGroup.rotation.y;
+      // 2人称は正面から、ほかは背後から見るため、2人称への出入りではカメラの向きをアバターの向きに合わせ直す
+      if ((mode === VIEW.SECOND) !== (viewMode === VIEW.SECOND)) camYaw = playerGroup.rotation.y;
       viewMode = mode;
       viewBtns.forEach((btn) => {
         const active = Number(btn.dataset.view) === mode;
@@ -204,7 +202,7 @@
       });
       // 1人称時は自分の頭部が視界を遮らないよう非表示
       if (currentAvatarRoot) {
-        currentAvatarRoot.visible = mode !== 1;
+        currentAvatarRoot.visible = mode !== VIEW.FIRST;
       }
     }
     viewBtns.forEach((btn) => {
@@ -227,6 +225,14 @@
     });
 
     // マウスドラッグ＆ポインターロック視点操作
+    const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）
+    const LOOK_SENSITIVITY_DRAG = 0.0055; // ドラッグ・タッチ操作中
+    const PITCH_MIN = -1.15; // 見上げる限度
+    const PITCH_MAX = 1.25; // 見下ろす限度
+    function rotateLook(dx, dy, sensitivity) {
+      camYaw -= dx * sensitivity;
+      camPitch = THREE.MathUtils.clamp(camPitch + dy * sensitivity, PITCH_MIN, PITCH_MAX);
+    }
     let isDraggingLook = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
@@ -255,11 +261,16 @@
       const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
       debugRaycaster.setFromCamera(ndc, camera);
       const hits = debugRaycaster.intersectObject(currentAvatarRoot, true).filter((h) => h.object.visible);
-      const list = hits.slice(0, 4).map((h) => {
-        const mats = Array.isArray(h.object.material) ? h.object.material : [h.object.material];
-        const m = h.face && Array.isArray(h.object.material) ? mats[h.face.materialIndex] : mats[0];
-        return `${h.object.userData.isBrowOverlay ? '[透け眉] ' : ''}${h.object.name} / ${m ? m.name : '?'} (${m && m.transparent ? '半透明' : m && m.alphaTest ? '切り抜き' : '不透明'}${m && m.map ? '' : ', 画像なし'}) uv=${h.uv ? h.uv.x.toFixed(3) + ',' + h.uv.y.toFixed(3) : '-'}`;
-      });
+      const describeHit = (h) => {
+        const obj = h.object;
+        const m = Array.isArray(obj.material) ? (h.face ? obj.material[h.face.materialIndex] : obj.material[0]) : obj.material;
+        const prefix = obj.userData.isBrowOverlay ? '[透け眉] ' : '';
+        const mode = m && m.transparent ? '半透明' : (m && m.alphaTest ? '切り抜き' : '不透明');
+        const noImage = m && m.map ? '' : ', 画像なし';
+        const uv = h.uv ? `${h.uv.x.toFixed(3)},${h.uv.y.toFixed(3)}` : '-';
+        return `${prefix}${obj.name} / ${m ? m.name : '?'} (${mode}${noImage}) uv=${uv}`;
+      };
+      const list = hits.slice(0, 4).map(describeHit);
       debugLog('pick', { hits: list.length ? list : ['（アバターに当たりませんでした）'] });
       showToast(list[0] || 'アバターに当たりませんでした');
     }
@@ -278,7 +289,7 @@
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
       mouseLookHint.style.display = locked ? 'block' : 'none';
-      crosshair.style.display = locked && viewMode === 1 ? 'block' : 'none';
+      crosshair.style.display = locked && viewMode === VIEW.FIRST ? 'block' : 'none';
       isDraggingLook = false;
       // ロック直後ははっきり表示し、3秒後に薄くする
       if (locked) {
@@ -288,17 +299,13 @@
     });
     window.addEventListener('pointermove', (e) => {
       if (document.pointerLockElement === renderer.domElement) {
-        camYaw -= e.movementX * 0.003;
-        camPitch = THREE.MathUtils.clamp(camPitch + e.movementY * 0.003, -1.15, 1.25);
+        rotateLook(e.movementX, e.movementY, LOOK_SENSITIVITY_LOCKED);
         return;
       }
       if (!isDraggingLook) return;
-      const dx = e.clientX - lastPointerX;
-      const dy = e.clientY - lastPointerY;
+      rotateLook(e.clientX - lastPointerX, e.clientY - lastPointerY, LOOK_SENSITIVITY_DRAG);
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
-      camYaw -= dx * 0.0055;
-      camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0055, -1.15, 1.25);
     });
     window.addEventListener('pointerup', () => {
       isDraggingLook = false;
@@ -307,7 +314,7 @@
     const CAM_DIST_MIN = 0.35;
     const CAM_DIST_MAX = 4.2;
     function applyZoom(factor) {
-      if (viewMode === 1) {
+      if (viewMode === VIEW.FIRST) {
         zoomFovScale = THREE.MathUtils.clamp(zoomFovScale * factor, 0.3, 1);
         updateCameraFov();
       } else {
@@ -319,15 +326,16 @@
     }, { passive: true });
     // 2本指ピンチでズーム
     let pinchStartDist = 0;
+    const touchDistance = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
     renderer.domElement.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
-        pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        pinchStartDist = touchDistance(e.touches);
         isDraggingLook = false;
       }
     }, { passive: true });
     renderer.domElement.addEventListener('touchmove', (e) => {
       if (e.touches.length !== 2 || pinchStartDist <= 0) return;
-      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      const d = touchDistance(e.touches);
       applyZoom(pinchStartDist / d);
       pinchStartDist = d;
       isDraggingLook = false;
@@ -397,8 +405,7 @@
       // 右壁沿いテーブル・冷蔵庫・ラック・本棚
       { minX: 1.12, maxX: 1.9, minZ: 1.65, maxZ: 3.25 },   // 白テーブル
       { minX: 1.22, maxX: 1.9, minZ: 0.25, maxZ: 0.85 },   // 冷蔵庫
-      { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 },   // 機材ラック＋本棚
-
+      { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 }    // 機材ラック＋本棚
     ];
     // 家具自体は縮めず、部屋と同じ量だけ当たり判定を奥行き方向へ移動
     colliders.forEach((c) => {
@@ -406,8 +413,10 @@
       c.maxZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
     });
 
+    const PLAYER_RADIUS = 0.26;
+    // 壁と什器にめり込んだ位置を、めり込みの最も浅い方向へ押し戻す
     function resolveCollisions(pos) {
-      const r = 0.26;
+      const r = PLAYER_RADIUS;
       pos.x = THREE.MathUtils.clamp(pos.x, -halfW + r, halfW - r);
       pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
       for (const c of colliders) {
@@ -432,29 +441,12 @@
     });
 
     // ==========================================
-    // 4. メインアニメーションループ
-    // ==========================================
-    const clock = new THREE.Clock();
-    const tmpForward = new THREE.Vector3();
-    const tmpRight = new THREE.Vector3();
-    const tmpMove = new THREE.Vector3();
-    const tmpHeadPos = new THREE.Vector3();
-    const tmpCamPos = new THREE.Vector3();
-    const tmpSwingQuat = new THREE.Quaternion();
-    let walkCycle = 0;
-    // 視野角を狭めた分、同じ大きさに写るようカメラを離す倍率
-    function fovDistanceScale() {
-      const half = (deg) => Math.tan(THREE.MathUtils.degToRad(deg / 2));
-      return half(REFERENCE_VFOV) / half(BASE_VFOV);
-    }
-    let walkBlend = 0;
-
-    // ==========================================
-    // 歩行・着座ポーズ
+    // 4. 歩行・着座ポーズ
     // 角度は歩行の関節角度の文献値を目安にしている
     // （股関節: 屈曲約30°・伸展約10°、膝: 遊脚期に最大約60°、腕振り: 約±15°）
     // ==========================================
     const DEG = Math.PI / 180;
+    const tmpSwingQuat = new THREE.Quaternion();
     function setJoint(entry, angle) {
       if (!entry) return;
       tmpSwingQuat.setFromAxisAngle(entry.axis, angle);
@@ -542,7 +534,7 @@
       resolveCollisions(sitState.to);
     }
     // ==========================================
-    // インタラクト（[E]: 調べる・拾う・座る・モニター、[C]: 座る/立つ）
+    // 5. インタラクト（[E]: 調べる・拾う・座る・モニター、[C]: 座る/立つ）
     // ==========================================
     let uiModal = false; // モニター・写真モード表示中
     const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
@@ -720,10 +712,10 @@
       else hideInspect();
     }
     const KEY_ACTIONS = {
-      Digit1: () => setViewMode(1),
-      Digit2: () => setViewMode(2),
-      Digit3: () => setViewMode(3),
-      KeyV: () => setViewMode((viewMode % 3) + 1),
+      Digit1: () => setViewMode(VIEW.FIRST),
+      Digit2: () => setViewMode(VIEW.SECOND),
+      Digit3: () => setViewMode(VIEW.THIRD),
+      KeyV: () => setViewMode((viewMode % 3) + 1), // 1人称 → 2人称 → 3人称 の順に切り替える
       KeyH: () => helpCard.classList.toggle('hidden'),
       KeyE: runAction,
       KeyC: toggleSitKey,
@@ -742,7 +734,7 @@
     });
 
     // ==========================================
-    // モニター（座った状態で [E]）
+    // 6. モニター（座った状態で [E]）
     // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
     // ==========================================
     const SITE_URL = 'https://osu-denken.net/';
@@ -1028,7 +1020,7 @@
       uiModal = photoMode;
       monitorBar.style.display = 'none';
       screenFrame.style.display = 'none';
-      if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== 1;
+      if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
     }
     // 開いている間は、カメラを画面の正面へ滑らかに寄せる
     function updateMonitorCamera(dt) {
@@ -1056,7 +1048,7 @@
     }
 
     // ==========================================
-    // 写真モード（[P]: UI を隠して撮影し、PNG で保存）
+    // 7. 写真モード（[P]: UI を隠して撮影し、PNG で保存）
     // ==========================================
     let photoMode = false;
     const photoBar = document.createElement('div');
@@ -1099,6 +1091,26 @@
     shutterBtn.addEventListener('click', takePhoto);
     photoExitBtn.addEventListener('click', togglePhotoMode);
     document.getElementById('btn-photo').addEventListener('click', togglePhotoMode);
+
+    // ==========================================
+    // 8. メインループ（移動・着座・カメラ・描画）
+    // ==========================================
+    const clock = new THREE.Clock();
+    const tmpForward = new THREE.Vector3();
+    const tmpRight = new THREE.Vector3();
+    const tmpMove = new THREE.Vector3();
+    const tmpHeadPos = new THREE.Vector3();
+    const tmpCamPos = new THREE.Vector3();
+    let walkCycle = 0; // 歩行の位相（ラジアン）
+    let walkBlend = 0; // 歩行ポーズの強さ（0: 静止 〜 1: 歩行）
+
+    // 視野角を狭めた分、同じ大きさに写るようカメラを離す倍率
+    function fovDistanceScale() {
+      const half = (deg) => Math.tan(THREE.MathUtils.degToRad(deg / 2));
+      return half(REFERENCE_VFOV) / half(viewVfov);
+    }
+    // カメラがどれだけ寄っているか（距離 1.2 m 以上で 0、0.35 m で 1）。寄るほど注視点を顔へ近づける
+    const closeUpAmount = () => THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
 
     function updateSitting(dt, wantsToMove) {
       if (sitState.active && wantsToMove && sitState.blend > 0.95) standUp();
@@ -1156,7 +1168,7 @@
     // プレイヤーを移動・回転させる。移動したかどうかを返す
     function updatePlayerMovement(dt, input) {
       // 移動は画面基準。2人称はカメラがアバターの正面側から見ているため、前後左右を反転する
-      const viewSign = viewMode === 2 ? -1 : 1;
+      const viewSign = viewMode === VIEW.SECOND ? -1 : 1;
       tmpForward.set(Math.sin(camYaw) * viewSign, 0, Math.cos(camYaw) * viewSign);
       tmpRight.set(Math.cos(camYaw) * viewSign, 0, -Math.sin(camYaw) * viewSign);
       tmpMove.set(0, 0, 0)
@@ -1172,12 +1184,12 @@
         resolveCollisions(playerGroup.position);
 
         // アバターの向きを移動方向へスムーズに回転（1人称時はカメラ向きに追従）
-        const targetRot = viewMode === 1 ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);
+        const targetRot = viewMode === VIEW.FIRST ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);
         playerGroup.rotation.y += wrapAngle(targetRot - playerGroup.rotation.y) * Math.min(1, dt * 12);
 
         // 歩幅約1.4 m で1周期とし、移動速度に合わせて足を運ぶ
         walkCycle += dt * speed * (Math.PI * 2 / 1.4);
-      } else if (viewMode === 1 && !sitState.active) {
+      } else if (viewMode === VIEW.FIRST && !sitState.active) {
         playerGroup.rotation.y = camYaw;
       }
       return isMoving;
@@ -1198,8 +1210,7 @@
     // アバターの向きに追従させると、歩いて向きが変わるたびにカメラが回り込んで操作が狂う
     function updateSecondPersonCamera(headPos) {
       const dist = Math.min(camDist, 1.8) * fovDistanceScale();
-      // 寄るほど注視点を顔へ近づける
-      const near = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
+      const near = closeUpAmount();
       tmpCamPos.set(
         headPos.x + Math.sin(camYaw) * dist,
         THREE.MathUtils.clamp(headPos.y + 0.12, 0.35, ROOM_H - 0.2),
@@ -1215,8 +1226,7 @@
       const viewDist = camDist * fovDistanceScale();
       const horizDist = viewDist * Math.cos(camPitch);
       const vertOffset = viewDist * Math.sin(camPitch);
-      // 寄るほど注視点を頭の高さへ近づける
-      const near = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
+      const near = closeUpAmount();
       const targetY = playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near);
       tmpCamPos.set(
         headPos.x - Math.sin(camYaw) * horizDist,
@@ -1232,8 +1242,8 @@
       const eyeY = avatarHeight * 0.90;
       tmpHeadPos.set(playerGroup.position.x, playerGroup.position.y + eyeY, playerGroup.position.z);
       if (monitorOpen) updateMonitorCamera(dt);
-      else if (viewMode === 1) updateFirstPersonCamera(tmpHeadPos);
-      else if (viewMode === 2) updateSecondPersonCamera(tmpHeadPos);
+      else if (viewMode === VIEW.FIRST) updateFirstPersonCamera(tmpHeadPos);
+      else if (viewMode === VIEW.SECOND) updateSecondPersonCamera(tmpHeadPos);
       else updateThirdPersonCamera(tmpHeadPos);
     }
 
@@ -1243,7 +1253,7 @@
       const toCamX = camera.position.x - playerGroup.position.x;
       const toCamZ = camera.position.z - playerGroup.position.z;
       const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
-      const show = front > 0.15 && viewMode !== 1;
+      const show = front > 0.15 && viewMode !== VIEW.FIRST;
       for (const o of browOverlays) o.visible = show && browOverlayEnabled;
     }
 
