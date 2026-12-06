@@ -119,7 +119,30 @@
         setTimeout(() => { fullBtn.textContent = '詳細'; }, 1500);
       });
       bar.append(title, copyBtn, fullBtn, hideBtn);
-      panel.append(bar, debugTextArea);
+      // ポーズの確認: 指を握ったままにする、エモートを再生する、ボーンを表示する
+      const poseBar = createElement('div', 'debug-panel-bar');
+      const poseInfo = createElement('span', '', { textContent: 'ポーズ確認' });
+      const gripBtn = mkBtn('指を握る', () => {
+        debugPose.grip = !debugPose.grip;
+        gripBtn.textContent = debugPose.grip ? '指を開く' : '指を握る';
+        showFingerInfo();
+      });
+      const emoteBtns = Object.entries(EMOTES).map(([id, e]) => mkBtn(e.label, () => playEmote(id)));
+      const boneBtn = mkBtn('ボーン表示', () => {
+        debugPose.showBones = !debugPose.showBones;
+        updateDebugSkeleton();
+      });
+      // 認識した手首と指のボーンを表示する
+      function showFingerInfo() {
+        const rig = riggedBones;
+        const fingers = (rig && rig.rightFingers) || [];
+        poseInfo.textContent = rig
+          ? `右手首: ${rig.rightHand ? rig.rightHand.name : 'なし'} / 指: ${fingers.length}本`
+          : 'ボーンなし（初期アバター）';
+        debugLog('fingers', { hand: rig && rig.rightHand ? rig.rightHand.name : null, bones: fingers.map((f) => f.bone.name) });
+      }
+      poseBar.append(poseInfo, gripBtn, ...emoteBtns, boneBtn);
+      panel.append(bar, poseBar, debugTextArea);
       document.body.appendChild(panel);
       window.addEventListener('error', (e) => debugLog('error', { message: e.message, at: `${e.filename}:${e.lineno}:${e.colno}` }));
       debugTextArea.value = buildDebugSummary();
@@ -164,7 +187,6 @@
     // 影を落とすオブジェクトがないため、シャドウマップの描画は行わない
     renderer.shadowMap.enabled = false;
     container.appendChild(renderer.domElement);
-    setupDebugPanel();
 
     // 蛍光灯の付いた部室らしい均一で明るいライティング（天井も暗くならない設定）
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);
@@ -739,9 +761,12 @@
       setJoint(rig.rightUpperArm, -arms.rightUpper);
       setJoint(rig.leftLowerArm, -arms.leftLower);
       setJoint(rig.rightLowerArm, -arms.rightLower);
-      // 指を曲げて握る（親指は浅く曲げる）
-      const grip = emoteGrip();
-      if (rig.rightFingers) rig.rightFingers.forEach((f) => setJoint(f, grip * (f.thumb ? 35 : 75) * DEG));
+      // 指を曲げて握る（親指は浅く曲げる）。指さしでは人差し指だけ伸ばす
+      const grip = Math.max(emoteGrip(), debugPose.grip ? 1 : 0);
+      const pointing = emoteState.def && emoteState.def.hand === 'point';
+      if (rig.rightFingers) {
+        rig.rightFingers.forEach((f) => setJoint(f, (pointing && f.index ? 0 : grip) * (f.thumb ? 35 : 75) * DEG));
+      }
 
       if (!currentAvatarRoot) return;
       // 上下動: 歩行は両脚支持期（u=0, 0.5）で低く、走行は立脚期の中ごろ（u≈0.17）で低く、両足が浮く間に高い
@@ -787,15 +812,18 @@
       // 右腕を胸の高さでまっすぐ前へ伸ばす
       point: {
         label: '指さす', duration: 2.4,
-        aim: () => ({ rightUpper: [-0.2, 0.05, 1], rightLower: [-0.1, 0.1, 1], rightPalm: [0.3, -1, 0] })
+        aim: () => ({ rightUpper: [-0.2, 0.05, 1], rightLower: [-0.1, 0.1, 1], rightPalm: [0.6, -1, 0] }),
+        hand: 'point',
+        grip: () => 1
       },
       // 脇を締めて肘を体の前で曲げ、手のひらを向かい合わせて体の中心で打ち合わせる
       clap: {
         label: '拍手', duration: 2.4,
         aim: (t) => {
           const open = 0.5 + 0.5 * Math.sin(t * 15);
-          const upper = [-0.12, -0.6, 0.8];
-          const lower = [0.22 + 0.32 * (1 - open), 0.45, 0.8];
+          // 前腕はわずかに内側へ向けるだけで、両手が体の中心で触れる（向けすぎると腕が交差する）
+          const upper = [-0.15, -0.6, 0.8];
+          const lower = [0.14 + 0.16 * (1 - open), 0.5, 0.85];
           const palm = [1, 0, 0];
           return { rightUpper: upper, rightLower: lower, rightPalm: palm, leftUpper: mirror(upper), leftLower: mirror(lower), leftPalm: mirror(palm) };
         }
@@ -803,6 +831,20 @@
     };
     // def: EMOTES の値と同じ形。body(t) を持つものは上体の前傾（lean、度）としゃがむ量（crouch、0〜1）も動かす
     const emoteState = { id: null, def: null, t: 0, blend: 0 };
+    // デバッグパネルからの確認用（?debug のときだけ使う）
+    const debugPose = { grip: false, showBones: false, helper: null };
+    // ボーンを線で表示する（指のボーンが正しく見つかっているかの確認用）
+    function updateDebugSkeleton() {
+      if (debugPose.helper) {
+        scene.remove(debugPose.helper);
+        debugPose.helper.dispose();
+        debugPose.helper = null;
+      }
+      if (!debugPose.showBones || !currentAvatarRoot) return;
+      debugPose.helper = new THREE.SkeletonHelper(currentAvatarRoot);
+      debugPose.helper.material.depthTest = false;
+      scene.add(debugPose.helper);
+    }
     function playEmote(id, def = EMOTES[id]) {
       emoteState.id = id;
       emoteState.def = def;
@@ -822,7 +864,12 @@
     function updateEmote(dt) {
       if (!emoteState.id) return;
       emoteState.t += dt;
-      const { duration } = emoteState.def;
+      const { duration, face } = emoteState.def;
+      // face があれば、その位置の方へ体を向ける（座っているときと、歩いているときは向かない）
+      if (face && !sitState.active && walkBlend < 0.1) {
+        const yaw = Math.atan2(face.x - playerGroup.position.x, face.z - playerGroup.position.z);
+        playerGroup.rotation.y += wrapAngle(yaw - playerGroup.rotation.y) * Math.min(1, dt * 10);
+      }
       emoteState.blend = Math.min(1, emoteState.t / 0.25, (duration - emoteState.t) / 0.25);
       if (emoteState.t >= duration) {
         emoteState.id = null;
@@ -901,7 +948,8 @@
     const HEAD_PITCH_UP = 35 * DEG;
     const HEAD_PITCH_DOWN = 45 * DEG;
     const headLook = { yaw: 0, pitch: 0 };
-    const headTmp = { dir: new THREE.Vector3(), body: new THREE.Quaternion(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), head: new THREE.Vector3() };
+    const INSPECT_LOOK_Y = 0.9; // 調べる物を見るときの視線の高さ（m）
+    const headTmp = { target: new THREE.Vector3(), dir: new THREE.Vector3(), body: new THREE.Quaternion(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), head: new THREE.Vector3() };
     function toggleHeadLook() {
       headLookEnabled = !headLookEnabled;
       showToast(headLookEnabled ? '顔の向き連動: オン' : '顔の向き連動: オフ');
@@ -913,13 +961,16 @@
       const parts = [rig.neck, rig.head].filter(Boolean);
       parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
       // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
-      const active = headLookEnabled && viewMode !== VIEW.FIRST && !emoteState.id;
+      // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
+      const target = viewMode === VIEW.FIRST ? null
+        : inspecting ? headTmp.target.set(inspecting.x, INSPECT_LOOK_Y, inspecting.wz)
+          : headLookEnabled && !emoteState.id ? camera.position : null;
       let yaw = 0;
       let pitch = 0;
-      if (active) {
+      if (target) {
         playerGroup.getWorldQuaternion(headTmp.body);
         rig.head.bone.getWorldPosition(headTmp.head);
-        headTmp.dir.copy(camera.position).sub(headTmp.head);
+        headTmp.dir.copy(target).sub(headTmp.head);
         headTmp.dir.applyQuaternion(headTmp.body.clone().invert()).normalize();
         yaw = THREE.MathUtils.clamp(Math.atan2(headTmp.dir.x, headTmp.dir.z), -HEAD_YAW_MAX, HEAD_YAW_MAX);
         // カメラが真後ろにあるときは首を正面に戻す（左右に振り切れて反対側へ跳ばないように）
@@ -1241,6 +1292,7 @@
             rightPalm: lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull)
           };
         },
+        face: { x: c.group.position.x, z: c.group.position.z },
         body: () => ({ lean: THREE.MathUtils.lerp(10, 40, low), crouch: 0.55 * low }),
         // 手が届くまでは開いておき、届いたら握る
         grip: (t) => THREE.MathUtils.smoothstep(t, PICKUP_GRAB - 0.05, PICKUP_GRAB + 0.12)
@@ -1268,10 +1320,6 @@
       for (let i = pickups.length - 1; i >= 0; i--) {
         const p = pickups[i];
         p.t += dt;
-        // 拾う間はアイテムの方を向く
-        const dx = p.from.x - playerGroup.position.x;
-        const dz = p.from.z - playerGroup.position.z;
-        if (!sitState.active) playerGroup.rotation.y += wrapAngle(Math.atan2(dx, dz) - playerGroup.rotation.y) * Math.min(1, dt * 10);
         if (p.t < PICKUP_GRAB) continue;
         // 手元（右手のあたり）へ吸い寄せながら小さくする
         const k = THREE.MathUtils.smoothstep((p.t - PICKUP_GRAB) / 0.45, 0, 1);
@@ -1314,8 +1362,15 @@
     const inspectCard = createElement('div', 'inspect-card center-x');
     document.body.appendChild(inspectCard);
     let inspecting = null;
+    // 調べる動作: 物の方を向き、少しのぞき込むように前かがみになる（顔は物を見続ける）
     function showInspect(it) {
       inspecting = it;
+      playEmote('inspect', {
+        duration: 1.6,
+        face: { x: it.x, z: it.wz },
+        aim: () => ({}),
+        body: (t) => ({ lean: 10 * Math.sin(Math.min(1, t / 1.6) * Math.PI) })
+      });
       inspectCard.innerHTML = '';
       const h = createElement('div', 'inspect-card-title', { textContent: it.title });
       const b = document.createElement('div');
@@ -1950,5 +2005,7 @@
       obj.matrixAutoUpdate = false;
     });
 
+    // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
+    setupDebugPanel();
     animate();
     restoreAvatarSession();

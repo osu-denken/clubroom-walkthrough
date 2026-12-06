@@ -125,6 +125,17 @@
     .debug-panel-bar > span {
       flex: 1;
     }
+    /* ポーズ確認の行: 説明を1行目に置き、ボタンは幅に合わせて折り返す */
+    .debug-panel-bar + .debug-panel-bar {
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .debug-panel-bar + .debug-panel-bar > span {
+      flex-basis: 100%;
+    }
+    .debug-panel button {
+      white-space: nowrap;
+    }
     .debug-panel button {
       padding: 3px 10px;
       border-radius: 8px;

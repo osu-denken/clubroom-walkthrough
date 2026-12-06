@@ -596,12 +596,14 @@ function setupNaturalPoseAndBones(root, vrm = null) {
   // 背骨と胸（走るときに上体を前へ傾ける）
   const spine = findBone([/^上半身$/, /^spine$/i, /\bspine\b/i, /spine/i], 'spine');
   const chest = findBone([/^上半身2$/, /^chest$/i, /\bchest\b/i, /^spine\.?0*[12]$/i, /chest/i], 'chest');
-  // 右手（拾う動作で指を握る）
-  const rightHand = findBone([/^右手首$/, /right.*hand$/i, /^hand[._]?r$/i, /hand_r\b/i, /\bhand\.r\b/i, /r_hand/i], 'rightHand');
+  // 手首（拾う動作で指を握る、エモートで手のひらの向きを合わせる）。
+  // 名前で見つからなければ、前腕の子のボーンを手首とみなす
+  const childJoint = (b) => (b ? nextJoint(b) : null);
+  const rightHand = findBone([/^右手首$/, /right.*hand$/i, /^hand[._]?r$/i, /hand_r\b/i, /\bhand\.r\b/i, /r_hand/i, /wrist[._]?r\b/i, /right.*wrist/i], 'rightHand') || childJoint(rightLowerArm);
   // 首と頭（カメラの向きに顔を向ける）
   const neck = findBone([/^首$/, /^neck$/i, /\bneck\b/i, /neck/i], 'neck');
   const head = findBone([/^頭$/, /^head$/i, /\bhead\b(?!.*(top|end))/i, /^(?!.*(top|end)).*head/i], 'head');
-  const leftHand = findBone([/^左手首$/, /left.*hand$/i, /^hand[._]?l$/i, /hand_l\b/i, /\bhand\.l\b/i, /l_hand/i], 'leftHand');
+  const leftHand = findBone([/^左手首$/, /left.*hand$/i, /^hand[._]?l$/i, /hand_l\b/i, /\bhand\.l\b/i, /l_hand/i, /wrist[._]?l\b/i, /left.*wrist/i], 'leftHand') || childJoint(leftLowerArm);
   debugLog('rig', Object.fromEntries(Object.entries({
     spine, chest, neck, head, rightHand, leftUpperArm, rightUpperArm, leftUpperLeg, rightUpperLeg
   }).map(([k, b]) => [k, b ? b.name : 'なし'])));
@@ -682,11 +684,29 @@ function setupNaturalPoseAndBones(root, vrm = null) {
 // 手のひらが向く方向（世界座標）。人差し指と小指の付け根から手の面を求め、親指がある側を手のひら側とする。
 // 指の名前が分からなければ、腕を下ろした姿勢で手のひらが体の中心（左右の脚の付け根の中点）を向くとみなす
 const isJoint = (o) => o.isBone || o.type === 'Object3D';
+// 子のボーンのうち、いちばん離れた位置にあるもの。
+// FBXLoader は複数のメッシュが使うボーンの直下に、同じ位置の補助ボーンを追加するため、最初の子を使うと向きが求まらない
+const _jointPos = new THREE.Vector3();
+const _childPos = new THREE.Vector3();
+function nextJoint(bone) {
+  bone.getWorldPosition(_jointPos);
+  let best = null;
+  let bestD = 1e-10;
+  bone.children.forEach((c) => {
+    if (!isJoint(c)) return;
+    const d = c.getWorldPosition(_childPos).distanceToSquared(_jointPos);
+    if (d > bestD) {
+      bestD = d;
+      best = c;
+    }
+  });
+  return best;
+}
 function palmNormal(hand, legBones) {
   const handPos = hand.getWorldPosition(new THREE.Vector3());
   const tipOf = (root) => {
     let o = root;
-    while (o.children.some(isJoint)) o = o.children.find(isJoint);
+    for (let next = nextJoint(o); next; next = nextJoint(o)) o = next;
     return o.getWorldPosition(new THREE.Vector3()).sub(handPos);
   };
   const roots = hand.children.filter(isJoint);
@@ -731,7 +751,7 @@ function collectFingerBones(hand, legBones) {
   hand.traverse((b) => {
     // 手に付いたアクセサリーのメッシュなどは除く（VRM の正規化ボーンは Object3D）
     if (b === hand || !isJoint(b)) return;
-    const child = b.children.find(isJoint);
+    const child = nextJoint(b);
     b.getWorldPosition(pos);
     // 先端のボーンは子がないため、親から自分への向きを使う
     const dir = child
@@ -746,9 +766,10 @@ function collectFingerBones(hand, legBones) {
     const parentM = b.parent.matrixWorld;
     const axis = axisWorld.normalize().transformDirection(parentM.clone().invert());
     if (parentM.determinant() < 0) axis.negate();
-    fingers.push({ bone: b, baseQuat: b.quaternion.clone(), axis, thumb: /thumb|親指/i.test(b.name) });
+    fingers.push({ bone: b, baseQuat: b.quaternion.clone(), axis, thumb: /thumb|親指/i.test(b.name), index: /index|人差|人指/i.test(b.name) });
   });
-  debugLog('rightFingers', { method, bones: fingers.map((f) => f.bone.name) });
+  debugLog('rightFingers', { hand: hand.name, method, bones: fingers.map((f) => f.bone.name) });
+  if (fingers.length === 0) console.warn('右手の指のボーンが見つかりません', hand.name);
   return fingers;
 }
 
@@ -1820,10 +1841,16 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       }
     } else if (ext === 'fbx') {
       const loader = new FBXLoader(manager);
-      // Unity 側で重みが設定されたシェイプキーがなければ、表示後に削除する（pruneMorphTargets）。
-      // その場合は最初から生成しない（数百個あると、その生成が解析時間の大半を占める）
-      // ただし表情の切り替えに使うシェイプキーは残す
-      if (!pendingBlendShapeDefaults) loader.morphTargetFilter = isExpressionMorph;
+      // 使わないシェイプキーは表示後に削除する（pruneMorphTargets）ため、最初から生成しない
+      // （数百個あると、その生成が解析時間の大半を占める）。生成するのは、表情の切り替えに使うものと、
+      // Unity 側で重みが名前で設定されたものだけにする。番号で設定されている場合は、番号がずれないよう全部生成する
+      const defaults = pendingBlendShapeDefaults;
+      if (!defaults) {
+        loader.morphTargetFilter = isExpressionMorph;
+      } else if (defaults.byIndex.size === 0) {
+        const named = new Set([...defaults.byName.values()].flatMap((m) => [...m.keys()]));
+        loader.morphTargetFilter = (name) => isExpressionMorph(name) || named.has(name);
+      }
       const buf = await targetModel.blob.arrayBuffer();
       // FBX の解析は分割できないため、直前に進捗表示を描画しておく
       loadingUI.set('parse', 0.1, `${targetModel.name}（${(buf.byteLength / 1048576).toFixed(1)} MB）`);
