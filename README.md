@@ -1,6 +1,11 @@
 # clubroom-walkthrough
 部室をThree.jsで再現して歩けるだけのAI Slopこんてんつ
 
+<img width="715" height="755" alt="image" src="https://github.com/user-attachments/assets/9d6b872f-ff36-4f4e-b1f2-27aa4a4d0b90" />
+
+<img width="1498" height="800" alt="image" src="https://github.com/user-attachments/assets/207f67c8-cbbf-469b-9b8b-87b6517b2450" />
+
+
 ## モニター内のブラウザで別タブのリンクを開く
 
 部室のモニターに表示したサイトで `target="_blank"` のリンクや `window.open` を使用すると、通常はブラウザの別タブで開く。別ドメインのページの中身はブラウザの制限により親ページから操作できないため、表示するサイト側に次のスクリプトを追加する。追加すると、モニター内の新しいタブで開く。
