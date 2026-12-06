@@ -9,7 +9,7 @@ import { WALK_SPEED } from './movement.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playSfx } from './audio.js';
 import { sitState } from './sitting.js';
-import { actionShown, setActionShown } from './interact.js';
+import { setActionShown } from './interact.js';
 import { clock } from '../script.js';
 
 // ==========================================

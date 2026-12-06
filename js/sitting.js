@@ -3,7 +3,7 @@ import { seats } from '../room.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
 import { wrapAngle } from './util.js';
 import { distToPlayer, playerGroup } from './scene.js';
-import { WALK_SPEED, resolveCollisions } from './movement.js';
+import { WALK_SPEED, jump, resolveCollisions } from './movement.js';
 import { SIT_POSE, advanceGait } from './pose.js';
 import { uiModal, updateInteraction } from './interact.js';
 import { photoMode } from './photo.js';
@@ -52,6 +52,8 @@ function floorSitHipHeight() {
 }
 // 床に座る（近くに椅子がないとき）。その場で、今の向きのまま腰を下ろす
 export function sitOnFloor() {
+  // 空中では座らない（着地までジャンプの処理が高さを動かすため）
+  if (jump.active) return;
   const yaw = playerGroup.rotation.y;
   sitState.active = true;
   sitState.phase = 'turn';
@@ -67,6 +69,7 @@ export function sitOnFloor() {
   resolveCollisions(sitState.seatPos);
 }
 export function sitDown(seat) {
+  if (jump.active) return;
   sitState.active = true;
   sitState.phase = 'approach';
   sitState.seat = seat;

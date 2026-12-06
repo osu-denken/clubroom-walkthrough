@@ -37,7 +37,7 @@ import {
 import { sitState, updateSitting } from './js/sitting.js';
 import { updateCollectibles, updatePickups } from './js/interact.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/monitor.js';
-import { frameDt, setFrameDt } from './js/photo.js';
+import { setFrameDt } from './js/photo.js';
 import { updateBuild } from './js/pc-station.js';
 
 // ==========================================

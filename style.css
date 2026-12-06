@@ -219,6 +219,11 @@ body.photo-mode > *:not(#canvas-container):not(#photo-bar):not(#joystick-base) {
 body.photo-mode > .monitor-frame.is-live {
   visibility: visible !important;
 }
+/* 画面の裏側や、カメラの後ろにあるときは隠す（写真モードでも） */
+.monitor-frame.is-live.is-offscreen,
+body.photo-mode > .monitor-frame.is-live.is-offscreen {
+  visibility: hidden !important;
+}
 .monitor-screen {
   overflow: hidden;
   background: #fff;

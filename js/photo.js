@@ -3,7 +3,7 @@ import { halfW, worldMinZ, worldMaxZ } from '../room.js';
 import { VIEW, createElement, showToast } from './util.js';
 import { camera, playerGroup, renderer, scene } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
-import { hideInspect, setUiModal, uiModal } from './interact.js';
+import { hideInspect, setUiModal } from './interact.js';
 import { monitorOpen } from './monitor.js';
 
 // ==========================================

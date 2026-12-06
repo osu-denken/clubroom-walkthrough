@@ -36,7 +36,9 @@ export function setSprintHeld(v) {
   return (sprintHeld = v);
 }
 const sprintKeys = () => (viewMode === VIEW.FIRST ? FORWARD_KEYS : MOVE_KEYS);
+const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
 window.addEventListener('keydown', (e) => {
+  if (isTyping(e)) return;
   keys[e.code] = true;
   if (sprintKeys().includes(e.code) && !e.repeat) {
     if (e.timeStamp - (lastTap[e.code] || -1e9) < DOUBLE_TAP_MS) sprintHeld = true;
@@ -254,8 +256,10 @@ const KEY_ACTIONS = {
 window.addEventListener('keydown', (e) => {
   // 押しっぱなしによる繰り返し入力では、切り替え操作を連続で実行しない
   if (e.repeat) return;
+  // 入力欄（デバッグパネルなど）で文字を打っているときは、部屋の操作をしない
+  if (isTyping(e)) return;
   // Space でフォーカス中のボタンが押されたり、ページがスクロールしたりしないようにする
-  if (e.code === 'Space' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault();
+  if (e.code === 'Space') e.preventDefault();
   const action = KEY_ACTIONS[e.code];
   if (action) action();
 });

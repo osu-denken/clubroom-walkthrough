@@ -5,7 +5,7 @@ import { VIEW, createElement, showToast } from './util.js';
 import { camera } from './scene.js';
 import { viewMode } from './camera.js';
 import { sitState } from './sitting.js';
-import { hideInspect, setUiModal, uiModal } from './interact.js';
+import { hideInspect, setUiModal } from './interact.js';
 import { photoMode } from './photo.js';
 
 // ==========================================
@@ -331,7 +331,8 @@ function showLiveScreen(screen) {
 function hideLiveScreen() {
   if (live.screen) live.screen.material = live.material;
   live.screen = null;
-  screenFrame.classList.remove('is-live');
+  // 離れている間に画面外で隠した状態を、モニターを開くときに持ち越さない
+  screenFrame.classList.remove('is-live', 'is-offscreen');
 }
 // 要素の4隅（左上・右上・右下・左下）を画面上の4点へ写す射影変換を、CSS の matrix3d で表す
 function quadTransform(w, h, p) {
@@ -382,14 +383,14 @@ export function projectLiveScreen() {
       .applyQuaternion(liveTmp.q)
       .add(liveTmp.center);
     if (v.clone().applyMatrix4(camera.matrixWorldInverse).z > -camera.near) {
-      screenFrame.style.visibility = 'hidden';
+      screenFrame.classList.add('is-offscreen');
       return;
     }
     v.project(camera);
     pts.push([((v.x + 1) / 2) * window.innerWidth, ((1 - v.y) / 2) * window.innerHeight]);
   }
-  screenFrame.style.visibility = facing ? 'visible' : 'hidden';
-  screenFrame.style.transform = quadTransform(screenEl.offsetWidth, screenEl.offsetHeight, pts);
+  screenFrame.classList.toggle('is-offscreen', !facing);
+  screenFrame.style.transform = quadTransform(screenFrame.offsetWidth, screenFrame.offsetHeight, pts);
 }
 
 // 開いている間は、カメラを画面の正面へ滑らかに寄せる
