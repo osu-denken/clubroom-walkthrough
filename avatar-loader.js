@@ -8,7 +8,7 @@ import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
 // メッシュの材質を、単体・配列のどちらでも配列として返す
-const materialsOf = (obj) => (Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []));
+const materialsOf = (obj) => (Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : []);
 
 // script.js から受け取る共有オブジェクト
 let scene, camera, renderer, playerGroup, debugLog, DEBUG, showToast;
@@ -27,13 +27,13 @@ function buildDefaultAvatar() {
   const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
 
   // 胴体
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.20), shirtMat);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.2), shirtMat);
   torso.position.y = 1.02;
   g.add(torso);
 
   // 頭＆髪
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), skinMat);
-  head.position.y = 1.40;
+  head.position.y = 1.4;
   g.add(head);
   const hair = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.26), hairMat);
   hair.position.y = 1.48;
@@ -55,17 +55,21 @@ function buildDefaultAvatar() {
     g.add(upper);
     return { upper, lower };
   };
-  const leftArm = makeLimb(-0.22, 1.22, 0.22, 0.22, 0.10, shirtMat);
-  const rightArm = makeLimb(0.22, 1.22, 0.22, 0.22, 0.10, shirtMat);
-  const leftLeg = makeLimb(-0.10, 0.78, 0.38, 0.38, 0.13, pantsMat);
-  const rightLeg = makeLimb(0.10, 0.78, 0.38, 0.38, 0.13, pantsMat);
+  const leftArm = makeLimb(-0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
+  const rightArm = makeLimb(0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
+  const leftLeg = makeLimb(-0.1, 0.78, 0.38, 0.38, 0.13, pantsMat);
+  const rightLeg = makeLimb(0.1, 0.78, 0.38, 0.38, 0.13, pantsMat);
 
   const entry = (obj) => ({ bone: obj, baseQuat: obj.quaternion.clone(), axis: new THREE.Vector3(1, 0, 0) });
   defaultAvatarParts = {
-    leftUpperArm: entry(leftArm.upper), rightUpperArm: entry(rightArm.upper),
-    leftLowerArm: entry(leftArm.lower), rightLowerArm: entry(rightArm.lower),
-    leftUpperLeg: entry(leftLeg.upper), rightUpperLeg: entry(rightLeg.upper),
-    leftLowerLeg: entry(leftLeg.lower), rightLowerLeg: entry(rightLeg.lower),
+    leftUpperArm: entry(leftArm.upper),
+    rightUpperArm: entry(rightArm.upper),
+    leftLowerArm: entry(leftArm.lower),
+    rightLowerArm: entry(rightArm.lower),
+    leftUpperLeg: entry(leftLeg.upper),
+    rightUpperLeg: entry(rightLeg.upper),
+    leftLowerLeg: entry(leftLeg.lower),
+    rightLowerLeg: entry(rightLeg.lower),
     hipY: 0.78
   };
   return g;
@@ -85,7 +89,6 @@ const avatarNameLabel = document.getElementById('avatar-name-label');
 const btnResetAvatar = document.getElementById('btn-reset-avatar');
 const btnCycleClothTex = document.getElementById('btn-cycle-cloth-tex');
 
-
 function clearCustomModel() {
   collectExpressions(null, null);
   if (currentVrm) {
@@ -99,7 +102,9 @@ function clearCustomModel() {
       if (obj.geometry) obj.geometry.dispose();
       const mats = materialsOf(obj);
       mats.forEach((m) => {
-        Object.values(m).forEach((v) => { if (v && v.isTexture) v.dispose(); });
+        Object.values(m).forEach((v) => {
+          if (v && v.isTexture) v.dispose();
+        });
         m.dispose();
       });
     });
@@ -148,7 +153,9 @@ function getCachedTexture(dataUrl) {
     const deferred = deferredResizes.get(dataUrl);
     const t = deferred
       ? createResizedTexture(deferred)
-      : sharedTexLoader.load(dataUrl, undefined, undefined, () => debugLog('textureError', { url: dataUrl.slice(0, 60) }));
+      : sharedTexLoader.load(dataUrl, undefined, undefined, () =>
+          debugLog('textureError', { url: dataUrl.slice(0, 60) })
+        );
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     sharedTexCache.set(dataUrl, t);
@@ -213,18 +220,20 @@ function prewarmTextures(urls) {
 function createResizedTexture(deferred) {
   const { blob } = deferred;
   const t = new THREE.Texture();
-  startResize(deferred).then((bmp) => {
-    t.image = bmp;
-    t.flipY = false;
-    t.needsUpdate = true;
-  }).catch(() => {
-    // 縮小の指定に対応していないブラウザでは、縮小せずに読み込む
-    new THREE.ImageLoader().load(URL.createObjectURL(blob), (img) => {
-      URL.revokeObjectURL(img.src);
-      t.image = img;
+  startResize(deferred)
+    .then((bmp) => {
+      t.image = bmp;
+      t.flipY = false;
       t.needsUpdate = true;
+    })
+    .catch(() => {
+      // 縮小の指定に対応していないブラウザでは、縮小せずに読み込む
+      new THREE.ImageLoader().load(URL.createObjectURL(blob), (img) => {
+        URL.revokeObjectURL(img.src);
+        t.image = img;
+        t.needsUpdate = true;
+      });
     });
-  });
   return t;
 }
 
@@ -296,12 +305,14 @@ const hasSessionCookie = () => document.cookie.split('; ').some((c) => c.startsW
 async function saveAvatarSession(fileEntries) {
   // 同じ名前・サイズ・GUID のファイルは1つにまとめる
   const seen = new Set();
-  const entries = fileEntries.filter((f) => {
-    const key = `${f.name}:${f.blob.size}:${f.guid}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).map((f) => ({ path: f.path, name: f.name, guid: f.guid, blob: f.blob }));
+  const entries = fileEntries
+    .filter((f) => {
+      const key = `${f.name}:${f.blob.size}:${f.guid}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((f) => ({ path: f.path, name: f.name, guid: f.guid, blob: f.blob }));
   await avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries }, 'current'));
   // Expires を付けないセッション Cookie（ブラウザを閉じると消える）
   document.cookie = `${AVATAR_COOKIE}=1; path=/; SameSite=Lax`;
@@ -371,13 +382,22 @@ const loadingUI = (() => {
   // 処理中であることを示す流れる帯。transform のアニメーションはメインスレッドが
   // 解析で止まっている間も動き続けるため、固まっていないことが分かる
   const shimmer = div('loading-shimmer');
-  shimmer.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], { duration: 1100, iterations: Infinity });
+  shimmer.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], {
+    duration: 1100,
+    iterations: Infinity
+  });
   track.append(bar, shimmer);
   el.append(label, detail, track);
   document.body.appendChild(el);
   // 工程ごとの全体に占める割合
   const STAGES = { extract: [0, 0.3], images: [0.3, 0.6], parse: [0.6, 0.8], setup: [0.8, 0.9], upload: [0.9, 1] };
-  const NAMES = { extract: 'ファイルを展開しています', images: 'テクスチャを準備しています', parse: 'モデルを解析しています', setup: 'マテリアルとボーンを設定しています', upload: 'GPU へ転送しています' };
+  const NAMES = {
+    extract: 'ファイルを展開しています',
+    images: 'テクスチャを準備しています',
+    parse: 'モデルを解析しています',
+    setup: 'マテリアルとボーンを設定しています',
+    upload: 'GPU へ転送しています'
+  };
   // 工程ごとの所要時間（ミリ秒）。読み込みが終わったらデバッグログに出す
   let timings = {};
   let currentStage = null;
@@ -431,7 +451,10 @@ async function readImageSize(blob) {
   if (head[0] === 0xff && head[1] === 0xd8) {
     let i = 2;
     while (i + 9 < head.length) {
-      if (head[i] !== 0xff) { i++; continue; }
+      if (head[i] !== 0xff) {
+        i++;
+        continue;
+      }
       const marker = head[i + 1];
       const len = (head[i + 2] << 8) | head[i + 3];
       if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
@@ -470,7 +493,9 @@ async function optimizeImageBlobToUrl(blob, mime, maxDim = MAX_TEXTURE_DIM) {
     cvs.height = h;
     cvs.getContext('2d').drawImage(bmp, 0, 0, w, h);
     bmp.close();
-    const out = await new Promise((resolve) => cvs.toBlob(resolve, mime === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92));
+    const out = await new Promise((resolve) =>
+      cvs.toBlob(resolve, mime === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92)
+    );
     return out ? trackObjectUrl(out) : '';
   } catch (e) {
     return trackObjectUrl(blob);
@@ -500,7 +525,10 @@ async function extractUnityPackageEntries(data) {
     const header = tarBytes.subarray(offset, offset + 512);
     let isEmpty = true;
     for (let i = 0; i < 512; i++) {
-      if (header[i] !== 0) { isEmpty = false; break; }
+      if (header[i] !== 0) {
+        isEmpty = false;
+        break;
+      }
     }
     if (isEmpty) break;
 
@@ -541,7 +569,12 @@ async function extractUnityPackageEntries(data) {
       });
       // FBX の .meta（Unity 内部 ID とメッシュ名の対応表）も取り出す
       if (/\.fbx$/i.test(fileName) && info.metaData) {
-        results.push({ path: `${cleanPath}.meta`, name: `${fileName}.meta`, guid: '', blob: new Blob([info.metaData]) });
+        results.push({
+          path: `${cleanPath}.meta`,
+          name: `${fileName}.meta`,
+          guid: '',
+          blob: new Blob([info.metaData])
+        });
       }
     }
   }
@@ -568,30 +601,56 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     return null;
   };
 
-  const leftUpperArm = findBone([
-    /^左腕$/, /left.*upper.*arm/i, /upper.*arm.*l\b/i, /upperarm_l/i, /\barm_l\b/i, /l_upperarm/i, /arm\.l/i
-  ], 'leftUpperArm');
-  const rightUpperArm = findBone([
-    /^右腕$/, /right.*upper.*arm/i, /upper.*arm.*r\b/i, /upperarm_r/i, /\barm_r\b/i, /r_upperarm/i, /arm\.r/i
-  ], 'rightUpperArm');
-  const leftLowerArm = findBone([
-    /^左ひじ$/, /left.*lower.*arm/i, /lower.*arm.*l\b/i, /forearm.*l/i, /elbow.*l/i, /lowerarm_l/i, /arm2_l/i
-  ], 'leftLowerArm');
-  const rightLowerArm = findBone([
-    /^右ひじ$/, /right.*lower.*arm/i, /lower.*arm.*r\b/i, /forearm.*r/i, /elbow.*r/i, /lowerarm_r/i, /arm2_r/i
-  ], 'rightLowerArm');
-  const leftUpperLeg = findBone([
-    /^左足$/, /left.*upper.*leg/i, /upper.*leg.*l\b/i, /thigh.*l/i, /\bleg_l\b/i, /upperleg_l/i, /leg\.l/i
-  ], 'leftUpperLeg');
-  const rightUpperLeg = findBone([
-    /^右足$/, /right.*upper.*leg/i, /upper.*leg.*r\b/i, /thigh.*r/i, /\bleg_r\b/i, /upperleg_r/i, /leg\.r/i
-  ], 'rightUpperLeg');
-  const leftLowerLeg = findBone([
-    /^左ひざ$/, /left.*lower.*leg/i, /lower.*leg.*l\b/i, /\bknee.*l/i, /\bcalf.*l/i, /\bshin.*l/i, /lowerleg_l/i, /leg2_l/i
-  ], 'leftLowerLeg');
-  const rightLowerLeg = findBone([
-    /^右ひざ$/, /right.*lower.*leg/i, /lower.*leg.*r\b/i, /\bknee.*r/i, /\bcalf.*r/i, /\bshin.*r/i, /lowerleg_r/i, /leg2_r/i
-  ], 'rightLowerLeg');
+  const leftUpperArm = findBone(
+    [/^左腕$/, /left.*upper.*arm/i, /upper.*arm.*l\b/i, /upperarm_l/i, /\barm_l\b/i, /l_upperarm/i, /arm\.l/i],
+    'leftUpperArm'
+  );
+  const rightUpperArm = findBone(
+    [/^右腕$/, /right.*upper.*arm/i, /upper.*arm.*r\b/i, /upperarm_r/i, /\barm_r\b/i, /r_upperarm/i, /arm\.r/i],
+    'rightUpperArm'
+  );
+  const leftLowerArm = findBone(
+    [/^左ひじ$/, /left.*lower.*arm/i, /lower.*arm.*l\b/i, /forearm.*l/i, /elbow.*l/i, /lowerarm_l/i, /arm2_l/i],
+    'leftLowerArm'
+  );
+  const rightLowerArm = findBone(
+    [/^右ひじ$/, /right.*lower.*arm/i, /lower.*arm.*r\b/i, /forearm.*r/i, /elbow.*r/i, /lowerarm_r/i, /arm2_r/i],
+    'rightLowerArm'
+  );
+  const leftUpperLeg = findBone(
+    [/^左足$/, /left.*upper.*leg/i, /upper.*leg.*l\b/i, /thigh.*l/i, /\bleg_l\b/i, /upperleg_l/i, /leg\.l/i],
+    'leftUpperLeg'
+  );
+  const rightUpperLeg = findBone(
+    [/^右足$/, /right.*upper.*leg/i, /upper.*leg.*r\b/i, /thigh.*r/i, /\bleg_r\b/i, /upperleg_r/i, /leg\.r/i],
+    'rightUpperLeg'
+  );
+  const leftLowerLeg = findBone(
+    [
+      /^左ひざ$/,
+      /left.*lower.*leg/i,
+      /lower.*leg.*l\b/i,
+      /\bknee.*l/i,
+      /\bcalf.*l/i,
+      /\bshin.*l/i,
+      /lowerleg_l/i,
+      /leg2_l/i
+    ],
+    'leftLowerLeg'
+  );
+  const rightLowerLeg = findBone(
+    [
+      /^右ひざ$/,
+      /right.*lower.*leg/i,
+      /lower.*leg.*r\b/i,
+      /\bknee.*r/i,
+      /\bcalf.*r/i,
+      /\bshin.*r/i,
+      /lowerleg_r/i,
+      /leg2_r/i
+    ],
+    'rightLowerLeg'
+  );
 
   // 背骨と胸（走るときに上体を前へ傾ける）
   const spine = findBone([/^上半身$/, /^spine$/i, /\bspine\b/i, /spine/i], 'spine');
@@ -599,14 +658,53 @@ function setupNaturalPoseAndBones(root, vrm = null) {
   // 手首（拾う動作で指を握る、エモートで手のひらの向きを合わせる）。
   // 名前で見つからなければ、前腕の子のボーンを手首とみなす
   const childJoint = (b) => (b ? nextJoint(b) : null);
-  const rightHand = findBone([/^右手首$/, /right.*hand$/i, /^hand[._]?r$/i, /hand_r\b/i, /\bhand\.r\b/i, /r_hand/i, /wrist[._]?r\b/i, /right.*wrist/i], 'rightHand') || childJoint(rightLowerArm);
+  const rightHand =
+    findBone(
+      [
+        /^右手首$/,
+        /right.*hand$/i,
+        /^hand[._]?r$/i,
+        /hand_r\b/i,
+        /\bhand\.r\b/i,
+        /r_hand/i,
+        /wrist[._]?r\b/i,
+        /right.*wrist/i
+      ],
+      'rightHand'
+    ) || childJoint(rightLowerArm);
   // 首と頭（カメラの向きに顔を向ける）
   const neck = findBone([/^首$/, /^neck$/i, /\bneck\b/i, /neck/i], 'neck');
   const head = findBone([/^頭$/, /^head$/i, /\bhead\b(?!.*(top|end))/i, /^(?!.*(top|end)).*head/i], 'head');
-  const leftHand = findBone([/^左手首$/, /left.*hand$/i, /^hand[._]?l$/i, /hand_l\b/i, /\bhand\.l\b/i, /l_hand/i, /wrist[._]?l\b/i, /left.*wrist/i], 'leftHand') || childJoint(leftLowerArm);
-  debugLog('rig', Object.fromEntries(Object.entries({
-    spine, chest, neck, head, rightHand, leftUpperArm, rightUpperArm, leftUpperLeg, rightUpperLeg
-  }).map(([k, b]) => [k, b ? b.name : 'なし'])));
+  const leftHand =
+    findBone(
+      [
+        /^左手首$/,
+        /left.*hand$/i,
+        /^hand[._]?l$/i,
+        /hand_l\b/i,
+        /\bhand\.l\b/i,
+        /l_hand/i,
+        /wrist[._]?l\b/i,
+        /left.*wrist/i
+      ],
+      'leftHand'
+    ) || childJoint(leftLowerArm);
+  debugLog(
+    'rig',
+    Object.fromEntries(
+      Object.entries({
+        spine,
+        chest,
+        neck,
+        head,
+        rightHand,
+        leftUpperArm,
+        rightUpperArm,
+        leftUpperLeg,
+        rightUpperLeg
+      }).map(([k, b]) => [k, b ? b.name : 'なし'])
+    )
+  );
 
   // Tポーズ（横向き腕）を検出して体側へ自然に下げる
   const relaxArm = (armBone, lowerArmBone) => {
@@ -625,7 +723,7 @@ function setupNaturalPoseAndBones(root, vrm = null) {
 
     const sideSign = curDirWorld.x >= 0 ? 1 : -1;
     if (Math.abs(curDirWorld.y) < 0.65) {
-      const desiredWorld = new THREE.Vector3(sideSign * 0.30, -0.94, 0.06).normalize();
+      const desiredWorld = new THREE.Vector3(sideSign * 0.3, -0.94, 0.06).normalize();
       const parentWorldQuat = new THREE.Quaternion();
       armBone.parent.getWorldQuaternion(parentWorldQuat);
       const invParent = parentWorldQuat.clone().invert();
@@ -650,9 +748,7 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     if (!b) return null;
     b.parent.getWorldQuaternion(parentQ);
     // アバター空間（ラッパー）の +X（体の左右方向）を親ボーン空間へ
-    const axis = new THREE.Vector3(1, 0, 0)
-      .applyQuaternion(parentQ.invert())
-      .normalize();
+    const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(parentQ.invert()).normalize();
     return { bone: b, baseQuat: b.quaternion.clone(), axis };
   };
   return {
@@ -766,7 +862,13 @@ function collectFingerBones(hand, legBones) {
     const parentM = b.parent.matrixWorld;
     const axis = axisWorld.normalize().transformDirection(parentM.clone().invert());
     if (parentM.determinant() < 0) axis.negate();
-    fingers.push({ bone: b, baseQuat: b.quaternion.clone(), axis, thumb: /thumb|親指/i.test(b.name), index: /index|人差|人指/i.test(b.name) });
+    fingers.push({
+      bone: b,
+      baseQuat: b.quaternion.clone(),
+      axis,
+      thumb: /thumb|親指/i.test(b.name),
+      index: /index|人差|人指/i.test(b.name)
+    });
   });
   debugLog('rightFingers', { hand: hand.name, method, bones: fingers.map((f) => f.bone.name) });
   if (fingers.length === 0) console.warn('右手の指のボーンが見つかりません', hand.name);
@@ -790,13 +892,21 @@ btnCycleClothTex.addEventListener('click', () => {
 });
 
 // 法線・マスク・影・発光などベースカラー以外の画像（衣装テクスチャ候補から外す）
-const NON_ALBEDO_TEX_RE = /(normal|bump|_n\.|_nrm|mask|shadow|_sdw|emi(ss|t)|emission|matcap|outline|rim|spec|metal|rough|smooth|_ao[._]|occlusion|height|alpha|_msk)/i;
+const NON_ALBEDO_TEX_RE =
+  /(normal|bump|_n\.|_nrm|mask|shadow|_sdw|emi(ss|t)|emission|matcap|outline|rim|spec|metal|rough|smooth|_ao[._]|occlusion|height|alpha|_msk)/i;
 // 拡張子・色番号などを除いた比較用の語幹
 function texStem(name) {
   // 末尾が色名・番号のときだけ落とす
-  const parts = name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[\s_\-.]+/).filter(Boolean);
+  const parts = name
+    .toLowerCase()
+    .replace(/\.[a-z0-9]+$/, '')
+    .split(/[\s_\-.]+/)
+    .filter(Boolean);
   const last = parts[parts.length - 1] || '';
-  const isVariantSuffix = /^(\d+|v\d+|[a-z]\d*|black|white|red|blue|green|yellow|pink|purple|gray|grey|brown|orange|navy|beige|cyan|mint|gold|silver|黒|白|赤|青|緑|黄|桃|紫|灰|茶)$/.test(last);
+  const isVariantSuffix =
+    /^(\d+|v\d+|[a-z]\d*|black|white|red|blue|green|yellow|pink|purple|gray|grey|brown|orange|navy|beige|cyan|mint|gold|silver|黒|白|赤|青|緑|黄|桃|紫|灰|茶)$/.test(
+      last
+    );
   return (parts.length >= 2 && isVariantSuffix ? parts.slice(0, -1) : parts).join('_');
 }
 // 綴りの差を測る（材質名と .mat 名の表記ゆれ対策）
@@ -867,7 +977,11 @@ function findMatInfoLoose(map, name) {
   return best;
 }
 function nameTokens(name) {
-  return name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/).filter((t) => t.length >= 2);
+  return name
+    .toLowerCase()
+    .replace(/\.[a-z0-9]+$/, '')
+    .split(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/)
+    .filter((t) => t.length >= 2);
 }
 
 // マテリアルが参照する画像のデコード完了を待つ
@@ -878,17 +992,21 @@ function waitForTextures(root, timeoutMs = 8000) {
     mats.forEach((m) => {
       const img = m.map && m.map.image;
       if (img && img instanceof HTMLImageElement && !img.complete) {
-        pending.push(new Promise((resolve) => {
-          img.addEventListener('load', resolve, { once: true });
-          img.addEventListener('error', resolve, { once: true });
-        }));
+        pending.push(
+          new Promise((resolve) => {
+            img.addEventListener('load', resolve, { once: true });
+            img.addEventListener('error', resolve, { once: true });
+          })
+        );
       } else if (m.map && !img) {
         // TextureLoader の読み込み待ち（image が入るまで待つ）
-        pending.push(new Promise((resolve) => {
-          const t0 = performance.now();
-          const check = () => (m.map.image || performance.now() - t0 > timeoutMs ? resolve() : setTimeout(check, 50));
-          check();
-        }));
+        pending.push(
+          new Promise((resolve) => {
+            const t0 = performance.now();
+            const check = () => (m.map.image || performance.now() - t0 > timeoutMs ? resolve() : setTimeout(check, 50));
+            check();
+          })
+        );
       }
     });
   });
@@ -929,7 +1047,8 @@ function buildSymmetricBrowGeometry(geo, materialIndices) {
   const tris = [];
   groups.forEach((g) => {
     if (!materialIndices.includes(g.materialIndex)) return;
-    for (let i = g.start; i < g.start + g.count; i += 3) tris.push([vertexAt(i), vertexAt(i + 1), vertexAt(i + 2), g.materialIndex]);
+    for (let i = g.start; i < g.start + g.count; i += 3)
+      tris.push([vertexAt(i), vertexAt(i + 1), vertexAt(i + 2), g.materialIndex]);
   });
   if (tris.length === 0) {
     debugLog('browFilter', { parts: 0, kept: 0, note: '眉の三角形なし' });
@@ -937,11 +1056,29 @@ function buildSymmetricBrowGeometry(geo, materialIndices) {
   }
   // 同じ位置の頂点をまとめて、つながった部分を求める
   const parent = new Map();
-  const find = (a) => { while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a); } return a; };
-  const union = (a, b) => { const ra = find(a); const rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+  const find = (a) => {
+    while (parent.get(a) !== a) {
+      parent.set(a, parent.get(parent.get(a)));
+      a = parent.get(a);
+    }
+    return a;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
   const keyOf = (v) => `${pos.getX(v).toFixed(5)},${pos.getY(v).toFixed(5)},${pos.getZ(v).toFixed(5)}`;
-  tris.forEach(([a, b, c]) => [a, b, c].forEach((v) => { const k = keyOf(v); if (!parent.has(k)) parent.set(k, k); }));
-  tris.forEach(([a, b, c]) => { union(keyOf(a), keyOf(b)); union(keyOf(b), keyOf(c)); });
+  tris.forEach(([a, b, c]) =>
+    [a, b, c].forEach((v) => {
+      const k = keyOf(v);
+      if (!parent.has(k)) parent.set(k, k);
+    })
+  );
+  tris.forEach(([a, b, c]) => {
+    union(keyOf(a), keyOf(b));
+    union(keyOf(b), keyOf(c));
+  });
   const comps = new Map();
   tris.forEach((t) => {
     const root = find(keyOf(t[0]));
@@ -950,8 +1087,12 @@ function buildSymmetricBrowGeometry(geo, materialIndices) {
     c.tris.push(t);
     for (let k = 0; k < 3; k++) {
       const x = pos.getX(t[k]);
-      c.sx += x; c.sy += pos.getY(t[k]); c.sz += pos.getZ(t[k]); c.n++;
-      c.minX = Math.min(c.minX, x); c.maxX = Math.max(c.maxX, x);
+      c.sx += x;
+      c.sy += pos.getY(t[k]);
+      c.sz += pos.getZ(t[k]);
+      c.n++;
+      c.minX = Math.min(c.minX, x);
+      c.maxX = Math.max(c.maxX, x);
     }
   });
   const list = [...comps.values()].map((c) => ({ ...c, cx: c.sx / c.n, cy: c.sy / c.n, cz: c.sz / c.n }));
@@ -963,14 +1104,22 @@ function buildSymmetricBrowGeometry(geo, materialIndices) {
   const tol = Math.max(spanX * 0.08, 1e-4);
   // 中心線（左右の中央）は、全体の X の中央とする
   const midX = (Math.max(...list.map((c) => c.maxX)) + Math.min(...list.map((c) => c.minX))) / 2;
-  const isMirror = (c, o) => o !== c
-    && Math.abs((2 * midX - o.cx) - c.cx) < tol && Math.abs(o.cy - c.cy) < tol && Math.abs(o.cz - c.cz) < tol;
+  const isMirror = (c, o) =>
+    o !== c && Math.abs(2 * midX - o.cx - c.cx) < tol && Math.abs(o.cy - c.cy) < tol && Math.abs(o.cz - c.cz) < tol;
   const paired = list.filter((c) => list.some((o) => isMirror(c, o)));
   // 左右の対のうち、眉毛は一番大きい対。表情用の小さな記号の対は除く
   // （眉毛が複数の部品に分かれている場合に備え、最大の対の半分以上の大きさの対は残す）
   const maxTris = paired.reduce((m, c) => Math.max(m, c.tris.length), 0);
   const kept = paired.filter((c) => c.tris.length >= maxTris * 0.5);
-  debugLog('browFilter', { parts: list.length, paired: paired.length, kept: kept.length, sizes: list.map((c) => c.tris.length).sort((a, b) => b - a).slice(0, 12) });
+  debugLog('browFilter', {
+    parts: list.length,
+    paired: paired.length,
+    kept: kept.length,
+    sizes: list
+      .map((c) => c.tris.length)
+      .sort((a, b) => b - a)
+      .slice(0, 12)
+  });
   if (kept.length === 0 || kept.length === list.length) return null;
   const out = new THREE.BufferGeometry();
   Object.entries(geo.attributes).forEach(([name, attr]) => out.setAttribute(name, attr));
@@ -1038,9 +1187,20 @@ function collectExpressions(root, vrmInstance) {
       });
     });
   }
-  debugLog('expressions', Object.fromEntries([...expressionTargets].map(([id, t]) => [
-    id, typeof t === 'string' ? t : t.map(({ mesh, index }) => `${mesh.name}:${Object.keys(mesh.morphTargetDictionary).find((k) => mesh.morphTargetDictionary[k] === index)}`)
-  ])));
+  debugLog(
+    'expressions',
+    Object.fromEntries(
+      [...expressionTargets].map(([id, t]) => [
+        id,
+        typeof t === 'string'
+          ? t
+          : t.map(
+              ({ mesh, index }) =>
+                `${mesh.name}:${Object.keys(mesh.morphTargetDictionary).find((k) => mesh.morphTargetDictionary[k] === index)}`
+            )
+      ])
+    )
+  );
 }
 
 // このアバターで使える表情（メニューに並べる）
@@ -1061,7 +1221,12 @@ export function updateExpression(dt) {
   // 同じシェイプキーを複数の表情が使う場合は、大きいほうの重みを使う
   const values = new Map();
   expressionTargets.forEach((targets, id) => {
-    const w = THREE.MathUtils.damp(expressionWeights.get(id) || 0, id === activeExpression ? 1 : 0, EXPRESSION_FADE, dt);
+    const w = THREE.MathUtils.damp(
+      expressionWeights.get(id) || 0,
+      id === activeExpression ? 1 : 0,
+      EXPRESSION_FADE,
+      dt
+    );
     expressionWeights.set(id, w);
     if (typeof targets === 'string') {
       expressionVrm.expressionManager.setValue(targets, w);
@@ -1073,7 +1238,9 @@ export function updateExpression(dt) {
       if (!values.has(key) || values.get(key).v < v) values.set(key, { t, v });
     });
   });
-  values.forEach(({ t, v }) => { t.mesh.morphTargetInfluences[t.index] = v; });
+  values.forEach(({ t, v }) => {
+    t.mesh.morphTargetInfluences[t.index] = v;
+  });
 }
 
 // ==========================================
@@ -1095,14 +1262,18 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
 
   // モデルの GUID（.unitypackage なら付いている。フォルダなら .fbx.meta から読む）
   let modelGuid = (targetModel.guid || '').toLowerCase();
-  const metaEntry = fileEntries.find((f) => f.name.toLowerCase() === `${targetModel.name.toLowerCase()}.meta`
-    && (f.path === `${targetModel.path}.meta` || !fileEntries.some((g) => g !== f && g.name === f.name)));
+  const metaEntry = fileEntries.find(
+    (f) =>
+      f.name.toLowerCase() === `${targetModel.name.toLowerCase()}.meta` &&
+      (f.path === `${targetModel.path}.meta` || !fileEntries.some((g) => g !== f && g.name === f.name))
+  );
   const idToName = new Map(); // SkinnedMeshRenderer の内部 ID → メッシュ名
   if (metaEntry) {
     const meta = await metaEntry.blob.text();
     if (!modelGuid) modelGuid = ((meta.match(/^guid:\s*([a-f0-9]{32})/m) || [])[1] || '').toLowerCase();
     // 新しい形式: internalIDToNameTable / 古い形式: fileIDToRecycleName
-    for (const m of meta.matchAll(/-\s*first:\s*\r?\n\s*137:\s*(-?\d+)\s*\r?\n\s*second:\s*(.+)/g)) idToName.set(m[1], m[2].trim());
+    for (const m of meta.matchAll(/-\s*first:\s*\r?\n\s*137:\s*(-?\d+)\s*\r?\n\s*second:\s*(.+)/g))
+      idToName.set(m[1], m[2].trim());
     for (const m of meta.matchAll(/^\s*(137\d{5}):\s*(.+)$/gm)) idToName.set(m[1], m[2].trim());
   }
 
@@ -1119,7 +1290,9 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
     }
     const weights = []; // [mesh, idx, value]
     // 変更点（m_Modifications）
-    for (const m of txt.matchAll(/target:\s*\{fileID:\s*(-?\d+),\s*guid:\s*([a-f0-9]{32})[^}]*\}\s*\r?\n\s*propertyPath:\s*m_BlendShapeWeights\.Array\.data\[(\d+)\]\s*\r?\n\s*value:\s*([-\d.eE]+)/g)) {
+    for (const m of txt.matchAll(
+      /target:\s*\{fileID:\s*(-?\d+),\s*guid:\s*([a-f0-9]{32})[^}]*\}\s*\r?\n\s*propertyPath:\s*m_BlendShapeWeights\.Array\.data\[(\d+)\]\s*\r?\n\s*value:\s*([-\d.eE]+)/g
+    )) {
       if (modelGuid && m[2].toLowerCase() !== modelGuid) continue;
       const mesh = idToName.get(m[1]);
       if (mesh) weights.push([mesh, Number(m[3]), Number(m[4])]);
@@ -1134,7 +1307,10 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
       const list = block.match(/m_BlendShapeWeights:\s*\r?\n((?:\s*-\s*[-\d.eE]+\s*\r?\n)+)/);
       const name = goNames.get(go);
       if (!list || !name) continue;
-      list[1].trim().split(/\r?\n/).forEach((line, i) => weights.push([name, i, Number(line.replace(/[-\s]*/, ''))]));
+      list[1]
+        .trim()
+        .split(/\r?\n/)
+        .forEach((line, i) => weights.push([name, i, Number(line.replace(/[-\s]*/, ''))]));
     }
     const nonZero = weights.filter((w) => w[2] !== 0).length;
     if (nonZero > 0 && (!bestPrefab || nonZero > bestPrefab.nonZero)) bestPrefab = { name: f.name, weights, nonZero };
@@ -1177,14 +1353,20 @@ function applyBlendShapeDefaults(model, defaults) {
     const byIdx = defaults.byIndex.get(obj.name);
     if (byIdx) {
       byIdx.forEach((v, i) => {
-        if (i < obj.morphTargetInfluences.length) { obj.morphTargetInfluences[i] = v; applied++; }
+        if (i < obj.morphTargetInfluences.length) {
+          obj.morphTargetInfluences[i] = v;
+          applied++;
+        }
       });
     }
     const byName = defaults.byName.get(obj.name);
     if (byName && obj.morphTargetDictionary) {
       byName.forEach((v, name) => {
         const i = obj.morphTargetDictionary[name];
-        if (i !== undefined) { obj.morphTargetInfluences[i] = v; applied++; }
+        if (i !== undefined) {
+          obj.morphTargetInfluences[i] = v;
+          applied++;
+        }
       });
     }
   });
@@ -1205,7 +1387,9 @@ function pruneMorphTargets(root) {
     if (keys.length === 0) return;
     const influences = obj.morphTargetInfluences || [];
     const names = [];
-    Object.entries(obj.morphTargetDictionary || {}).forEach(([name, i]) => { names[i] = name; });
+    Object.entries(obj.morphTargetDictionary || {}).forEach(([name, i]) => {
+      names[i] = name;
+    });
     const keep = influences
       .map((w, i) => (Math.abs(w) > 1e-4 || isExpressionMorph(names[i] || '') ? i : -1))
       .filter((i) => i >= 0);
@@ -1216,7 +1400,9 @@ function pruneMorphTargets(root) {
       obj.morphTargetInfluences = undefined;
       obj.morphTargetDictionary = undefined;
     } else {
-      keys.forEach((k) => { g.morphAttributes[k] = keep.map((i) => g.morphAttributes[k][i]); });
+      keys.forEach((k) => {
+        g.morphAttributes[k] = keep.map((i) => g.morphAttributes[k][i]);
+      });
       const dict = {};
       Object.entries(obj.morphTargetDictionary || {}).forEach(([name, i]) => {
         const ni = keep.indexOf(i);
@@ -1261,7 +1447,8 @@ function decideRenderMode(oldMat, mName, meshNameLower, matInfo) {
   const smallCutoff = matInfo && matInfo.cutoff != null && matInfo.cutoff < 0.05;
   // 名前に Transparent / Alpha を含み、モデル側でも透過指定（アルファマップ等）がある材質は半透明で描く。
   // 表情の記号（怒りマークなど）を透明度で出し入れする材質が多く、不透明で描くと常に見えてしまう
-  if ((oldMat.transparent || oldMat.alphaMap || smallCutoff) && /(transparent|alpha)/i.test(mName)) renderMode = 'transparent';
+  if ((oldMat.transparent || oldMat.alphaMap || smallCutoff) && /(transparent|alpha)/i.test(mName))
+    renderMode = 'transparent';
   // .mat の切り抜き値が既定の0.5から小さく変えてある材質（髪など）は、透明部分を使う設定とみなして切り抜く。
   // 不透明で描くと、画像の透明な領域に残っている色（模様など）が見えてしまう
   if (renderMode !== 'transparent' && smallCutoff) renderMode = 'cutout';
@@ -1304,7 +1491,12 @@ function guessTextureByName(mName, meshNameLower) {
 
 // 材質に貼る画像を決める。優先順は .mat → モデル内参照 → 類似名の .mat → 名前からの推定
 function resolveMaterialTexture(oldMat, mName, meshNameLower, matInfo, imageEntries, unityMatTexGuidMap) {
-  const fromEntry = (entry, source) => ({ texture: getCachedTexture(entry.dataUrl), name: entry.name, source, browSolid: false });
+  const fromEntry = (entry, source) => ({
+    texture: getCachedTexture(entry.dataUrl),
+    name: entry.name,
+    source,
+    browSolid: false
+  });
 
   if (matInfo) {
     const found = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === matInfo.guid);
@@ -1318,7 +1510,12 @@ function resolveMaterialTexture(oldMat, mName, meshNameLower, matInfo, imageEntr
     const texture = oldMat.map;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return { texture, name: byData ? byData.name : (texture.name || '埋め込み画像'), source: 'モデル内参照', browSolid: false };
+    return {
+      texture,
+      name: byData ? byData.name : texture.name || '埋め込み画像',
+      source: 'モデル内参照',
+      browSolid: false
+    };
   }
   // 眉毛は形状そのものが眉の形をしていることが多い。確かな画像がない場合に別の画像を推定で
   // 貼ると模様が出るため、画像を使わず濃い色で塗る
@@ -1341,11 +1538,25 @@ function createAvatarMaterial(oldMat, tex, matInfo, renderMode) {
   const tint = matInfo ? matInfo.color : null;
   const mat = new THREE.MeshLambertMaterial({
     map: tex.texture,
-    color: tex.browSolid ? 0x3f3a3a : (tint ? new THREE.Color().setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace) : 0xffffff),
+    color: tex.browSolid
+      ? 0x3f3a3a
+      : tint
+        ? new THREE.Color().setRGB(tint[0], tint[1], tint[2], THREE.SRGBColorSpace)
+        : 0xffffff,
     // .mat で裏面カリングが指定されていれば片面描画にする（描画負荷が半分になる）
-    side: matInfo && matInfo.cull === 2 ? THREE.FrontSide : (matInfo && matInfo.cull === 1 ? THREE.BackSide : THREE.DoubleSide),
+    side:
+      matInfo && matInfo.cull === 2
+        ? THREE.FrontSide
+        : matInfo && matInfo.cull === 1
+          ? THREE.BackSide
+          : THREE.DoubleSide,
     // 切り抜き値が極端に小さいと半端な透明部分が残るため、0.1 以上にする
-    alphaTest: renderMode === 'cutout' ? Math.max(0.1, matInfo && matInfo.cutoff != null ? matInfo.cutoff : 0.5) : (renderMode === 'transparent' ? 0.01 : 0),
+    alphaTest:
+      renderMode === 'cutout'
+        ? Math.max(0.1, matInfo && matInfo.cutoff != null ? matInfo.cutoff : 0.5)
+        : renderMode === 'transparent'
+          ? 0.01
+          : 0,
     // 切り抜きの縁のギザギザを、アンチエイリアスで滑らかにする
     alphaToCoverage: renderMode === 'cutout',
     transparent: renderMode === 'transparent',
@@ -1368,8 +1579,19 @@ function logMaterialConversion(obj, oldMat, matInfo, tex, renderMode) {
     originalAlphaTest: oldMat.alphaTest,
     originalMaps: ['map', 'alphaMap', 'emissiveMap', 'specularMap', 'normalMap', 'bumpMap', 'aoMap']
       .filter((k) => oldMat[k])
-      .map((k) => `${k}=${(oldMat[k].name || (oldMat[k].image && oldMat[k].image.src ? oldMat[k].image.src.slice(0, 40) : '?'))}`),
-    matFile: matInfo ? { guid: matInfo.guid, renderMode: matInfo.renderMode, cull: matInfo.cull, cutoff: matInfo.cutoff, color: matInfo.color } : null,
+      .map(
+        (k) =>
+          `${k}=${oldMat[k].name || (oldMat[k].image && oldMat[k].image.src ? oldMat[k].image.src.slice(0, 40) : '?')}`
+      ),
+    matFile: matInfo
+      ? {
+          guid: matInfo.guid,
+          renderMode: matInfo.renderMode,
+          cull: matInfo.cull,
+          cutoff: matInfo.cutoff,
+          color: matInfo.color
+        }
+      : null,
     texture: tex.name || null,
     textureSource: tex.source,
     renderMode,
@@ -1380,12 +1602,17 @@ function logMaterialConversion(obj, oldMat, matInfo, tex, renderMode) {
 // 顔・髪以外のパーツは衣装テクスチャ切替ボタンの対象に登録する。
 // 切替候補は、元のテクスチャと語幹が同じカラーバリエーションだけに絞る
 function registerClothVariants(mat, texName, mName, meshNameLower) {
-  const isFaceOrHair = /(face|skin|head|brow|lash|eye|iris|hair|\bears?\b|顔|肌|目|瞳|髪|耳)/i.test(mName + ' ' + meshNameLower);
+  const isFaceOrHair = /(face|skin|head|brow|lash|eye|iris|hair|\bears?\b|顔|肌|目|瞳|髪|耳)/i.test(
+    mName + ' ' + meshNameLower
+  );
   if (isFaceOrHair || !texName) return;
   const stem = texStem(texName);
   const variants = loadedTexturePool.filter((im) => stem.length >= 3 && texStem(im.name) === stem);
   if (variants.length < 2) return;
-  const startIndex = Math.max(0, variants.findIndex((im) => im.name === texName));
+  const startIndex = Math.max(
+    0,
+    variants.findIndex((im) => im.name === texName)
+  );
   clothMaterialTargets.push({ mat, variants, index: startIndex });
 }
 
@@ -1437,9 +1664,10 @@ function createBrowOverlay(obj) {
   overlay.material = isMulti ? obj.material.map(overlayMat) : overlayMat(obj.material);
   // 眉の材質に含まれる表情用の記号（「＊」など）は Unity では表情設定で隠れているため、
   // 左右で対になっている部分（眉毛）だけを重ね描きする
-  const browGeo = buildSymmetricBrowGeometry(obj.geometry, isMulti
-    ? obj.material.map((m, i) => (isBrowMat(m) ? i : -1)).filter((i) => i >= 0)
-    : [0]);
+  const browGeo = buildSymmetricBrowGeometry(
+    obj.geometry,
+    isMulti ? obj.material.map((m, i) => (isBrowMat(m) ? i : -1)).filter((i) => i >= 0) : [0]
+  );
   if (browGeo) overlay.geometry = browGeo;
   overlay.renderOrder = 10;
   overlay.userData.isBrowOverlay = true;
@@ -1474,7 +1702,9 @@ function logAvatarMeshes(model) {
   const list = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
-    const mats = materialsOf(o).map((m) => m.name).join('+');
+    const mats = materialsOf(o)
+      .map((m) => m.name)
+      .join('+');
     const morph = o.morphTargetDictionary ? Object.keys(o.morphTargetDictionary).length : 0;
     list.push(`${o.name}${o.visible ? '' : '(非表示)'}[${mats}]${morph ? ' morph' + morph : ''}`);
   });
@@ -1524,7 +1754,9 @@ async function preuploadAvatar(wrapper, sw) {
     sw.lap('シェーダーのコンパイル');
     wrapper.traverse((obj) => {
       const mats = materialsOf(obj);
-      mats.forEach((m) => { if (m.map && m.map.image) renderer.initTexture(m.map); });
+      mats.forEach((m) => {
+        if (m.map && m.map.image) renderer.initTexture(m.map);
+      });
     });
     sw.lap('テクスチャの GPU 転送');
   } catch (e) {
@@ -1533,7 +1765,15 @@ async function preuploadAvatar(wrapper, sw) {
   wrapper.visible = true;
 }
 
-async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map(), texturesSettled = null) {
+async function mountLoadedAvatar(
+  model,
+  fileName,
+  facingPositiveZ = false,
+  imageEntries = [],
+  vrmInstance = null,
+  unityMatTexGuidMap = new Map(),
+  texturesSettled = null
+) {
   const sw = createStopwatch('表示の準備');
   loadingUI.set('setup', 0, fileName);
   await nextFrame();
@@ -1626,8 +1866,9 @@ async function handleAvatarFiles(fileList) {
 // fflate の非同期版はワーカーで並列に解凍するため、JSZip より速く、画面も固まらない
 async function unzipRelevant(file) {
   const data = new Uint8Array(await file.arrayBuffer());
-  const filter = (entry) => !entry.name.endsWith('/')
-    && (/\.unitypackage$/i.test(entry.name) || RELEVANT_FILE_RE.test(entry.name.split('/').pop()));
+  const filter = (entry) =>
+    !entry.name.endsWith('/') &&
+    (/\.unitypackage$/i.test(entry.name) || RELEVANT_FILE_RE.test(entry.name.split('/').pop()));
   return new Promise((resolve, reject) => {
     window.fflate.unzip(data, { filter }, (err, out) => (err ? reject(err) : resolve(out)));
   });
@@ -1646,7 +1887,7 @@ async function loadAvatarFiles(files) {
         if (++zi % 20 === 0) loadingUI.set('extract', (fi + zi / zipItems.length) / files.length, relPath);
         const baseName = relPath.split('/').pop();
         if (baseName.toLowerCase().endsWith('.unitypackage')) {
-          fileEntries.push(...await extractUnityPackageEntries(data));
+          fileEntries.push(...(await extractUnityPackageEntries(data)));
         } else {
           fileEntries.push({ path: relPath.replace(/\\/g, '/'), name: baseName, guid: '', blob: new Blob([data]) });
         }
@@ -1680,8 +1921,12 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       const mNameMatch = txt.match(/m_Name:\s*([^\r\n]+)/);
       const matName = (mNameMatch ? mNameMatch[1] : mf.name.replace(/\.mat$/i, '')).trim().toLowerCase();
       // 直後の m_Texture 行だけを見る（未設定時に次の項目の GUID を拾わないようにする）
-      const texMatch = txt.match(/-\s*(?:_MainTex|_BaseMap|_BaseColorMap):\s*\r?\n\s*m_Texture:\s*\{[^}]*guid:\s*([a-f0-9]{32})/i);
-      const colMatch = txt.match(/-\s*(?:_Color|_BaseColor):\s*\{r:\s*([\d.eE-]+),\s*g:\s*([\d.eE-]+),\s*b:\s*([\d.eE-]+)/);
+      const texMatch = txt.match(
+        /-\s*(?:_MainTex|_BaseMap|_BaseColorMap):\s*\r?\n\s*m_Texture:\s*\{[^}]*guid:\s*([a-f0-9]{32})/i
+      );
+      const colMatch = txt.match(
+        /-\s*(?:_Color|_BaseColor):\s*\{r:\s*([\d.eE-]+),\s*g:\s*([\d.eE-]+),\s*b:\s*([\d.eE-]+)/
+      );
       if (texMatch && matName) {
         // 描画モード（lilToon の _TransparentMode、または RenderType / 描画キューから判定）
         const ltMode = txt.match(/-\s*_TransparentMode:\s*(\d+)/);
@@ -1734,10 +1979,10 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
           const t0 = performance.now();
           const isTga = /\.tga$/i.test(item.name);
           const mime = guessMimeType(item.name);
-          const dUrl = isTga
-            ? await tgaBlobToPngDataUrl(item.blob)
-            : await optimizeImageBlobToUrl(item.blob, mime);
-          imageTimes.push(`${item.name} ${Math.round(performance.now() - t0)}ms (${Math.round(item.blob.size / 1024)}KB)`);
+          const dUrl = isTga ? await tgaBlobToPngDataUrl(item.blob) : await optimizeImageBlobToUrl(item.blob, mime);
+          imageTimes.push(
+            `${item.name} ${Math.round(performance.now() - t0)}ms (${Math.round(item.blob.size / 1024)}KB)`
+          );
           return dUrl;
         })();
         imageUrlCache.set(dupKey, dUrlPromise);
@@ -1765,15 +2010,19 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   const matGuids = new Set([...unityMatTexGuidMap.values()].map((v) => v.guid));
   prewarmTextures(imageEntries.filter((im) => im.guid && matGuids.has(im.guid.toLowerCase())).map((im) => im.dataUrl));
   // 時間のかかった順に並べる
-  debugLog('timing', { 画像ごと: imageTimes.sort((a, b) => parseInt(b.split(' ').at(-2), 10) - parseInt(a.split(' ').at(-2), 10)) });
+  debugLog('timing', {
+    画像ごと: imageTimes.sort((a, b) => parseInt(b.split(' ').at(-2), 10) - parseInt(a.split(' ').at(-2), 10))
+  });
 
   // モデル本体ファイルを検索（優先度: vrm > glb/gltf > pmx/pmd > fbx、最大サイズ選択）
   debugLog('files', {
     files: fileEntries.map((f) => `${f.path}${f.guid ? ' [' + f.guid + ']' : ''} (${f.blob.size} B)`),
-    matFiles: Object.fromEntries([...unityMatTexGuidMap].map(([k, v]) => {
-      const img = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === v.guid);
-      return [k, { ...v, tex: img ? img.name : '(画像なし)' }];
-    })),
+    matFiles: Object.fromEntries(
+      [...unityMatTexGuidMap].map(([k, v]) => {
+        const img = imageEntries.find((im) => im.guid && im.guid.toLowerCase() === v.guid);
+        return [k, { ...v, tex: img ? img.name : '(画像なし)' }];
+      })
+    ),
     images: imageEntries.map((im) => im.name)
   });
   const modelCandidates = fileEntries.filter((item) => /\.(vrm|glb|gltf|pmx|pmd|fbx)$/i.test(item.name));
@@ -1789,7 +2038,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
     if (l.endsWith('.pmx') || l.endsWith('.pmd')) return 2;
     return 1;
   };
-  modelCandidates.sort((a, b) => (priority(b.name) - priority(a.name)) || (b.blob.size - a.blob.size));
+  modelCandidates.sort((a, b) => priority(b.name) - priority(a.name) || b.blob.size - a.blob.size);
   const targetModel = modelCandidates[0];
   const ext = targetModel.name.split('.').pop().toLowerCase();
   // Unity 側のシェイプキー既定値を読む（表示時に FBX へ反映する）
@@ -1835,9 +2084,25 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       const vrm = gltf.userData.vrm || null;
       if (vrm) {
         VRMUtils.rotateVRM0(vrm);
-        await mountLoadedAvatar(vrm.scene, targetModel.name, false, imageEntries, vrm, unityMatTexGuidMap, texturesSettled);
+        await mountLoadedAvatar(
+          vrm.scene,
+          targetModel.name,
+          false,
+          imageEntries,
+          vrm,
+          unityMatTexGuidMap,
+          texturesSettled
+        );
       } else {
-        await mountLoadedAvatar(gltf.scene, targetModel.name, false, imageEntries, null, unityMatTexGuidMap, texturesSettled);
+        await mountLoadedAvatar(
+          gltf.scene,
+          targetModel.name,
+          false,
+          imageEntries,
+          null,
+          unityMatTexGuidMap,
+          texturesSettled
+        );
       }
     } else if (ext === 'fbx') {
       const loader = new FBXLoader(manager);

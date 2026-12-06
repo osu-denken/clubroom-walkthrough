@@ -1,709 +1,769 @@
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;600;700&display=swap');
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #111318;
-      font-family: 'Inter', 'Noto Sans JP', sans-serif;
-      line-height: 1.5;
-    }
-    #canvas-container {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      touch-action: none;
-    }
-    /* 要素の既定スタイルの初期化（ボタン・リスト・見出しをブラウザ既定の見た目から外す） */
-    button, input, select, textarea {
-      font: inherit;
-      color: inherit;
-    }
-    button {
-      margin: 0;
-      padding: 0;
-      border: 0;
-      background: none;
-      cursor: pointer;
-    }
-    h1, h2, h3, p, ul {
-      margin: 0;
-      padding: 0;
-    }
-    ul {
-      list-style: none;
-    }
-    svg {
-      display: block;
-    }
-    .hidden {
-      display: none !important;
-    }
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;600;700&display=swap");
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #111318;
+  font-family: "Inter", "Noto Sans JP", sans-serif;
+  line-height: 1.5;
+}
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  touch-action: none;
+}
+/* 要素の既定スタイルの初期化（ボタン・リスト・見出しをブラウザ既定の見た目から外す） */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+svg {
+  display: block;
+}
+.hidden {
+  display: none !important;
+}
 
-    .glass-panel {
-      background: rgba(18, 22, 30, 0.78);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
-    }
-    #joystick-base {
-      position: fixed;
-      bottom: 24px;
-      left: 24px;
-      width: 112px;
-      height: 112px;
-      border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.1);
-      border: 2px solid rgba(255, 255, 255, 0.25);
-      touch-action: none;
-      z-index: 30;
-    }
-    #joystick-knob {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 44px;
-      height: 44px;
-      margin-top: -22px;
-      margin-left: -22px;
-      border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.85);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-      pointer-events: none;
-    }
+.glass-panel {
+  background: rgba(18, 22, 30, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+#joystick-base {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  width: 112px;
+  height: 112px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  touch-action: none;
+  z-index: 30;
+}
+#joystick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  margin-left: -22px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
 
-    /* 写真モード: 画面と撮影ボタン以外を隠す */
-    body.photo-mode > *:not(#canvas-container):not(#photo-bar) {
-      visibility: hidden !important;
-    }
+/* 写真モード: 画面と撮影ボタン以外を隠す */
+body.photo-mode > *:not(#canvas-container):not(#photo-bar) {
+  visibility: hidden !important;
+}
 
-    /* ==========================================
+/* ==========================================
        script.js が作る UI 部品
        ========================================== */
-    :root {
-      --panel-bg: rgba(15, 23, 42, 0.92);
-      --panel-bg-soft: rgba(15, 23, 42, 0.85);
-      --panel-border: 1px solid rgba(255, 255, 255, 0.14);
-      --panel-text: #e2e8f0;
-      --ui-font: system-ui, sans-serif;
-    }
-    /* 画面の左右中央に置く */
-    .center-x {
-      left: 50%;
-      transform: translateX(-50%);
-    }
+:root {
+  --panel-bg: rgba(15, 23, 42, 0.92);
+  --panel-bg-soft: rgba(15, 23, 42, 0.85);
+  --panel-border: 1px solid rgba(255, 255, 255, 0.14);
+  --panel-text: #e2e8f0;
+  --ui-font: system-ui, sans-serif;
+}
+/* 画面の左右中央に置く */
+.center-x {
+  left: 50%;
+  transform: translateX(-50%);
+}
 
-    /* デバッグログ（?debug） */
-    .debug-panel {
-      position: fixed;
-      top: 64px;
-      right: 12px;
-      z-index: 50;
-      width: min(460px, calc(100vw - 32px));
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 10px;
-      border-radius: 12px;
-      background: var(--panel-bg);
-      color: var(--panel-text);
-      font: 12px/1.4 monospace;
-    }
-    .debug-panel-bar {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-    .debug-panel-bar > span {
-      flex: 1;
-    }
-    /* ポーズ確認の行: 説明を1行目に置き、ボタンは幅に合わせて折り返す */
-    .debug-panel-bar + .debug-panel-bar {
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-    .debug-panel-bar + .debug-panel-bar > span {
-      flex-basis: 100%;
-    }
-    .debug-panel button {
-      white-space: nowrap;
-    }
-    .debug-panel button {
-      padding: 3px 10px;
-      border-radius: 8px;
-      background: #2563eb;
-      color: #fff;
-    }
-    .debug-panel textarea {
-      width: 100%;
-      height: 40vh;
-      padding: 6px;
-      border-radius: 8px;
-      border: 0;
-      background: #020617;
-      color: var(--panel-text);
-      font: 11px/1.35 monospace;
-    }
+/* デバッグログ（?debug） */
+.debug-panel {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  z-index: 50;
+  width: min(460px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font: 12px / 1.4 monospace;
+}
+.debug-panel-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.debug-panel-bar > span {
+  flex: 1;
+}
+/* ポーズ確認の行: 説明を1行目に置き、ボタンは幅に合わせて折り返す */
+.debug-panel-bar + .debug-panel-bar {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.debug-panel-bar + .debug-panel-bar > span {
+  flex-basis: 100%;
+}
+.debug-panel button {
+  white-space: nowrap;
+}
+.debug-panel button {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+}
+.debug-panel textarea {
+  width: 100%;
+  height: 40vh;
+  padding: 6px;
+  border-radius: 8px;
+  border: 0;
+  background: #020617;
+  color: var(--panel-text);
+  font: 11px / 1.35 monospace;
+}
 
-    /* 視点操作 */
-    .crosshair {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      z-index: 30;
-      display: none;
-      width: 6px;
-      height: 6px;
-      margin: -3px 0 0 -3px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.85);
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-      pointer-events: none;
-    }
+/* 視点操作 */
+.crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  display: none;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
 
-    /* 調べた物の説明 */
-    .inspect-card {
-      position: fixed;
-      bottom: 150px;
-      z-index: 30;
-      display: none;
-      width: min(420px, calc(100vw - 32px));
-      padding: 12px 14px;
-      border: var(--panel-border);
-      border-radius: 14px;
-      background: var(--panel-bg);
-      color: var(--panel-text);
-      font: 13px/1.6 var(--ui-font);
-    }
-    .inspect-card-title {
-      margin-bottom: 4px;
-      color: #fff;
-      font-weight: 700;
-    }
+/* 調べた物の説明 */
+.inspect-card {
+  position: fixed;
+  bottom: 150px;
+  z-index: 30;
+  display: none;
+  width: min(420px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: var(--panel-border);
+  border-radius: 14px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font: 13px / 1.6 var(--ui-font);
+}
+.inspect-card-title {
+  margin-bottom: 4px;
+  color: #fff;
+  font-weight: 700;
+}
 
-    /* モニター */
-    .monitor-frame {
-      position: fixed;
-      top: 0;
-      left: 0;
-      z-index: 6;
-      display: none;
-      transform-origin: 0 0;
-      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-    }
-    .monitor-screen {
-      overflow: hidden;
-      background: #fff;
-      font: 16px/1.5 var(--ui-font);
-      pointer-events: auto;
-    }
-    .monitor-bar {
-      position: fixed;
-      bottom: 20px;
-      z-index: 40;
-      display: none;
-      gap: 6px;
-      align-items: center;
-      padding: 6px;
-      border: var(--panel-border);
-      border-radius: 14px;
-      background: var(--panel-bg-soft);
-      font: 600 12px var(--ui-font);
-    }
-    .monitor-bar button {
-      padding: 6px 12px;
-      border-radius: 9px;
-      background: #334155;
-      color: #f1f5f9;
-    }
-    .browser-tab {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      max-width: 260px;
-      padding: 6px 10px;
-      border-radius: 10px 10px 0 0;
-      background: #e2e8f0;
-      color: #1e293b;
-      cursor: pointer;
-    }
-    .browser-tab.is-active {
-      background: #f8fafc;
-    }
-    .browser-tab-title {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .browser-tab-close {
-      padding: 0 4px;
-      color: #64748b;
-    }
-    .browser-tab-new {
-      padding: 6px 12px;
-      color: #334155;
-      cursor: pointer;
-    }
-    .browser-frame {
-      position: absolute;
-      inset: 0;
-      display: none;
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: #fff;
-    }
+/* モニター */
+.monitor-frame {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  display: none;
+  transform-origin: 0 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.monitor-screen {
+  overflow: hidden;
+  background: #fff;
+  font: 16px / 1.5 var(--ui-font);
+  pointer-events: auto;
+}
+.monitor-bar {
+  position: fixed;
+  bottom: 20px;
+  z-index: 40;
+  display: none;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  border: var(--panel-border);
+  border-radius: 14px;
+  background: var(--panel-bg-soft);
+  font: 600 12px var(--ui-font);
+}
+.monitor-bar button {
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #334155;
+  color: #f1f5f9;
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: 10px 10px 0 0;
+  background: #e2e8f0;
+  color: #1e293b;
+  cursor: pointer;
+}
+.browser-tab.is-active {
+  background: #f8fafc;
+}
+.browser-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tab-close {
+  padding: 0 4px;
+  color: #64748b;
+}
+.browser-tab-new {
+  padding: 6px 12px;
+  color: #334155;
+  cursor: pointer;
+}
+.browser-frame {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
 
-    /* 写真モード */
-    #photo-bar {
-      position: fixed;
-      bottom: 24px;
-      z-index: 50;
-      display: none;
-      gap: 8px;
-    }
-    #photo-bar button {
-      padding: 10px 18px;
-      border-radius: 999px;
-      background: var(--panel-bg-soft);
-      color: #fff;
-      font: 700 13px var(--ui-font);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-    }
-    #photo-bar button.is-primary {
-      background: #2563eb;
-    }
+/* 写真モード */
+#photo-bar {
+  position: fixed;
+  bottom: 24px;
+  z-index: 50;
+  display: none;
+  gap: 8px;
+}
+#photo-bar button {
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--panel-bg-soft);
+  color: #fff;
+  font: 700 13px var(--ui-font);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+#photo-bar button.is-primary {
+  background: #2563eb;
+}
 
-    /* ==========================================
+/* ==========================================
        index.html の UI
        ========================================== */
-    /* ボタン（ラベルでファイル選択を開くものも同じ見た目にする） */
-    .btn {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-shrink: 0;
-      padding: 6px 10px;
-      border-radius: 12px;
-      color: #fff;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 16px;
-      cursor: pointer;
-      transition: background-color 0.15s, transform 0.15s;
-    }
-    .btn:active {
-      transform: scale(0.95);
-    }
-    .btn-blue { background: #2563eb; }
-    .btn-blue:hover { background: #3b82f6; }
-    .btn-indigo { background: #4f46e5; }
-    .btn-indigo:hover { background: #6366f1; }
-    .btn-amber { background: #f59e0b; color: #020617; font-weight: 700; }
-    .btn-amber:hover { background: #fbbf24; }
-    .btn-slate { background: #334155; color: #f1f5f9; }
-    .btn-slate:hover { background: #475569; }
-    .btn-blue, .btn-indigo, .btn-amber {
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
-    }
-    .icon {
-      width: 14px;
-      height: 14px;
-    }
+/* ボタン（ラベルでファイル選択を開くものも同じ見た目にする） */
+.btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    transform 0.15s;
+}
+.btn:active {
+  transform: scale(0.95);
+}
+.btn-blue {
+  background: #2563eb;
+}
+.btn-blue:hover {
+  background: #3b82f6;
+}
+.btn-indigo {
+  background: #4f46e5;
+}
+.btn-indigo:hover {
+  background: #6366f1;
+}
+.btn-amber {
+  background: #f59e0b;
+  color: #020617;
+  font-weight: 700;
+}
+.btn-amber:hover {
+  background: #fbbf24;
+}
+.btn-slate {
+  background: #334155;
+  color: #f1f5f9;
+}
+.btn-slate:hover {
+  background: #475569;
+}
+.btn-blue,
+.btn-indigo,
+.btn-amber {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 1px 2px -1px rgba(0, 0, 0, 0.1);
+}
+.icon {
+  width: 14px;
+  height: 14px;
+}
 
-    /* 上部 */
-    #top-area {
-      position: fixed;
-      top: 12px;
-      right: 12px;
-      left: 12px;
-      z-index: 20;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      pointer-events: none;
-    }
-    #top-area .glass-panel {
-      pointer-events: auto;
-    }
-    #top-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 10px;
-      border-radius: 16px;
-      color: #fff;
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-    .app-title {
-      margin-right: 4px;
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.025em;
-    }
-    #avatar-name-label {
-      overflow: hidden;
-      max-width: 130px;
-      color: #cbd5e1;
-      font-size: 11px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    @media (min-width: 640px) {
-      .toolbar { gap: 8px; }
-      .app-title { font-size: 14px; line-height: 20px; }
-      #avatar-name-label { max-width: 200px; }
-    }
-    #top-messages {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    #toast-box {
-      padding: 8px 14px;
-      border-radius: 12px;
-      color: #f1f5f9;
-      font-size: 12px;
-      font-weight: 500;
-      line-height: 16px;
-    }
-    #help-card {
-      max-width: 270px;
-      margin-left: auto;
-      padding: 14px;
-      border-radius: 16px;
-      color: #cbd5e1;
-      font-size: 12px;
-      line-height: 1.625;
-    }
-    #help-card h2 {
-      margin-bottom: 6px;
-      color: #fff;
-      font-size: inherit;
-      font-weight: 700;
-    }
-    #help-card li + li {
-      margin-top: 4px;
-    }
-    #help-card b {
-      color: #fff;
-      font-weight: 600;
-    }
-    #help-card p {
-      margin-top: 8px;
-      padding-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
-      color: #94a3b8;
-      font-size: 11px;
-    }
+/* 上部 */
+#top-area {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+#top-area .glass-panel {
+  pointer-events: auto;
+}
+#top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  color: #fff;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.app-title {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+#avatar-name-label {
+  overflow: hidden;
+  max-width: 130px;
+  color: #cbd5e1;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .toolbar {
+    gap: 8px;
+  }
+  .app-title {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  #avatar-name-label {
+    max-width: 200px;
+  }
+}
+#top-messages {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+#toast-box {
+  padding: 8px 14px;
+  border-radius: 12px;
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+#help-card {
+  max-width: 270px;
+  margin-left: auto;
+  padding: 14px;
+  border-radius: 16px;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.625;
+}
+#help-card h2 {
+  margin-bottom: 6px;
+  color: #fff;
+  font-size: inherit;
+  font-weight: 700;
+}
+#help-card li + li {
+  margin-top: 4px;
+}
+#help-card b {
+  color: #fff;
+  font-weight: 600;
+}
+#help-card p {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 11px;
+}
 
-    /* 操作の案内（左右中央の下寄り）。照準やアバターから離して表示する。
+/* 操作の案内（左右中央の下寄り）。照準やアバターから離して表示する。
        タッチ端末は左下の仮想スティック（下端から約136 px）に重ならないよう78%、マウス操作の端末は85%に置く。
        背景の明るさに関係なく読めるよう、白文字に縁取りと影を付ける */
-    #action-buttons {
-      position: fixed;
-      top: 78%;
-      left: 50%;
-      z-index: 20;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      transform: translateX(-50%);
-    }
-    #action-buttons button {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 8px;
-      color: #fff;
-      font-size: 15px;
-      font-weight: 700;
-      line-height: 1.4;
-      white-space: nowrap;
-      text-shadow:
-        -1px -1px 0 rgba(0, 0, 0, 0.75), 1px -1px 0 rgba(0, 0, 0, 0.75),
-        -1px 1px 0 rgba(0, 0, 0, 0.75), 1px 1px 0 rgba(0, 0, 0, 0.75),
-        0 2px 6px rgba(0, 0, 0, 0.6);
-    }
-    @media (hover: hover) and (pointer: fine) {
-      #action-buttons {
-        top: 85%;
-      }
-    }
-    #action-buttons #btn-sit-sub {
-      font-size: 13px;
-      opacity: 0.85;
-    }
-    /* キーのアイコン（キーボードのキーを模した枠） */
-    .key-cap {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 1.6em;
-      height: 1.6em;
-      padding: 0 0.35em;
-      border: 2px solid #fff;
-      border-radius: 6px;
-      background: rgba(15, 23, 42, 0.55);
-      box-shadow: 0 2px 0 rgba(255, 255, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.5);
-      font: 700 0.85em/1 var(--ui-font);
-      text-shadow: none;
-    }
-    .action-target {
-      color: #e2e8f0;
-      font-weight: 600;
-    }
-    /* 案内が切り替わったときに、少し浮き上がりながら現れる */
-    .prompt-enter {
-      animation: prompt-enter 0.18s ease-out;
-    }
-    @keyframes prompt-enter {
-      from {
-        opacity: 0;
-        transform: translateY(6px);
-      }
-    }
+#action-buttons {
+  position: fixed;
+  top: 78%;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translateX(-50%);
+}
+#action-buttons button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-shadow:
+    -1px -1px 0 rgba(0, 0, 0, 0.75),
+    1px -1px 0 rgba(0, 0, 0, 0.75),
+    -1px 1px 0 rgba(0, 0, 0, 0.75),
+    1px 1px 0 rgba(0, 0, 0, 0.75),
+    0 2px 6px rgba(0, 0, 0, 0.6);
+}
+@media (hover: hover) and (pointer: fine) {
+  #action-buttons {
+    top: 85%;
+  }
+}
+#action-buttons #btn-sit-sub {
+  font-size: 13px;
+  opacity: 0.85;
+}
+/* キーのアイコン（キーボードのキーを模した枠） */
+.key-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.35em;
+  border: 2px solid #fff;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.55);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  font: 700 0.85em / 1 var(--ui-font);
+  text-shadow: none;
+}
+.action-target {
+  color: #e2e8f0;
+  font-weight: 600;
+}
+/* 案内が切り替わったときに、少し浮き上がりながら現れる */
+.prompt-enter {
+  animation: prompt-enter 0.18s ease-out;
+}
+@keyframes prompt-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 
-    /* 右下 */
-    #view-bar {
-      position: fixed;
-      right: 16px;
-      bottom: 20px;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 6px;
-      border-radius: 16px;
-    }
-    #view-bar button {
-      padding: 8px 12px;
-      border-radius: 12px;
-      color: #cbd5e1;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 16px;
-      transition: color 0.15s, background-color 0.15s;
-    }
-    #view-bar button:hover {
-      color: #fff;
-    }
-    /* 視点切替は押すたびに切り替わるため、現在の視点を目立たせて表示する */
-    #btn-view {
-      padding: 8px 14px;
-      background: #2563eb;
-      color: #fff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
-    }
-    #view-bar #btn-view:hover {
-      background: #3b82f6;
-    }
+/* 右下 */
+#view-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 20px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 16px;
+}
+#view-bar button {
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+#view-bar button:hover {
+  color: #fff;
+}
+/* 視点切替は押すたびに切り替わるため、現在の視点を目立たせて表示する */
+#btn-view {
+  padding: 8px 14px;
+  background: #2563eb;
+  color: #fff;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 1px 2px -1px rgba(0, 0, 0, 0.1);
+}
+#view-bar #btn-view:hover {
+  background: #3b82f6;
+}
 
-    /* アクションメニュー（画面中央の円形メニュー） */
-    /* スマホ・タブレット: 画面幅に収まる大きさで、指で押しやすい下寄りに出す */
-    #radial-menu {
-      --radial-size: min(300px, 84vw);
-      --radial-center: 92px;
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-      display: grid;
-      place-items: center;
-      padding-top: 30vh;
-      font-family: var(--ui-font);
-    }
-    /* パソコン: 画面の中央（キャラクター）に重ならないよう右下寄りに出す */
-    @media (hover: hover) and (pointer: fine) {
-      #radial-menu {
-        --radial-size: 380px;
-        --radial-center: 120px;
-        padding: 16vh 0 0 36vw;
-      }
-    }
-    #radial-menu.hidden {
-      display: none;
-    }
-    #radial-menu > * {
-      grid-area: 1 / 1;
-    }
-    .radial-highlight,
-    .radial-items {
-      position: relative;
-      width: var(--radial-size);
-      height: var(--radial-size);
-      border-radius: 50%;
-    }
-    .radial-items {
-      background: rgba(15, 23, 42, 0.72);
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(8px);
-    }
-    /* 選んでいる方向の扇形（中央の円の部分は抜く） */
-    .radial-highlight {
-      z-index: 1;
-      display: none;
-      pointer-events: none;
-      background: conic-gradient(from var(--from), rgba(37, 99, 235, 0.6) 0 var(--span), transparent var(--span));
-      -webkit-mask: radial-gradient(circle, transparent calc(var(--radial-center) / 2 + 4px), #000 calc(var(--radial-center) / 2 + 5px));
-      mask: radial-gradient(circle, transparent calc(var(--radial-center) / 2 + 4px), #000 calc(var(--radial-center) / 2 + 5px));
-    }
-    .radial-item {
-      position: absolute;
-      z-index: 2;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      width: 96px;
-      transform: translate(-50%, -50%);
-      color: #e2e8f0;
-      font-size: 13px;
-      font-weight: 600;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-      transition: transform 0.12s, color 0.12s;
-    }
-    .radial-item.is-hover {
-      color: #fff;
-      transform: translate(-50%, -50%) scale(1.12);
-    }
-    .radial-item.is-active {
-      color: #93c5fd;
-    }
-    .radial-item.is-disabled {
-      opacity: 0.5;
-    }
-    .radial-icon {
-      font-size: 26px;
-      line-height: 1;
-    }
-    .radial-item .key-cap {
-      font-size: 10px;
-    }
-    /* スマホではキー操作がないため、キーの表示とマウス用の丸い印を出さない */
-    @media not ((hover: hover) and (pointer: fine)) {
-      .radial-item .key-cap,
-      .radial-cursor {
-        display: none;
-      }
-      .radial-item {
-        width: 76px;
-        font-size: 12px;
-      }
-    }
-    .radial-center {
-      z-index: 3;
-      width: var(--radial-center);
-      height: var(--radial-center);
-      border-radius: 50%;
-      background: rgba(30, 41, 59, 0.95);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
-      color: #cbd5e1;
-      font-size: 14px;
-      font-weight: 600;
-    }
-    .radial-center:hover {
-      color: #fff;
-    }
-    .radial-cursor {
-      z-index: 4;
-      position: relative;
-      left: 6px;
-      top: 6px;
-      width: 12px;
-      height: 12px;
-      border: 2px solid #fff;
-      border-radius: 50%;
-      pointer-events: none;
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
-    }
+/* アクションメニュー（画面中央の円形メニュー） */
+/* スマホ・タブレット: 画面幅に収まる大きさで、指で押しやすい下寄りに出す */
+#radial-menu {
+  --radial-size: min(300px, 84vw);
+  --radial-center: 92px;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding-top: 30vh;
+  font-family: var(--ui-font);
+}
+/* パソコン: 画面の中央（キャラクター）に重ならないよう右下寄りに出す */
+@media (hover: hover) and (pointer: fine) {
+  #radial-menu {
+    --radial-size: 380px;
+    --radial-center: 120px;
+    padding: 16vh 0 0 36vw;
+  }
+}
+#radial-menu.hidden {
+  display: none;
+}
+#radial-menu > * {
+  grid-area: 1 / 1;
+}
+.radial-highlight,
+.radial-items {
+  position: relative;
+  width: var(--radial-size);
+  height: var(--radial-size);
+  border-radius: 50%;
+}
+.radial-items {
+  background: rgba(15, 23, 42, 0.72);
+  box-shadow:
+    0 10px 40px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+}
+/* 選んでいる方向の扇形（中央の円の部分は抜く） */
+.radial-highlight {
+  z-index: 1;
+  display: none;
+  pointer-events: none;
+  background: conic-gradient(from var(--from), rgba(37, 99, 235, 0.6) 0 var(--span), transparent var(--span));
+  -webkit-mask: radial-gradient(
+    circle,
+    transparent calc(var(--radial-center) / 2 + 4px),
+    #000 calc(var(--radial-center) / 2 + 5px)
+  );
+  mask: radial-gradient(
+    circle,
+    transparent calc(var(--radial-center) / 2 + 4px),
+    #000 calc(var(--radial-center) / 2 + 5px)
+  );
+}
+.radial-item {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 96px;
+  transform: translate(-50%, -50%);
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  transition:
+    transform 0.12s,
+    color 0.12s;
+}
+.radial-item.is-hover {
+  color: #fff;
+  transform: translate(-50%, -50%) scale(1.12);
+}
+.radial-item.is-active {
+  color: #93c5fd;
+}
+.radial-item.is-disabled {
+  opacity: 0.5;
+}
+.radial-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+.radial-item .key-cap {
+  font-size: 10px;
+}
+/* スマホではキー操作がないため、キーの表示とマウス用の丸い印を出さない */
+@media not ((hover: hover) and (pointer: fine)) {
+  .radial-item .key-cap,
+  .radial-cursor {
+    display: none;
+  }
+  .radial-item {
+    width: 76px;
+    font-size: 12px;
+  }
+}
+.radial-center {
+  z-index: 3;
+  width: var(--radial-center);
+  height: var(--radial-center);
+  border-radius: 50%;
+  background: rgba(30, 41, 59, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  color: #cbd5e1;
+  font-size: 14px;
+  font-weight: 600;
+}
+.radial-center:hover {
+  color: #fff;
+}
+.radial-cursor {
+  z-index: 4;
+  position: relative;
+  left: 6px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+}
 
-    /* ファイルのドラッグ中に全面に出す案内 */
-    #drop-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 50;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 4px dashed #60a5fa;
-      background: rgba(23, 37, 84, 0.8);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      color: #fff;
-      text-align: center;
-      pointer-events: none;
-    }
-    #drop-overlay > div {
-      padding: 24px;
-    }
-    #drop-overlay h2 {
-      margin-bottom: 4px;
-      font-size: 20px;
-      font-weight: 700;
-      line-height: 28px;
-    }
-    #drop-overlay p {
-      color: #bfdbfe;
-      font-size: 12px;
-    }
+/* ファイルのドラッグ中に全面に出す案内 */
+#drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px dashed #60a5fa;
+  background: rgba(23, 37, 84, 0.8);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+#drop-overlay > div {
+  padding: 24px;
+}
+#drop-overlay h2 {
+  margin-bottom: 4px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+}
+#drop-overlay p {
+  color: #bfdbfe;
+  font-size: 12px;
+}
 
-    /* アバター読み込みの進捗（avatar-loader.js） */
-    .loading-panel {
-      position: fixed;
-      bottom: 96px;
-      z-index: 40;
-      display: none;
-      width: min(360px, calc(100vw - 32px));
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: rgba(15, 23, 42, 0.9);
-      color: #f1f5f9;
-      font: 600 12px/1.4 var(--ui-font);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-    }
-    .loading-detail {
-      overflow: hidden;
-      margin-top: 2px;
-      color: #94a3b8;
-      font-weight: 400;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .loading-track {
-      position: relative;
-      overflow: hidden;
-      height: 6px;
-      margin-top: 8px;
-      border-radius: 3px;
-      background: #334155;
-    }
-    .loading-bar {
-      width: 0;
-      height: 100%;
-      background: #3b82f6;
-      transition: width 0.15s;
-    }
-    .loading-shimmer {
-      position: absolute;
-      inset: 0;
-      width: 40%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-      will-change: transform;
-    }
+/* アバター読み込みの進捗（avatar-loader.js） */
+.loading-panel {
+  position: fixed;
+  bottom: 96px;
+  z-index: 40;
+  display: none;
+  width: min(360px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #f1f5f9;
+  font: 600 12px / 1.4 var(--ui-font);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.loading-detail {
+  overflow: hidden;
+  margin-top: 2px;
+  color: #94a3b8;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loading-track {
+  position: relative;
+  overflow: hidden;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: #334155;
+}
+.loading-bar {
+  width: 0;
+  height: 100%;
+  background: #3b82f6;
+  transition: width 0.15s;
+}
+.loading-shimmer {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  will-change: transform;
+}

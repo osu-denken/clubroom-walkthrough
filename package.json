@@ -1,0 +1,12 @@
+{
+  "name": "clubroom-walkthrough",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format": "biome format --write .",
+    "format:check": "biome format ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  }
+}
