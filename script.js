@@ -919,6 +919,7 @@ const EMOTES = {
   // 肘を肩の高さ近くまで上げ、前腕を立てて左右に振る
   wave: {
     label: '手を振る',
+    icon: 'hand',
     duration: 2.6,
     aim: (t) => ({
       rightUpper: [-0.8, 0.25, 0.35],
@@ -929,6 +930,7 @@ const EMOTES = {
   // 両腕を斜め上へ伸ばし、弾むように上下させる
   cheer: {
     label: 'バンザイ',
+    icon: 'child-reaching',
     duration: 2.2,
     aim: (t) => {
       const up = [-0.38, 1, 0.12 + 0.12 * Math.sin(t * 9)];
@@ -946,6 +948,7 @@ const EMOTES = {
   // 右腕を胸の高さでまっすぐ前へ伸ばす
   point: {
     label: '指さす',
+    icon: 'hand-point-right',
     duration: 2.4,
     aim: () => ({ rightUpper: [-0.2, 0.05, 1], rightLower: [-0.1, 0.1, 1], rightPalm: [0.6, -1, 0] }),
     hand: 'point',
@@ -954,6 +957,7 @@ const EMOTES = {
   // 脇を締めて肘を体の前で曲げ、手のひらを向かい合わせて体の中心で打ち合わせる
   clap: {
     label: '拍手',
+    icon: 'hands-clapping',
     duration: 2.4,
     aim: (t) => {
       const open = 0.5 + 0.5 * Math.sin(t * 15);
@@ -1161,8 +1165,10 @@ function updateHeadLook(dt) {
       HEAD_PITCH_DOWN
     );
   }
-  headLook.yaw = THREE.MathUtils.damp(headLook.yaw, yaw, 8, dt);
-  headLook.pitch = THREE.MathUtils.damp(headLook.pitch, pitch, 8, dt);
+  // 全力で走っている間は前を向く（「走る」に近づくほど、カメラの方を見る量を減らす）
+  const focus = 1 - sprintBlend * walkBlend;
+  headLook.yaw = THREE.MathUtils.damp(headLook.yaw, yaw * focus, 8, dt);
+  headLook.pitch = THREE.MathUtils.damp(headLook.pitch, pitch * focus, 8, dt);
   if (Math.abs(headLook.yaw) < 1e-4 && Math.abs(headLook.pitch) < 1e-4) return;
   // 首と頭で分けて回す（首 4 割、頭 6 割）
   playerGroup.getWorldQuaternion(headTmp.body);
@@ -1690,7 +1696,7 @@ screenEl.innerHTML = `
       <div data-pane="site" style="width:100%;height:100%;display:flex;flex-direction:column;background:#e2e8f0;">
         <div data-browser-tabs style="display:flex;gap:4px;align-items:flex-end;padding:8px 8px 0;background:#cbd5e1;font-size:18px;"></div>
         <form data-browser-address style="display:flex;gap:8px;padding:8px;background:#f8fafc;border-bottom:1px solid #cbd5e1;">
-          <button type="button" data-browser-reload title="再読み込み" aria-label="再読み込み" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#334155;" onmouseenter="this.style.background='#e2e8f0'" onmouseleave="this.style.background='transparent'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+          <button type="button" data-browser-reload title="再読み込み" aria-label="再読み込み" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#334155;" onmouseenter="this.style.background='#e2e8f0'" onmouseleave="this.style.background='transparent'"><i class="fa-solid fa-rotate-right" style="font-size:18px" aria-hidden="true"></i></button>
           <input name="url" style="flex:1;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:18px;user-select:text;-webkit-user-select:text;" />
         </form>
         <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
@@ -2066,27 +2072,47 @@ document.body.appendChild(radialEl);
 const RADIAL_ROOT = {
   label: 'メニュー',
   children: () => [
-    { label: '表情', icon: '😊', children: expressionItems },
-    { label: 'エモート', icon: '👋', children: emoteItems },
-    { label: '速度', icon: '🏃', children: speedItems },
-    { label: '視点', icon: '🎥', children: viewItems },
-    { label: 'その他', icon: '⚙️', children: otherItems }
+    { label: '表情', icon: 'face-smile', children: expressionItems },
+    { label: 'エモート', icon: 'hand', children: emoteItems },
+    { label: '速度', icon: 'person-running', children: speedItems },
+    { label: '視点', icon: 'video', children: viewItems },
+    { label: 'その他', icon: 'gear', children: otherItems }
   ]
 };
+// メニューのアイコン（Font Awesome の名前から fa- を除いたもの）
+const EXPRESSION_ICONS = {
+  joy: 'face-laugh-beam',
+  angry: 'face-angry',
+  sad: 'face-sad-tear',
+  surprised: 'face-surprise',
+  wink: 'face-grin-wink',
+  blink: 'face-tired',
+  jito: 'face-rolling-eyes'
+};
+const SPEED_ICONS = [
+  'person-walking',
+  'person-walking',
+  'person-walking-arrow-right',
+  'person-running',
+  'person-running'
+];
+const VIEW_ICONS = { [VIEW.FIRST]: 'eye', [VIEW.SECOND]: 'user', [VIEW.THIRD]: 'street-view' };
 function expressionItems() {
   const active = getActiveExpression();
   const list = availableExpressions().map(({ id, label }) => ({
     label,
+    icon: EXPRESSION_ICONS[id],
     active: id === active,
     run: () => setExpression(id)
   }));
   if (list.length === 0) return [{ label: '表情がありません', disabled: true }];
-  if (active) list.push({ label: '元に戻す', icon: '↺', run: () => setExpression(active) });
+  if (active) list.push({ label: '元に戻す', icon: 'rotate-left', run: () => setExpression(active) });
   return list;
 }
 function emoteItems() {
   return Object.entries(EMOTES).map(([id, e]) => ({
     label: e.label,
+    icon: e.icon,
     active: emoteState.id === id,
     run: () => playEmote(id)
   }));
@@ -2094,6 +2120,7 @@ function emoteItems() {
 function speedItems() {
   return SPEED_LEVELS.map((level, i) => ({
     label: level.label,
+    icon: SPEED_ICONS[i],
     active: speedLevel === i,
     run: () => setSpeedLevel(i)
   }));
@@ -2102,19 +2129,20 @@ function viewItems() {
   return [
     ...[VIEW.FIRST, VIEW.SECOND, VIEW.THIRD].map((mode) => ({
       label: VIEW_LABELS[mode],
+      icon: VIEW_ICONS[mode],
       active: viewMode === mode,
       run: () => setViewMode(mode)
     })),
-    { label: '写真モード', icon: '📷', run: togglePhotoMode }
+    { label: '写真モード', icon: 'camera', run: togglePhotoMode }
   ];
 }
 function otherItems() {
   return [
-    { label: sitState.active ? '立つ' : '座る', icon: '🪑', run: toggleSitKey },
-    { label: '顔の向き連動', icon: '🙂', active: headLookEnabled, run: toggleHeadLook },
-    { label: '透け眉', active: browOverlayEnabled, run: toggleBrowOverlay },
-    { label: '操作ガイド', icon: '❔', run: () => helpCard.classList.toggle('hidden') },
-    { label: 'アイテムをリセット', icon: '↺', run: resetCollectibles }
+    { label: sitState.active ? '立つ' : '座る', icon: 'chair', run: toggleSitKey },
+    { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
+    { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
+    { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
+    { label: 'アイテムをリセット', icon: 'box-open', run: resetCollectibles }
   ];
 }
 
@@ -2131,7 +2159,7 @@ function renderRadial() {
       // 上を0°として時計回りに並べる
       const rad = i * span * DEG;
       const el = createElement('button', 'radial-item', {
-        innerHTML: `<span class="radial-icon">${item.icon || ''}</span><span>${item.label}</span><kbd class="key-cap">${i + 1}</kbd>`
+        innerHTML: `<i class="radial-icon fa-solid fa-${item.icon || 'circle'}" aria-hidden="true"></i><span>${item.label}</span><kbd class="key-cap">${i + 1}</kbd>`
       });
       el.classList.toggle('is-active', Boolean(item.active));
       el.classList.toggle('is-disabled', Boolean(item.disabled));

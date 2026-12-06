@@ -20,6 +20,7 @@
       }
     }
   </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -32,17 +33,13 @@
         <span class="app-title">電研部室</span>
 
         <label class="btn btn-blue">
-          <svg class="icon" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
-          </svg>
+          <i class="icon fa-solid fa-upload" aria-hidden="true"></i>
           <span>モデル読込</span>
           <input id="avatar-file-input" type="file" multiple accept=".vrm,.glb,.gltf,.fbx,.pmx,.pmd,.zip,.unitypackage,.png,.jpg,.jpeg,.tga,.bmp,.webp,.mat,.meta,.prefab,.anim" hidden />
         </label>
 
         <label class="btn btn-indigo">
-          <svg class="icon" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-          </svg>
+          <i class="icon fa-solid fa-folder-open" aria-hidden="true"></i>
           <span>フォルダ</span>
           <input id="avatar-folder-input" type="file" webkitdirectory directory multiple hidden />
         </label>

@@ -348,8 +348,8 @@ body.photo-mode > *:not(#canvas-container):not(#photo-bar) {
     0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
 .icon {
-  width: 14px;
-  height: 14px;
+  font-size: 14px;
+  line-height: 1;
 }
 
 /* 上部 */

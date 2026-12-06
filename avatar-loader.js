@@ -581,6 +581,67 @@ async function extractUnityPackageEntries(data) {
   return results;
 }
 
+// ==========================================
+// ボーン名の読み取り
+// ツールごとに名前の付け方が違うため、接頭辞を外して単語に分け、左右と部位を読み取る。
+//   Unity Humanoid / VRChat: UpperArm_L, LowerArm_L, Hand_L, UpperLeg_L, LowerLeg_L, Spine, Chest, Neck, Head
+//   Mixamo:   mixamorig:LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg（すね）, Spine1（胸）
+//   VRoid:    J_Bip_L_UpperArm, J_Bip_L_LowerArm, J_Bip_C_Chest
+//   Rigify:   DEF-upper_arm.L, DEF-forearm.L, DEF-thigh.L, DEF-shin.L
+//   Unreal:   upperarm_l, lowerarm_l, thigh_l, calf_l, spine_01, neck_01
+//   3ds Max Biped: Bip01 L UpperArm, Bip01 L Forearm, Bip01 L Thigh, Bip01 L Calf
+//   Character Creator: CC_Base_L_Upperarm, CC_Base_L_Forearm, CC_Base_L_Thigh, CC_Base_L_Calf
+//   MMD:      左腕, 左ひじ, 左手首, 左足, 左ひざ, 上半身, 上半身2, 首, 頭
+// ==========================================
+const BONE_PREFIX =
+  /^(mixamorig\d*[:_]|j_bip_[clr]_|j_bip_|j_adj_|def[-_]|org[-_]|cc_base_|valvebiped\.|bip0?1[\s_]*|armature[|:])/i;
+function classifyBone(name) {
+  let rest = name.replace(BONE_PREFIX, '');
+  let side = null;
+  if (/左/.test(rest)) side = 'L';
+  else if (/右/.test(rest)) side = 'R';
+  rest = rest.replace(/[左右]/g, '');
+  // VRoid の J_Bip_L_ / J_Bip_R_ は接頭辞に左右が入っている
+  const vroid = /^j_bip_([lr])_/i.exec(name);
+  if (vroid) side = vroid[1].toUpperCase();
+  const tokens = rest
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[\s_.\-:|]+/)
+    .filter(Boolean)
+    .map((t) => t.toLowerCase());
+  const words = [];
+  tokens.forEach((t) => {
+    if (t === 'l' || t === 'left') side = side || 'L';
+    else if (t === 'r' || t === 'right') side = side || 'R';
+    else words.push(t);
+  });
+  return { side, key: words.join('') };
+}
+// 部位ごとの呼び名。完全に一致するものだけを使い、ねじり補助（twist）や IK などのボーンは対象にしない
+const BONE_PARTS = {
+  upperArm: ['upperarm', 'arm', 'uparm', '腕'],
+  lowerArm: ['lowerarm', 'forearm', 'elbow', 'arm2', 'ひじ'],
+  hand: ['hand', 'wrist', '手首'],
+  upperLeg: ['upperleg', 'upleg', 'thigh', '足'],
+  lowerLeg: ['lowerleg', 'calf', 'shin', 'knee', 'leg2', 'ひざ'],
+  spine: ['spine', 'spine0', 'spine00', 'spine01', '上半身'],
+  chest: ['chest', 'upperchest', 'spine1', 'spine02', '上半身2'],
+  neck: ['neck', 'neck1', 'neck01', '首'],
+  head: ['head', '頭']
+};
+// 「leg」だけの名前は、Mixamo のように太ももが「upleg」のモデルではすね、それ以外では太ももとみなす
+function boneKeyToPart(key, hasUpLeg) {
+  if (key === 'leg') return hasUpLeg ? 'lowerLeg' : 'upperLeg';
+  return Object.keys(BONE_PARTS).find((part) => BONE_PARTS[part].includes(key)) || null;
+}
+// 指の種類（3ds Max Biped は Finger0 が親指、Finger1 が人差し指）
+function fingerKind(name) {
+  const n = name.toLowerCase();
+  if (/thumb|親指|finger0/.test(n)) return 'thumb';
+  if (/index|人差|人指|finger1/.test(n)) return 'index';
+  return 'other';
+}
+
 // 自然なAポーズ（腕下ろし）適用＆歩行用ボーン抽出
 function setupNaturalPoseAndBones(root, vrm = null) {
   root.updateMatrixWorld(true);
@@ -592,103 +653,44 @@ function setupNaturalPoseAndBones(root, vrm = null) {
 
   // VRM はヒューマノイド定義の正規化ボーンを使う（軸がモデル間で揃っている）
   const vrmBone = (name) => (vrm && vrm.humanoid ? vrm.humanoid.getNormalizedBoneNode(name) : null);
-  const findBone = (patterns, vrmName) => {
+  // ボーン名から部位と左右を読み取って探す（classifyBone）。見つからなければ従来の名前のパターンで探す
+  const hasUpLeg = bones.some((b) => classifyBone(b.name).key === 'upleg');
+  const byPart = (part, side) =>
+    bones.find((b) => {
+      const info = classifyBone(b.name);
+      return info.side === side && boneKeyToPart(info.key, hasUpLeg) === part;
+    }) || null;
+  const findBone = (part, side, vrmName, patterns = []) => {
     if (vrm) return vrmBone(vrmName);
+    const found = byPart(part, side);
+    if (found) return found;
     for (const p of patterns) {
-      const found = bones.find((b) => p.test(b.name));
-      if (found) return found;
+      const match = bones.find((b) => p.test(b.name));
+      if (match) return match;
     }
     return null;
   };
 
-  const leftUpperArm = findBone(
-    [/^左腕$/, /left.*upper.*arm/i, /upper.*arm.*l\b/i, /upperarm_l/i, /\barm_l\b/i, /l_upperarm/i, /arm\.l/i],
-    'leftUpperArm'
-  );
-  const rightUpperArm = findBone(
-    [/^右腕$/, /right.*upper.*arm/i, /upper.*arm.*r\b/i, /upperarm_r/i, /\barm_r\b/i, /r_upperarm/i, /arm\.r/i],
-    'rightUpperArm'
-  );
-  const leftLowerArm = findBone(
-    [/^左ひじ$/, /left.*lower.*arm/i, /lower.*arm.*l\b/i, /forearm.*l/i, /elbow.*l/i, /lowerarm_l/i, /arm2_l/i],
-    'leftLowerArm'
-  );
-  const rightLowerArm = findBone(
-    [/^右ひじ$/, /right.*lower.*arm/i, /lower.*arm.*r\b/i, /forearm.*r/i, /elbow.*r/i, /lowerarm_r/i, /arm2_r/i],
-    'rightLowerArm'
-  );
-  const leftUpperLeg = findBone(
-    [/^左足$/, /left.*upper.*leg/i, /upper.*leg.*l\b/i, /thigh.*l/i, /\bleg_l\b/i, /upperleg_l/i, /leg\.l/i],
-    'leftUpperLeg'
-  );
-  const rightUpperLeg = findBone(
-    [/^右足$/, /right.*upper.*leg/i, /upper.*leg.*r\b/i, /thigh.*r/i, /\bleg_r\b/i, /upperleg_r/i, /leg\.r/i],
-    'rightUpperLeg'
-  );
-  const leftLowerLeg = findBone(
-    [
-      /^左ひざ$/,
-      /left.*lower.*leg/i,
-      /lower.*leg.*l\b/i,
-      /\bknee.*l/i,
-      /\bcalf.*l/i,
-      /\bshin.*l/i,
-      /lowerleg_l/i,
-      /leg2_l/i
-    ],
-    'leftLowerLeg'
-  );
-  const rightLowerLeg = findBone(
-    [
-      /^右ひざ$/,
-      /right.*lower.*leg/i,
-      /lower.*leg.*r\b/i,
-      /\bknee.*r/i,
-      /\bcalf.*r/i,
-      /\bshin.*r/i,
-      /lowerleg_r/i,
-      /leg2_r/i
-    ],
-    'rightLowerLeg'
-  );
+  const leftUpperArm = findBone('upperArm', 'L', 'leftUpperArm', [/left.*upper.*arm/i, /upperarm_l/i]);
+  const rightUpperArm = findBone('upperArm', 'R', 'rightUpperArm', [/right.*upper.*arm/i, /upperarm_r/i]);
+  const leftLowerArm = findBone('lowerArm', 'L', 'leftLowerArm', [/left.*(lower.*arm|forearm)/i, /lowerarm_l/i]);
+  const rightLowerArm = findBone('lowerArm', 'R', 'rightLowerArm', [/right.*(lower.*arm|forearm)/i, /lowerarm_r/i]);
+  const leftUpperLeg = findBone('upperLeg', 'L', 'leftUpperLeg', [/left.*(upper.*leg|thigh)/i, /upperleg_l/i]);
+  const rightUpperLeg = findBone('upperLeg', 'R', 'rightUpperLeg', [/right.*(upper.*leg|thigh)/i, /upperleg_r/i]);
+  const leftLowerLeg = findBone('lowerLeg', 'L', 'leftLowerLeg', [/left.*(lower.*leg|calf|shin)/i, /lowerleg_l/i]);
+  const rightLowerLeg = findBone('lowerLeg', 'R', 'rightLowerLeg', [/right.*(lower.*leg|calf|shin)/i, /lowerleg_r/i]);
 
   // 背骨と胸（走るときに上体を前へ傾ける）
-  const spine = findBone([/^上半身$/, /^spine$/i, /\bspine\b/i, /spine/i], 'spine');
-  const chest = findBone([/^上半身2$/, /^chest$/i, /\bchest\b/i, /^spine\.?0*[12]$/i, /chest/i], 'chest');
+  const spine = findBone('spine', null, 'spine');
+  const chest = findBone('chest', null, 'chest');
+  // 首と頭（カメラの向きに顔を向ける）
+  const neck = findBone('neck', null, 'neck');
+  const head = findBone('head', null, 'head');
   // 手首（拾う動作で指を握る、エモートで手のひらの向きを合わせる）。
   // 名前で見つからなければ、前腕の子のボーンを手首とみなす
   const childJoint = (b) => (b ? nextJoint(b) : null);
-  const rightHand =
-    findBone(
-      [
-        /^右手首$/,
-        /right.*hand$/i,
-        /^hand[._]?r$/i,
-        /hand_r\b/i,
-        /\bhand\.r\b/i,
-        /r_hand/i,
-        /wrist[._]?r\b/i,
-        /right.*wrist/i
-      ],
-      'rightHand'
-    ) || childJoint(rightLowerArm);
-  // 首と頭（カメラの向きに顔を向ける）
-  const neck = findBone([/^首$/, /^neck$/i, /\bneck\b/i, /neck/i], 'neck');
-  const head = findBone([/^頭$/, /^head$/i, /\bhead\b(?!.*(top|end))/i, /^(?!.*(top|end)).*head/i], 'head');
-  const leftHand =
-    findBone(
-      [
-        /^左手首$/,
-        /left.*hand$/i,
-        /^hand[._]?l$/i,
-        /hand_l\b/i,
-        /\bhand\.l\b/i,
-        /l_hand/i,
-        /wrist[._]?l\b/i,
-        /left.*wrist/i
-      ],
-      'leftHand'
-    ) || childJoint(leftLowerArm);
+  const rightHand = findBone('hand', 'R', 'rightHand') || childJoint(rightLowerArm);
+  const leftHand = findBone('hand', 'L', 'leftHand') || childJoint(leftLowerArm);
   debugLog(
     'rig',
     Object.fromEntries(
@@ -866,8 +868,8 @@ function collectFingerBones(hand, legBones) {
       bone: b,
       baseQuat: b.quaternion.clone(),
       axis,
-      thumb: /thumb|親指/i.test(b.name),
-      index: /index|人差|人指/i.test(b.name)
+      thumb: fingerKind(b.name) === 'thumb',
+      index: fingerKind(b.name) === 'index'
     });
   });
   debugLog('rightFingers', { hand: hand.name, method, bones: fingers.map((f) => f.bone.name) });
