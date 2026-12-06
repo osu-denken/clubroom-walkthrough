@@ -1,5 +1,5 @@
     import * as THREE from 'three';
-    import { initAvatarLoader, restoreAvatarSession, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones, browOverlays, avatarHeight } from './avatar-loader.js';
+    import { initAvatarLoader, restoreAvatarSession, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones, browOverlays, avatarHeight, availableExpressions, getActiveExpression, setExpression, updateExpression } from './avatar-loader.js';
     import { roomGroup, seats, monitorScreens, wallSides, ROOM_H, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z, halfW, halfD, worldMinZ, worldMaxZ } from './room.js';
     import INSPECTABLES from './data/inspectables.json' with { type: 'json' };
     import COLLECTIBLE_DATA from './data/collectibles.json' with { type: 'json' };
@@ -196,6 +196,10 @@
     initAvatarLoader({ scene, camera, renderer, playerGroup, debugLog, DEBUG, showToast });
 
     let browOverlayEnabled = false; // 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
+    function toggleBrowOverlay() {
+      browOverlayEnabled = !browOverlayEnabled;
+      showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
+    }
     // 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
     function updateBrowOverlays() {
       if (browOverlays.length === 0) return;
@@ -409,6 +413,11 @@
       isDraggingLook = false;
     });
     window.addEventListener('pointermove', (e) => {
+      // 円形メニューを開いている間は、マウスの動きで項目を選ぶ
+      if (radial.open) {
+        moveRadialCursor(e);
+        return;
+      }
       if (document.pointerLockElement === renderer.domElement) {
         rotateLook(e.movementX, e.movementY, LOOK_SENSITIVITY_LOCKED);
         return;
@@ -502,6 +511,7 @@
     // キー操作（移動の WASD・矢印・Shift は animate() で keys を参照する）
     // Esc は、いちばん手前に開いているものを1つだけ閉じる
     function onEscape() {
+      if (radial.open) return radialBack();
       if (monitorOpen && monitorFullscreen) return setMonitorFullscreen(false);
       if (monitorOpen) return closeMonitor();
       if (photoMode) return togglePhotoMode();
@@ -516,10 +526,8 @@
       KeyE: runAction,
       KeyC: toggleSitKey,
       KeyP: togglePhotoMode,
-      KeyB: () => {
-        browOverlayEnabled = !browOverlayEnabled;
-        showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
-      },
+      KeyR: toggleRadialMenu,
+      KeyB: toggleBrowOverlay,
       Escape: onEscape
     };
     window.addEventListener('keydown', (e) => {
@@ -555,6 +563,26 @@
     });
 
     const PLAYER_RADIUS = 0.26;
+    // 移動速度（m/s）。アクションメニューの「速度」で選ぶ。
+    // Shift を押している間は走る（通常は「小走り」、小走り以上を選んでいるときは「走る」）
+    const SPEED_LEVELS = [
+      { label: 'ゆっくり歩く', speed: 1.0 },
+      { label: '歩く', speed: 1.6 },
+      { label: '早歩き', speed: 2.15 },
+      { label: '小走り', speed: 3.0 },
+      { label: '走る', speed: 4.2 }
+    ];
+    let speedLevel = 2;
+    const WALK_SPEED = SPEED_LEVELS[2].speed;
+    function setSpeedLevel(i) {
+      speedLevel = i;
+      showToast(`速度: ${SPEED_LEVELS[i].label}`);
+    }
+    function currentMoveSpeed() {
+      const shift = keys['ShiftLeft'] || keys['ShiftRight'];
+      const level = shift ? (speedLevel < 3 ? 3 : 4) : speedLevel;
+      return SPEED_LEVELS[level].speed;
+    }
     // 壁と什器にめり込んだ位置を、めり込みの最も浅い方向へ押し戻す
     function resolveCollisions(pos) {
       const r = PLAYER_RADIUS;
@@ -611,7 +639,7 @@
         return false;
       }
       tmpMove.divideScalar(Math.max(moveLen, 1));
-      const speed = (keys['ShiftLeft'] ? 3.4 : 2.15) * Math.min(moveLen, 1);
+      const speed = currentMoveSpeed() * Math.min(moveLen, 1);
       playerGroup.position.addScaledVector(tmpMove, speed * dt);
       resolveCollisions(playerGroup.position);
 
@@ -619,8 +647,7 @@
       const targetRot = viewMode === VIEW.FIRST ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);
       playerGroup.rotation.y += wrapAngle(targetRot - playerGroup.rotation.y) * Math.min(1, dt * 12);
 
-      // 歩幅約1.4 m で1周期とし、移動速度に合わせて足を運ぶ
-      walkCycle += dt * speed * (Math.PI * 2 / 1.4);
+      advanceGait(dt, speed);
       return true;
     }
 
@@ -636,45 +663,206 @@
       tmpSwingQuat.setFromAxisAngle(entry.axis, angle);
       entry.bone.quaternion.copy(entry.baseQuat).premultiply(tmpSwingQuat);
     }
-    // 屈曲（前へ振る）を正とする。体の +X 軸まわりでは前方が負の回転になる
-    function applyBodyPose(phase, walkAmt, sitAmt) {
+    // 歩行周期（足が着いた瞬間を0、次に同じ足が着く瞬間を1とする）ごとの関節角度。屈曲（前へ振る）を正とする。
+    // 歩行: 股関節は接地時に約25°屈曲し、蹴り出しで約10°伸展、膝は遊脚期に最大約60°
+    // 走行: 立脚期は周期の約35%と短く、その後は両足が浮く。股関節は遊脚期に約40°（小走り）〜60°（走る）屈曲し、
+    //       膝は遊脚期の中ごろに約90〜110°曲がる。肘は約90°に曲げたまま、肩から腕を振る
+    const GAIT_KEYS = {
+      walk: {
+        hip: [[0, 25], [0.5, -10], [0.62, -5], [0.85, 30], [1, 25]],
+        knee: [[0, 5], [0.15, 15], [0.4, 5], [0.72, 60], [0.97, 5], [1, 5]]
+      },
+      run: {
+        hip: [[0, 28], [0.35, -12], [0.55, 15], [0.85, 'peak'], [1, 28]],
+        knee: [[0, 22], [0.15, 40], [0.35, 15], [0.6, 'peak'], [0.92, 30], [1, 22]]
+      }
+    };
+    // キーフレームの間を滑らかに補間する。'peak' の箇所は、速さに応じた最大値に置き換える
+    function sampleGait(keysList, u, peak) {
+      for (let i = 1; i < keysList.length; i++) {
+        const [u1, v1] = keysList[i];
+        if (u <= u1) {
+          const [u0, v0] = keysList[i - 1];
+          const k = THREE.MathUtils.smoothstep((u - u0) / (u1 - u0), 0, 1);
+          const a = v0 === 'peak' ? peak : v0;
+          const b = v1 === 'peak' ? peak : v1;
+          return THREE.MathUtils.lerp(a, b, k);
+        }
+      }
+      return keysList[keysList.length - 1][1];
+    }
+    // runAmt: 0 で歩行、1 で走行。sprintAmt: 走行の強さ（小走り 0 〜 全力 1）
+    function legAngles(u, runAmt, sprintAmt) {
+      const hipPeak = THREE.MathUtils.lerp(42, 60, sprintAmt);
+      const kneePeak = THREE.MathUtils.lerp(90, 110, sprintAmt);
+      const hip = THREE.MathUtils.lerp(sampleGait(GAIT_KEYS.walk.hip, u, 0), sampleGait(GAIT_KEYS.run.hip, u, hipPeak), runAmt);
+      const knee = THREE.MathUtils.lerp(sampleGait(GAIT_KEYS.walk.knee, u, 0), sampleGait(GAIT_KEYS.run.knee, u, kneePeak), runAmt);
+      return { hip: hip * DEG, knee: knee * DEG };
+    }
+    function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
       const rig = riggedBones || (!currentVrm ? defaultAvatarParts : null);
       if (!rig) return;
-      const legPhase = (p) => {
-        const hip = (10 + 18 * Math.sin(p)) * DEG; // -8°〜+28°
-        // 脚が前へ振り出される区間（遊脚期）で膝を大きく曲げる
-        const swingPhase = Math.max(0, Math.cos(p - 0.4));
-        const knee = (6 + 52 * swingPhase * swingPhase) * DEG;
-        return { hip, knee };
-      };
-      const l = legPhase(phase);
-      const r = legPhase(phase + Math.PI);
-      // 腕は同じ側の脚と逆位相で前後に振る
-      const armL = -14 * DEG * Math.sin(phase);
+      const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
+      const l = legAngles(u, runAmt, sprintAmt);
+      const r = legAngles((u + 0.5) % 1, runAmt, sprintAmt);
+      // 腕は反対側の脚と同じ向きに振る（左脚が後ろへ蹴り出すときに左腕が前）
+      // 小走りでは腕を小さく振り、全力に近づくほど大きく振る
+      const armAmp = THREE.MathUtils.lerp(14, THREE.MathUtils.lerp(16, 42, sprintAmt), runAmt) * DEG;
+      const armL = armAmp * Math.cos(Math.PI * 2 * (u - 0.45));
       const armR = -armL;
+      const elbow = THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(75, 90, sprintAmt), runAmt) * DEG;
+      const rest = 6 * DEG * (1 - walkAmt) * (1 - sitAmt);
 
       const mix = (walk, sit) => THREE.MathUtils.lerp(walk * walkAmt, sit, sitAmt);
       setJoint(rig.leftUpperLeg, -mix(l.hip, 88 * DEG));
       setJoint(rig.rightUpperLeg, -mix(r.hip, 88 * DEG));
       setJoint(rig.leftLowerLeg, mix(l.knee, 90 * DEG));
       setJoint(rig.rightLowerLeg, mix(r.knee, 90 * DEG));
-      setJoint(rig.leftUpperArm, -mix(armL, 22 * DEG));
-      setJoint(rig.rightUpperArm, -mix(armR, 22 * DEG));
       // 肘は歩行中も軽く曲げ、座ると手を膝に置く程度に曲げる
-      setJoint(rig.leftLowerArm, -mix(12 * DEG + Math.max(0, armL) * 0.8, 45 * DEG) - 6 * DEG * (1 - walkAmt) * (1 - sitAmt));
-      setJoint(rig.rightLowerArm, -mix(12 * DEG + Math.max(0, armR) * 0.8, 45 * DEG) - 6 * DEG * (1 - walkAmt) * (1 - sitAmt));
+      const arms = {
+        leftUpper: mix(armL, 22 * DEG),
+        rightUpper: mix(armR, 22 * DEG),
+        leftLower: mix(elbow + Math.max(0, armL) * 0.5, 45 * DEG) + rest,
+        rightLower: mix(elbow + Math.max(0, armR) * 0.5, 45 * DEG) + rest
+      };
+      blendEmoteArms(arms);
+      setJoint(rig.leftUpperArm, -arms.leftUpper);
+      setJoint(rig.rightUpperArm, -arms.rightUpper);
+      setJoint(rig.leftLowerArm, -arms.leftLower);
+      setJoint(rig.rightLowerArm, -arms.rightLower);
 
-      // 両脚支持期で低く、片脚支持期で高くなる上下動（約1.5 cm）
-      if (currentAvatarRoot) {
-        currentAvatarRoot.position.y = -0.015 * walkAmt * (1 - sitAmt) * Math.abs(Math.cos(phase));
+      if (!currentAvatarRoot) return;
+      // 上下動: 歩行は両脚支持期（u=0, 0.5）で低く、走行は立脚期の中ごろ（u≈0.17）で低く、両足が浮く間に高い
+      const low = THREE.MathUtils.lerp(0, 0.17, runAmt);
+      const amp = THREE.MathUtils.lerp(0.015, THREE.MathUtils.lerp(0.035, 0.05, sprintAmt), runAmt);
+      const dip = (1 + Math.cos(Math.PI * 4 * (u - low))) / 2;
+      currentAvatarRoot.position.y = -amp * walkAmt * (1 - sitAmt) * dip;
+      // 走るときは上体を前へ傾ける（小走り約4°、全力約14°）。
+      // 背骨のボーンがあれば背中を曲げ、体全体は少しだけ傾ける。なければ体全体を傾ける
+      const lean = THREE.MathUtils.lerp(4, 14, sprintAmt) * DEG * runAmt * walkAmt * (1 - sitAmt);
+      if (rig.spine) setJoint(rig.spine, -lean * 0.75);
+      currentAvatarRoot.rotation.x = rig.spine ? lean * 0.3 : lean * 0.8;
+    }
+
+    // エモート（腕の動き）。角度は前へ振る向きを正とし、時間 t（秒）で動かす
+    const EMOTES = {
+      wave: { label: '手を振る', duration: 2.6, arms: (t) => ({ rightUpper: 150, rightLower: 35 + 28 * Math.sin(t * 11) }) },
+      cheer: { label: 'バンザイ', duration: 2.2, arms: (t) => ({ leftUpper: 165 + 8 * Math.sin(t * 9), rightUpper: 165 + 8 * Math.sin(t * 9), leftLower: 10, rightLower: 10 }) },
+      point: { label: '指さす', duration: 2.4, arms: () => ({ rightUpper: 85, rightLower: 4 }) },
+      clap: { label: '拍手', duration: 2.4, arms: (t) => ({ leftUpper: 48, rightUpper: 48, leftLower: 72 + 22 * Math.sin(t * 16), rightLower: 72 + 22 * Math.sin(t * 16) }) }
+    };
+    const emoteState = { id: null, t: 0, blend: 0 };
+    function playEmote(id) {
+      emoteState.id = id;
+      emoteState.t = 0;
+    }
+    // 始めと終わりは0.25秒かけて通常の腕の動きと混ぜる
+    function updateEmote(dt) {
+      if (!emoteState.id) return;
+      emoteState.t += dt;
+      const { duration } = EMOTES[emoteState.id];
+      emoteState.blend = Math.min(1, emoteState.t / 0.25, (duration - emoteState.t) / 0.25);
+      if (emoteState.t >= duration) {
+        emoteState.id = null;
+        emoteState.blend = 0;
       }
+    }
+    function blendEmoteArms(arms) {
+      if (!emoteState.id) return;
+      const pose = EMOTES[emoteState.id].arms(emoteState.t);
+      Object.entries(pose).forEach(([joint, deg]) => {
+        arms[joint] = THREE.MathUtils.lerp(arms[joint], deg * DEG, emoteState.blend);
+      });
     }
 
     let walkCycle = 0; // 歩行の位相（ラジアン）
     let walkBlend = 0; // 歩行ポーズの強さ（0: 静止 〜 1: 歩行）
+    let runBlend = 0; // 走行ポーズの強さ（0: 歩行 〜 1: 走行）
+    let sprintBlend = 0; // 走行の強さ（0: 小走り 〜 1: 全力）
+    let gaitSpeed = 0; // 直近の移動速度（m/s）
 
-    const sitState = { active: false, seat: null, blend: 0, from: new THREE.Vector3(), fromYaw: 0, to: new THREE.Vector3() };
+    // 1周期（2歩）で進む距離は速いほど長くなる。片足が着くたびに足音を鳴らす
+    function advanceGait(dt, speed) {
+      gaitSpeed = speed;
+      const stride = 0.9 + 0.4 * speed;
+      const before = Math.floor(walkCycle / Math.PI);
+      walkCycle += dt * speed * (Math.PI * 2 / stride);
+      const after = Math.floor(walkCycle / Math.PI);
+      if (after !== before) playFootstep(runBlend, after % 2 === 0 ? -1 : 1);
+    }
+
+    // 足音（音声ファイルを使わず、ノイズを加工して鳴らす）。
+    // 歩行は「かかと → つま先」の2音、走行は前足部で着く1音にする
+    let audioCtx = null;
+    let noiseBuffer = null;
+    function getAudio() {
+      if (!audioCtx) {
+        audioCtx = new AudioContext();
+        noiseBuffer = audioCtx.createBuffer(1, Math.round(audioCtx.sampleRate * 0.3), audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        // 高音が強すぎないよう、白色ノイズを軽くならす
+        let last = 0;
+        for (let i = 0; i < data.length; i++) {
+          last = last * 0.6 + (Math.random() * 2 - 1) * 0.4;
+          data[i] = last;
+        }
+      }
+      return audioCtx;
+    }
+    // ブラウザは操作があるまで音を出せないため、最初の操作で音声を有効にする
+    ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, () => {
+      const ctx = getAudio();
+      if (ctx.state === 'suspended') ctx.resume();
+    }, { once: true }));
+    // 1回の接地音（低い「トッ」と、靴底の短い「カッ」を重ねる）
+    function footImpact(when, gain, pan, bright) {
+      const out = audioCtx.createStereoPanner();
+      out.pan.value = pan;
+      out.connect(audioCtx.destination);
+      const layers = [
+        { type: 'lowpass', freq: 260 + 80 * bright, q: 0.7, level: gain, decay: 0.07 },
+        { type: 'bandpass', freq: 1800 + 1200 * bright, q: 0.9, level: gain * 0.35, decay: 0.025 }
+      ];
+      layers.forEach(({ type, freq, q, level, decay }) => {
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        src.playbackRate.value = 0.9 + Math.random() * 0.2;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = freq * (0.9 + Math.random() * 0.2);
+        filter.Q.value = q;
+        const env = audioCtx.createGain();
+        env.gain.setValueAtTime(0, when);
+        env.gain.linearRampToValueAtTime(level, when + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0005, when + decay);
+        src.connect(filter).connect(env).connect(out);
+        src.start(when, Math.random() * 0.1);
+        src.stop(when + decay + 0.02);
+      });
+    }
+    function playFootstep(runAmt, side) {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const volume = THREE.MathUtils.lerp(0.35, 0.6, runAmt) * (0.85 + Math.random() * 0.3);
+      const pan = side * 0.15;
+      if (runAmt > 0.5) {
+        footImpact(now, volume, pan, 1);
+        return;
+      }
+      footImpact(now, volume, pan, 0);
+      footImpact(now + 0.05 + Math.random() * 0.02, volume * 0.45, pan, 0.5);
+    }
+
+    // 座る動作は「椅子の前まで歩く → 振り向く → 腰を下ろす」、立つ動作は「立ち上がる」の順に進める
+    // phase: none（立っている）/ approach / turn / lower / seated / rise
+    const sitState = {
+      active: false, phase: 'none', seat: null, blend: 0, t: 0,
+      front: new THREE.Vector3(), seatPos: new THREE.Vector3()
+    };
     const SIT_RANGE = 0.9;
+    const SIT_FRONT = 0.42; // 椅子の前で振り向く位置（座面中心からの距離）
+    const SIT_DURATION = 0.9;
+    const RISE_DURATION = 0.75;
     const btnSit = document.getElementById('btn-sit');
     const btnSitSub = document.getElementById('btn-sit-sub');
 
@@ -696,29 +884,27 @@
     }
     function sitDown(seat) {
       sitState.active = true;
+      sitState.phase = 'approach';
       sitState.seat = seat;
-      sitState.from.copy(playerGroup.position);
-      sitState.fromYaw = playerGroup.rotation.y;
+      sitState.front.set(seat.x + Math.sin(seat.faceYaw) * SIT_FRONT, 0, seat.wz + Math.cos(seat.faceYaw) * SIT_FRONT);
+      // 机の下に入り込まないよう、振り向く位置は当たり判定の外に置く
+      resolveCollisions(sitState.front);
       // 股関節を座面中心より少し背もたれ寄りに置き、太ももの厚み分だけ浮かせる
       const back = 0.05;
-      sitState.to.set(
+      sitState.seatPos.set(
         seat.x - Math.sin(seat.faceYaw) * back,
         seat.seatY + 0.07 - currentHipY(),
         seat.wz - Math.cos(seat.faceYaw) * back
       );
     }
     function standUp() {
-      if (!sitState.active) return;
-      const seat = sitState.seat;
+      if (sitState.phase !== 'seated' && sitState.phase !== 'lower') return;
+      sitState.phase = 'rise';
+      sitState.t = 0;
+    }
+    function cancelSit() {
       sitState.active = false;
-      // 椅子の前へ立ち上がる
-      sitState.from.copy(playerGroup.position);
-      sitState.to.set(
-        seat.x + Math.sin(seat.faceYaw) * 0.45,
-        0,
-        seat.wz + Math.cos(seat.faceYaw) * 0.45
-      );
-      resolveCollisions(sitState.to);
+      sitState.phase = 'none';
     }
     function toggleSitKey() {
       if (uiModal) return;
@@ -730,26 +916,68 @@
       if (seat) sitDown(seat);
       else showToast('近くに椅子がありません');
     }
+    function turnToward(yaw, dt, rate) {
+      const diff = wrapAngle(yaw - playerGroup.rotation.y);
+      playerGroup.rotation.y += diff * Math.min(1, dt * rate);
+      return Math.abs(diff);
+    }
+    // 腰の高さと前後位置を別々の曲線で動かす（先にお尻を後ろへ引き、そのあと腰を落とす）
+    function placeOnSitCurve(t) {
+      const back = THREE.MathUtils.smootherstep(t, 0, 0.7);
+      const down = THREE.MathUtils.smootherstep(t, 0.15, 1);
+      playerGroup.position.x = THREE.MathUtils.lerp(sitState.front.x, sitState.seatPos.x, back);
+      playerGroup.position.z = THREE.MathUtils.lerp(sitState.front.z, sitState.seatPos.z, back);
+      playerGroup.position.y = THREE.MathUtils.lerp(0, sitState.seatPos.y, down);
+      sitState.blend = THREE.MathUtils.smootherstep(t, 0, 0.85);
+    }
 
+    // 座る・立つ動作を進める。歩いて椅子へ向かっている間は true を返す（歩行ポーズに使う）
     function updateSitting(dt, wantsToMove) {
-      if (sitState.active && wantsToMove && sitState.blend > 0.95) standUp();
-      const target = sitState.active ? 1 : 0;
-      const prev = sitState.blend;
-      sitState.blend = THREE.MathUtils.damp(sitState.blend, target, 7, dt);
-      if (Math.abs(sitState.blend - target) < 0.002) sitState.blend = target;
-      if (prev !== sitState.blend || sitState.active) {
-        // 座る/立つ動作中は、開始位置から目標位置へ補間する
-        const t = sitState.active ? sitState.blend : 1 - sitState.blend;
-        if (sitState.active || sitState.blend > 0) {
-          playerGroup.position.lerpVectors(sitState.from, sitState.to, Math.min(1, t * 1.15));
-        } else {
-          playerGroup.position.copy(sitState.to);
+      let walking = false;
+      switch (sitState.phase) {
+        case 'approach': {
+          // 移動の入力があれば座るのをやめる
+          if (wantsToMove) { cancelSit(); break; }
+          const dx = sitState.front.x - playerGroup.position.x;
+          const dz = sitState.front.z - playerGroup.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.03) { sitState.phase = 'turn'; break; }
+          const step = Math.min(dist, WALK_SPEED * 0.7 * dt);
+          playerGroup.position.x += (dx / dist) * step;
+          playerGroup.position.z += (dz / dist) * step;
+          turnToward(Math.atan2(dx, dz), dt, 12);
+          advanceGait(dt, WALK_SPEED * 0.7);
+          walking = true;
+          break;
         }
-        if (sitState.active) {
-          playerGroup.rotation.y += wrapAngle(sitState.seat.faceYaw - playerGroup.rotation.y) * Math.min(1, dt * 10);
-        }
+        case 'turn':
+          if (wantsToMove) { cancelSit(); break; }
+          if (turnToward(sitState.seat.faceYaw, dt, 9) < 0.06) {
+            sitState.phase = 'lower';
+            sitState.t = 0;
+          }
+          break;
+        case 'lower':
+          sitState.t = Math.min(1, sitState.t + dt / SIT_DURATION);
+          turnToward(sitState.seat.faceYaw, dt, 10);
+          placeOnSitCurve(sitState.t);
+          if (sitState.t >= 1) sitState.phase = 'seated';
+          break;
+        case 'seated':
+          if (wantsToMove) standUp();
+          break;
+        case 'rise':
+          sitState.t = Math.min(1, sitState.t + dt / RISE_DURATION);
+          placeOnSitCurve(1 - sitState.t);
+          if (sitState.t >= 1) {
+            playerGroup.position.set(sitState.front.x, 0, sitState.front.z);
+            sitState.blend = 0;
+            cancelSit();
+          }
+          break;
       }
       updateInteraction();
+      return walking;
     }
 
     // ==========================================
@@ -836,7 +1064,7 @@
     ];
     const MONITOR_ACTION = { verb: 'モニターを見る', name: '', run: openMonitor };
     function findAction() {
-      if (sitState.active) return sitState.seat.hasMonitor ? MONITOR_ACTION : null;
+      if (sitState.active) return sitState.phase === 'seated' && sitState.seat.hasMonitor ? MONITOR_ACTION : null;
       let best = null;
       let bestD = ACTION_RANGE;
       for (const action of actionTargets) {
@@ -871,7 +1099,7 @@
         btnSit.classList.toggle('hidden', !currentAction);
       }
       // 座っている間は「立つ」も出す
-      const showStand = sitState.active && !uiModal;
+      const showStand = sitState.phase === 'seated' && !uiModal;
       if (btnSitSub.classList.contains('hidden') === showStand) btnSitSub.classList.toggle('hidden', !showStand);
       // 離れたら説明カードを閉じる
       if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
@@ -1221,7 +1449,192 @@
     document.getElementById('btn-photo').addEventListener('click', togglePhotoMode);
 
     // ==========================================
-    // 10. メインループ
+    // 10. アクションメニュー（[R]: VRChat のような円形メニュー）
+    // マウスを動かした方向の項目が選ばれ、クリックで決定する。数字キーでも選べる。
+    // 中央（または右クリック・Esc・Backspace）で1つ前の階層へ戻り、最上位では閉じる
+    // ==========================================
+    const RADIAL_DEADZONE = 40; // 中央からこの距離（px）までは何も選ばない
+    const RADIAL_RADIUS = 150;
+    const radial = { open: false, relock: false, path: [], items: [], hover: -1, cursor: { x: 0, y: 0 } };
+    const radialEl = createElement('div', 'hidden', { id: 'radial-menu' });
+    const radialHighlight = createElement('div', 'radial-highlight');
+    const radialItemsEl = createElement('div', 'radial-items');
+    const radialCenter = createElement('button', 'radial-center');
+    const radialCursor = createElement('div', 'radial-cursor');
+    radialEl.append(radialHighlight, radialItemsEl, radialCenter, radialCursor);
+    document.body.appendChild(radialEl);
+
+    // 階層ごとの項目。children は開くたびに作る（アバターや状態で中身が変わるため）
+    const RADIAL_ROOT = {
+      label: 'メニュー',
+      children: () => [
+        { label: '表情', icon: '😊', children: expressionItems },
+        { label: 'エモート', icon: '👋', children: emoteItems },
+        { label: '速度', icon: '🏃', children: speedItems },
+        { label: '視点', icon: '🎥', children: viewItems },
+        { label: 'その他', icon: '⚙️', children: otherItems }
+      ]
+    };
+    function expressionItems() {
+      const active = getActiveExpression();
+      const list = availableExpressions().map(({ id, label }) => ({ label, active: id === active, run: () => setExpression(id) }));
+      if (list.length === 0) return [{ label: '表情がありません', disabled: true }];
+      if (active) list.push({ label: '元に戻す', icon: '↺', run: () => setExpression(active) });
+      return list;
+    }
+    function emoteItems() {
+      return Object.entries(EMOTES).map(([id, e]) => ({ label: e.label, active: emoteState.id === id, run: () => playEmote(id) }));
+    }
+    function speedItems() {
+      return SPEED_LEVELS.map((level, i) => ({ label: level.label, active: speedLevel === i, run: () => setSpeedLevel(i) }));
+    }
+    function viewItems() {
+      return [
+        ...[VIEW.FIRST, VIEW.SECOND, VIEW.THIRD].map((mode) => ({ label: VIEW_LABELS[mode], active: viewMode === mode, run: () => setViewMode(mode) })),
+        { label: '写真モード', icon: '📷', run: togglePhotoMode }
+      ];
+    }
+    function otherItems() {
+      return [
+        { label: sitState.active ? '立つ' : '座る', icon: '🪑', run: toggleSitKey },
+        { label: '透け眉', active: browOverlayEnabled, run: toggleBrowOverlay },
+        { label: '操作ガイド', icon: '❔', run: () => helpCard.classList.toggle('hidden') }
+      ];
+    }
+
+    function radialLevel() {
+      return radial.path[radial.path.length - 1];
+    }
+    function renderRadial() {
+      const level = radialLevel();
+      radial.items = level.children();
+      radial.hover = -1;
+      const span = 360 / radial.items.length;
+      radialItemsEl.replaceChildren(...radial.items.map((item, i) => {
+        // 上を0°として時計回りに並べる
+        const rad = (i * span) * DEG;
+        const el = createElement('button', 'radial-item', { innerHTML: `<span class="radial-icon">${item.icon || ''}</span><span>${item.label}</span><kbd class="key-cap">${i + 1}</kbd>` });
+        el.classList.toggle('is-active', Boolean(item.active));
+        el.classList.toggle('is-disabled', Boolean(item.disabled));
+        el.style.left = `${50 + 34 * Math.sin(rad)}%`;
+        el.style.top = `${50 - 34 * Math.cos(rad)}%`;
+        el.addEventListener('pointerenter', () => setRadialHover(i));
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          chooseRadialItem(i);
+        });
+        return el;
+      }));
+      radialCenter.textContent = radial.path.length > 1 ? '戻る' : '閉じる';
+      radialCenter.title = level.label;
+      setRadialHover(-1);
+    }
+    function setRadialHover(i) {
+      radial.hover = i;
+      [...radialItemsEl.children].forEach((el, j) => el.classList.toggle('is-hover', j === i));
+      radialHighlight.style.display = i < 0 ? 'none' : 'block';
+      if (i < 0) return;
+      const span = 360 / radial.items.length;
+      radialHighlight.style.setProperty('--from', `${i * span - span / 2}deg`);
+      radialHighlight.style.setProperty('--span', `${span}deg`);
+    }
+
+    // 開いている間はポインターロックを外す（Esc でロック解除ではなくメニューの「戻る」になるように）。
+    // 閉じるときに元の状態へ戻す
+    function openRadialMenu() {
+      if (photoMode || monitorOpen) return;
+      radial.relock = document.pointerLockElement === renderer.domElement;
+      if (radial.relock) document.exitPointerLock();
+      radial.open = true;
+      radial.path = [RADIAL_ROOT];
+      radial.cursor = { x: 0, y: 0 };
+      radialCursor.style.transform = 'translate(-50%, -50%)';
+      renderRadial();
+      radialEl.classList.remove('hidden');
+    }
+    function closeRadialMenu() {
+      radial.open = false;
+      radialEl.classList.add('hidden');
+      if (radial.relock && renderer.domElement.requestPointerLock) {
+        const req = renderer.domElement.requestPointerLock();
+        if (req && req.catch) req.catch(() => {});
+      }
+      radial.relock = false;
+    }
+    function toggleRadialMenu() {
+      if (radial.open) closeRadialMenu();
+      else openRadialMenu();
+    }
+    function radialBack() {
+      if (radial.path.length <= 1) return closeRadialMenu();
+      radial.path.pop();
+      renderRadial();
+    }
+    function chooseRadialItem(i) {
+      const item = radial.items[i];
+      if (!item || item.disabled) return;
+      if (item.children) {
+        radial.path.push(item);
+        radial.cursor = { x: 0, y: 0 };
+        renderRadial();
+        return;
+      }
+      closeRadialMenu();
+      item.run();
+    }
+
+    // メニューの中心からのマウスの方向で、選ぶ項目を決める
+    function moveRadialCursor(e) {
+      if (e.pointerType !== 'mouse') return;
+      const rect = radialItemsEl.getBoundingClientRect();
+      radial.cursor.x = e.clientX - (rect.left + rect.width / 2);
+      radial.cursor.y = e.clientY - (rect.top + rect.height / 2);
+      const len = Math.hypot(radial.cursor.x, radial.cursor.y);
+      if (len > RADIAL_RADIUS) {
+        radial.cursor.x *= RADIAL_RADIUS / len;
+        radial.cursor.y *= RADIAL_RADIUS / len;
+      }
+      radialCursor.style.transform = `translate(calc(-50% + ${radial.cursor.x}px), calc(-50% + ${radial.cursor.y}px))`;
+      if (len < RADIAL_DEADZONE) return setRadialHover(-1);
+      const angle = (Math.atan2(radial.cursor.x, -radial.cursor.y) / DEG + 360) % 360;
+      const span = 360 / radial.items.length;
+      setRadialHover(Math.round(angle / span) % radial.items.length);
+    }
+
+    // 項目の上でなくても、選んでいる方向の項目をクリックで決定する
+    radialEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('.radial-item, .radial-center')) return;
+      e.preventDefault();
+      if (radial.hover >= 0) chooseRadialItem(radial.hover);
+      else closeRadialMenu();
+    });
+    radialEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      radialBack();
+    });
+    radialCenter.addEventListener('click', (e) => {
+      e.stopPropagation();
+      radialBack();
+    });
+    ['pointerdown', 'touchstart'].forEach((ev) => radialEl.addEventListener(ev, (e) => e.stopPropagation()));
+    document.getElementById('btn-action-menu').addEventListener('click', toggleRadialMenu);
+
+    // 開いている間は、数字キーで項目を選び、Backspace で戻る（視点切替の数字キーより先に処理する）
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || !radial.open) return;
+      if (e.code === 'Backspace') {
+        e.stopImmediatePropagation();
+        radialBack();
+        return;
+      }
+      const match = /^Digit([1-9])$/.exec(e.code);
+      if (!match) return;
+      e.stopImmediatePropagation();
+      chooseRadialItem(Number(match[1]) - 1);
+    }, true);
+
+    // ==========================================
+    // 11. メインループ
     // ==========================================
     const clock = new THREE.Clock();
 
@@ -1230,12 +1643,19 @@
       const dt = Math.min(clock.getDelta(), 0.05);
 
       const isMoving = updatePlayerMovement(dt, readMoveInput());
-      updateSitting(dt, isMoving);
+      const walkingToSeat = updateSitting(dt, isMoving);
       updateCollectibles(clock.elapsedTime);
 
-      // 歩行の振り幅は急に0へ戻さず、滑らかに増減させる
-      walkBlend = THREE.MathUtils.damp(walkBlend, isMoving ? 1 : 0, 10, dt);
-      applyBodyPose(walkCycle, walkBlend, sitState.blend);
+      // 歩行・走行の振り幅は急に切り替えず、滑らかに増減させる
+      const walking = sitState.active ? walkingToSeat : isMoving;
+      walkBlend = THREE.MathUtils.damp(walkBlend, walking ? 1 : 0, 10, dt);
+      // 速度が小走り（約2.6 m/s）を超えたら走るフォームにする
+      const speedNow = walking ? gaitSpeed : 0;
+      runBlend = THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt);
+      sprintBlend = THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt);
+      applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend);
+      updateExpression(dt);
+      updateEmote(dt);
       if (currentVrm) currentVrm.update(dt);
 
       updateCamera(dt);

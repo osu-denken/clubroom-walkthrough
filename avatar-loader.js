@@ -87,6 +87,7 @@ const btnCycleClothTex = document.getElementById('btn-cycle-cloth-tex');
 
 
 function clearCustomModel() {
+  collectExpressions(null, null);
   if (currentVrm) {
     VRMUtils.deepDispose(currentVrm.scene);
     currentVrm = null;
@@ -592,6 +593,9 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     /^右ひざ$/, /right.*lower.*leg/i, /lower.*leg.*r\b/i, /\bknee.*r/i, /\bcalf.*r/i, /\bshin.*r/i, /lowerleg_r/i, /leg2_r/i
   ], 'rightLowerLeg');
 
+  // 背骨（走るときに上体を前へ傾ける）
+  const spine = findBone([/^上半身$/, /^spine$/i, /spine/i, /spine/i], 'spine');
+
   // Tポーズ（横向き腕）を検出して体側へ自然に下げる
   const relaxArm = (armBone, lowerArmBone) => {
     if (!armBone || !armBone.parent) return;
@@ -646,6 +650,7 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     rightUpperLeg: storeBase(rightUpperLeg),
     leftLowerLeg: storeBase(leftLowerLeg),
     rightLowerLeg: storeBase(rightLowerLeg),
+    spine: storeBase(spine),
     hipY: 0
   };
 }
@@ -863,6 +868,97 @@ function buildSymmetricBrowGeometry(geo, materialIndices) {
 }
 
 // ==========================================
+// 表情（[R] のメニューから切り替える）
+// VRChat のアバターには表情ごとのシェイプキーがあるため、名前から表情の種類を推定する。
+// VRM は Expression（happy など）をそのまま使う
+// ==========================================
+const EXPRESSION_PRESETS = [
+  { id: 'joy', label: '笑顔', vrm: 'happy', pattern: /笑|にこ|ニコ|smile|joy|happy|fun|egao/i },
+  { id: 'angry', label: '怒り', vrm: 'angry', pattern: /怒|angry|ikari/i },
+  { id: 'sad', label: '悲しみ', vrm: 'sad', pattern: /悲|困|泣|sad|sorrow|cry|komari/i },
+  { id: 'surprised', label: '驚き', vrm: 'surprised', pattern: /驚|びっくり|ビックリ|surprise|odoroki/i },
+  { id: 'wink', label: 'ウィンク', vrm: 'blinkLeft', pattern: /ウィンク|ｳｨﾝｸ|wink/i, single: true },
+  { id: 'blink', label: '目を閉じる', vrm: 'blink', pattern: /まばたき|瞬き|blink|eyes?_?close/i },
+  { id: 'jito', label: 'ジト目', vrm: 'relaxed', pattern: /じと|ジト|jito|半目/i }
+];
+const SIDED_MORPH = /([_.\s-](l|r|left|right)$)|左|右/i;
+const EXPRESSION_FADE = 12;
+function isExpressionMorph(name) {
+  return EXPRESSION_PRESETS.some((p) => p.pattern.test(name));
+}
+
+// 表情ごとの { mesh, index, base }（base は表情なしのときの重み）、VRM なら Expression 名
+let expressionTargets = new Map();
+let expressionVrm = null;
+let activeExpression = null;
+const expressionWeights = new Map();
+
+function collectExpressions(root, vrmInstance) {
+  expressionTargets = new Map();
+  expressionWeights.clear();
+  activeExpression = null;
+  expressionVrm = vrmInstance;
+  if (!root) return;
+  if (vrmInstance && vrmInstance.expressionManager) {
+    EXPRESSION_PRESETS.forEach((p) => {
+      if (vrmInstance.expressionManager.getExpression(p.vrm)) expressionTargets.set(p.id, p.vrm);
+    });
+  } else {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.morphTargetDictionary) return;
+      const entries = Object.entries(obj.morphTargetDictionary);
+      EXPRESSION_PRESETS.forEach((p) => {
+        let hits = entries.filter(([name]) => p.pattern.test(name));
+        // 左右で分かれたものと両目用があれば両目用を使う。ウィンクは片目だけ使う
+        const both = hits.filter(([name]) => !SIDED_MORPH.test(name));
+        if (p.single) hits = hits.slice(0, 1);
+        else if (both.length) hits = both;
+        if (!hits.length) return;
+        const list = expressionTargets.get(p.id) || [];
+        hits.forEach(([, index]) => list.push({ mesh: obj, index, base: obj.morphTargetInfluences[index] }));
+        expressionTargets.set(p.id, list);
+      });
+    });
+  }
+  debugLog('expressions', Object.fromEntries([...expressionTargets].map(([id, t]) => [
+    id, typeof t === 'string' ? t : t.map(({ mesh, index }) => `${mesh.name}:${Object.keys(mesh.morphTargetDictionary).find((k) => mesh.morphTargetDictionary[k] === index)}`)
+  ])));
+}
+
+// このアバターで使える表情（メニューに並べる）
+export function availableExpressions() {
+  return EXPRESSION_PRESETS.filter((p) => expressionTargets.has(p.id)).map(({ id, label }) => ({ id, label }));
+}
+export function getActiveExpression() {
+  return activeExpression;
+}
+// 同じ表情をもう一度選ぶと元に戻す
+export function setExpression(id) {
+  activeExpression = id === activeExpression ? null : id;
+}
+
+// 表情を滑らかに切り替える（毎フレーム呼ぶ）
+export function updateExpression(dt) {
+  if (expressionTargets.size === 0) return;
+  // 同じシェイプキーを複数の表情が使う場合は、大きいほうの重みを使う
+  const values = new Map();
+  expressionTargets.forEach((targets, id) => {
+    const w = THREE.MathUtils.damp(expressionWeights.get(id) || 0, id === activeExpression ? 1 : 0, EXPRESSION_FADE, dt);
+    expressionWeights.set(id, w);
+    if (typeof targets === 'string') {
+      expressionVrm.expressionManager.setValue(targets, w);
+      return;
+    }
+    targets.forEach((t) => {
+      const key = `${t.mesh.uuid}:${t.index}`;
+      const v = t.base + (1 - t.base) * w;
+      if (!values.has(key) || values.get(key).v < v) values.set(key, { t, v });
+    });
+  });
+  values.forEach(({ t, v }) => { t.mesh.morphTargetInfluences[t.index] = v; });
+}
+
+// ==========================================
 // Unity のシェイプキー既定値の読み取り
 // VRChat 向けアバターは、表情用パーツ（怒りマークなど）をシェイプキーで隠している。
 // その値は .prefab（m_BlendShapeWeights）と、既定の表情アニメーション（.anim）に書かれている
@@ -980,8 +1076,8 @@ function applyBlendShapeDefaults(model, defaults) {
 // 描画しない材質（重ね描き用メッシュで眉毛以外の部分に使う）
 const HIDDEN_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 
-// 表情用のモーフ（シェイプキー）は使わないため、重みが0のものを捨てて GPU 転送と描画を軽くする。
-// 体型調整などで重みが入っているものだけ残す
+// 重みが0のシェイプキーを捨てて GPU 転送と描画を軽くする。
+// 体型調整などで重みが入っているものと、表情の切り替えに使うものだけ残す
 function pruneMorphTargets(root) {
   let removed = 0;
   root.traverse((obj) => {
@@ -990,7 +1086,11 @@ function pruneMorphTargets(root) {
     const keys = Object.keys(g.morphAttributes);
     if (keys.length === 0) return;
     const influences = obj.morphTargetInfluences || [];
-    const keep = influences.map((w, i) => (Math.abs(w) > 1e-4 ? i : -1)).filter((i) => i >= 0);
+    const names = [];
+    Object.entries(obj.morphTargetDictionary || {}).forEach(([name, i]) => { names[i] = name; });
+    const keep = influences
+      .map((w, i) => (Math.abs(w) > 1e-4 || isExpressionMorph(names[i] || '') ? i : -1))
+      .filter((i) => i >= 0);
     const total = (g.morphAttributes[keys[0]] || []).length;
     removed += total - keep.length;
     if (keep.length === 0) {
@@ -1364,6 +1464,7 @@ async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, image
 
   currentAvatarRoot = wrapper;
   playerGroup.add(currentAvatarRoot);
+  collectExpressions(wrapper, vrmInstance);
   avatarHeight = AVATAR_HEIGHT;
   avatarNameLabel.textContent = fileName;
   btnResetAvatar.classList.remove('hidden');
@@ -1622,9 +1723,10 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       }
     } else if (ext === 'fbx') {
       const loader = new FBXLoader(manager);
-      // Unity 側で重みが設定されたシェイプキーがなければ、表示後にすべて削除する（pruneMorphTargets）。
+      // Unity 側で重みが設定されたシェイプキーがなければ、表示後に削除する（pruneMorphTargets）。
       // その場合は最初から生成しない（数百個あると、その生成が解析時間の大半を占める）
-      loader.skipMorphTargets = !pendingBlendShapeDefaults;
+      // ただし表情の切り替えに使うシェイプキーは残す
+      if (!pendingBlendShapeDefaults) loader.morphTargetFilter = isExpressionMorph;
       const buf = await targetModel.blob.arrayBuffer();
       // FBX の解析は分割できないため、直前に進捗表示を描画しておく
       loadingUI.set('parse', 0.1, `${targetModel.name}（${(buf.byteLength / 1048576).toFixed(1)} MB）`);

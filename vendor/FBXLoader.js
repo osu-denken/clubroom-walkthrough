@@ -1,7 +1,7 @@
 // three.js r168 の examples/jsm/loaders/FBXLoader.js を複製し、次の点だけを変更したもの
 // （three.js は MIT License, Copyright © 2010-2024 three.js authors）
 // - import のパスを index.html の importmap に合わせた
-// - skipMorphTargets を追加した。true のとき、シェイプキー（モーフターゲット）を生成しない。
+// - morphTargetFilter を追加した。関数を指定すると、名前が条件に合うシェイプキー（モーフターゲット）だけを生成する。
 //   シェイプキーが数百個あるモデルでは、その生成が解析時間の大半を占めるため
 import {
 	AmbientLight,
@@ -70,7 +70,7 @@ import { NURBSCurve } from 'three/addons/curves/NURBSCurve.js';
 let fbxTree;
 let connections;
 let sceneGraph;
-let skipMorphTargets = false;
+let morphTargetFilter = null;
 
 class FBXLoader extends Loader {
 
@@ -78,7 +78,7 @@ class FBXLoader extends Loader {
 
 		super( manager );
 
-		this.skipMorphTargets = false;
+		this.morphTargetFilter = null;
 
 	}
 
@@ -122,7 +122,7 @@ class FBXLoader extends Loader {
 
 	parse( FBXBuffer, path ) {
 
-		skipMorphTargets = this.skipMorphTargets === true;
+		morphTargetFilter = typeof this.morphTargetFilter === 'function' ? this.morphTargetFilter : null;
 
 		if ( isFbxFormatBinary( FBXBuffer ) ) {
 
@@ -2191,7 +2191,9 @@ class GeometryParser {
 
 	addMorphTargets( parentGeo, parentGeoNode, morphTargets, preTransform ) {
 
-		if ( morphTargets.length === 0 || skipMorphTargets ) return;
+		if ( morphTargets.length === 0 ) return;
+		const accept = ( rawTarget ) => ! morphTargetFilter || morphTargetFilter( rawTarget.name || '' );
+		if ( ! morphTargets.some( ( morphTarget ) => morphTarget.rawTargets.some( accept ) ) ) return;
 
 		parentGeo.morphTargetsRelative = true;
 
@@ -2205,7 +2207,7 @@ class GeometryParser {
 
 				const morphGeoNode = fbxTree.Objects.Geometry[ rawTarget.geoID ];
 
-				if ( morphGeoNode !== undefined ) {
+				if ( morphGeoNode !== undefined && accept( rawTarget ) ) {
 
 					scope.genMorphGeometry( parentGeo, parentGeoNode, morphGeoNode, preTransform, rawTarget.name );
 
