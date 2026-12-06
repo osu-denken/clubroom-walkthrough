@@ -89,6 +89,42 @@ function normalizeUrl(text) {
   if (/^https?:\/\//i.test(t)) return t;
   return `https://${t}`;
 }
+// YouTube の通常のページは iframe での表示を拒否するため、動画の URL は埋め込み用プレーヤーの URL に置き換える。
+// 動画の URL でなければ null を返す
+function youtubeEmbedUrl(href) {
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = url.pathname.slice(1);
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id =
+      url.pathname === '/watch'
+        ? url.searchParams.get('v')
+        : (url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1];
+  }
+  if (!id || !/^[\w-]+$/.test(id)) return null;
+  const embed = new URL(`https://www.youtube.com/embed/${id}`);
+  const list = url.searchParams.get('list');
+  if (list) embed.searchParams.set('list', list);
+  // 開始位置（90、90s、1h2m3s の形式）
+  const t = (url.searchParams.get('t') || url.searchParams.get('start') || '').match(
+    /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/
+  );
+  const start = t ? (t[1] || 0) * 3600 + (t[2] || 0) * 60 + Number(t[3] || 0) : 0;
+  if (start) embed.searchParams.set('start', start);
+  return embed.href;
+}
+function loadFrame(frame, url) {
+  const embed = youtubeEmbedUrl(url);
+  // YouTube のプレーヤーは、埋め込み元のドメインが分からないと再生を拒否する
+  frame.referrerPolicy = embed ? 'strict-origin-when-cross-origin' : 'no-referrer';
+  frame.src = embed || url;
+}
 function renderBrowserTabs() {
   browserTabsEl.innerHTML = '';
   browserTabs.forEach((tab) => {
@@ -108,6 +144,7 @@ function renderBrowserTabs() {
   browserTabsEl.appendChild(plus);
 }
 function activateBrowserTab(tab) {
+  if (tab !== activeBrowserTab) endPageFullscreen();
   activeBrowserTab = tab;
   browserTabs.forEach((t) => {
     t.frame.style.display = t === tab ? 'block' : 'none';
@@ -117,6 +154,7 @@ function activateBrowserTab(tab) {
 }
 // 同じドメインのページなら、別タブで開くリンクと window.open をモニター内のタブへ振り向ける。
 // 別ドメインのページはブラウザの制限で中身に触れられないため、そのまま（別タブで開く）
+const FULLSCREEN_SCRIPT = new URL('../monitor-fullscreen.js', import.meta.url).href;
 function hookFrame(tab) {
   try {
     const win = tab.frame.contentWindow;
@@ -124,6 +162,7 @@ function hookFrame(tab) {
     if (!win || !doc) return;
     tab.url = win.location.href;
     tab.title = doc.title || tab.url;
+    doc.head.append(Object.assign(doc.createElement('script'), { src: FULLSCREEN_SCRIPT }));
     win.open = (url) => {
       if (url) openBrowserTab(new URL(url, win.location.href).href);
       return null;
@@ -147,15 +186,19 @@ function hookFrame(tab) {
 }
 function openBrowserTab(url) {
   const frame = createElement('iframe', 'browser-frame');
-  frame.setAttribute('referrerpolicy', 'no-referrer');
   // サイト内の動画などが使う全画面表示を許可する
   frame.setAttribute('allow', 'fullscreen');
   frame.setAttribute('allowfullscreen', '');
   // ブラウザゲームがマウスを固定（ポインターロック）できるよう許可する
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-pointer-lock');
   const tab = { frame, url, title: '' };
-  frame.addEventListener('load', () => hookFrame(tab));
-  frame.src = url;
+  frame.name = 'clubroom-monitor'; // monitor-fullscreen.js が、モニター内かどうかを見分けるための名前
+  frame.addEventListener('load', () => {
+    tab.managesFullscreen = false;
+    if (tab === activeBrowserTab) endPageFullscreen();
+    hookFrame(tab);
+  });
+  loadFrame(frame, url);
   browserViewsEl.appendChild(frame);
   browserTabs.push(tab);
   activateBrowserTab(tab);
@@ -163,6 +206,7 @@ function openBrowserTab(url) {
 function closeBrowserTab(tab) {
   const i = browserTabs.indexOf(tab);
   if (i < 0) return;
+  if (tab === activeBrowserTab) endPageFullscreen();
   tab.frame.remove();
   browserTabs.splice(i, 1);
   activateBrowserTab(browserTabs[Math.min(i, browserTabs.length - 1)] || null);
@@ -180,6 +224,14 @@ window.addEventListener('message', (e) => {
     openBrowserTab(url);
   } catch (err) {}
 });
+// monitor-fullscreen.js を入れたページからの、全画面の開始・終了の知らせ
+window.addEventListener('message', (e) => {
+  if (e.data?.type !== 'clubroom:fullscreen') return;
+  const tab = browserTabs.find((t) => t.frame.contentWindow === e.source);
+  if (!tab) return;
+  tab.managesFullscreen = true;
+  setPageFullscreen(tab, e.data.on === true);
+});
 addressForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const url = normalizeUrl(addressForm.url.value);
@@ -190,7 +242,7 @@ addressForm.addEventListener('submit', (e) => {
   }
   activeBrowserTab.url = url;
   activeBrowserTab.title = '';
-  activeBrowserTab.frame.src = url;
+  loadFrame(activeBrowserTab.frame, url);
   renderBrowserTabs();
 });
 screenEl.querySelector('[data-browser-reload]').addEventListener('click', () => {
@@ -208,12 +260,21 @@ monitorBar.querySelector('[data-close]').addEventListener('click', () => closeMo
 // 全画面: タブとアドレス欄を隠し、ページをモニター画面いっぱいに表示する
 export let monitorFullscreen = false;
 const fullscreenBtn = monitorBar.querySelector('[data-fullscreen]');
-export function setMonitorFullscreen(on) {
+let fullscreenByPage = false; // ページからの要求による全画面か（「全画面」ボタンではなく）
+export function setMonitorFullscreen(on, requestedByPage = false) {
+  const byPage = on ? requestedByPage : fullscreenByPage;
   monitorFullscreen = on;
+  fullscreenByPage = on && byPage;
+  // ページ側の全画面も一緒に終える
+  if (!on && activeBrowserTab) {
+    activeBrowserTab.frame.contentWindow.postMessage({ type: 'clubroom:exit-fullscreen' }, '*');
+  }
   fullscreenBtn.textContent = on ? '全画面を終了' : '全画面';
   fullscreenBtn.style.background = on ? '#2563eb' : '#334155';
   browserTabsEl.style.display = on ? 'none' : 'flex';
   addressForm.style.display = on ? 'none' : 'flex';
+  // ページからの要求では、ブラウザ自体は全画面にしない
+  if (byPage) return;
   if (on) {
     // 入力がページ側へ移ると ESC がこちらに届かない。ブラウザの全画面表示は ESC で必ず解除されるため、
     // ページ全体を全画面にしておき、その解除をきっかけに元へ戻す
@@ -239,8 +300,31 @@ export function setMonitorFullscreen(on) {
   }
 }
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && monitorFullscreen) setMonitorFullscreen(false);
+  const el = document.fullscreenElement;
+  if (!el) {
+    if (monitorFullscreen && !fullscreenByPage) setMonitorFullscreen(false);
+    return;
+  }
+  // monitor-fullscreen.js のないページがブラウザを全画面にしたときは、すぐに解除してモニター内の全画面に切り替える
+  const tab = browserTabs.find((t) => t.frame === el);
+  if (!tab) return;
+  document.exitFullscreen().catch(() => {});
+  if (!tab.managesFullscreen) setPageFullscreen(tab, !(monitorFullscreen && fullscreenByPage));
 });
+// モニター内のページが全画面を求めた・終えたとき
+function setPageFullscreen(tab, on) {
+  if (on && (!monitorOpen || tab !== activeBrowserTab)) {
+    tab.frame.contentWindow.postMessage({ type: 'clubroom:exit-fullscreen' }, '*');
+    return;
+  }
+  // 「全画面」ボタンで全画面にしている間は、そのままにする
+  if (tab !== activeBrowserTab || on === monitorFullscreen || (monitorFullscreen && !fullscreenByPage)) return;
+  setMonitorFullscreen(on, true);
+}
+// ページの全画面を終える（ページが移動した・別のタブに切り替えたときなど）
+function endPageFullscreen() {
+  if (monitorFullscreen && fullscreenByPage) setMonitorFullscreen(false);
+}
 fullscreenBtn.addEventListener('click', () => setMonitorFullscreen(!monitorFullscreen));
 monitorBar.querySelector('[data-newtab]').addEventListener('click', () => {
   setMonitorTab('site');
