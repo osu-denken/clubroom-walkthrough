@@ -2,7 +2,7 @@
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { FBXLoader } from './vendor/FBXLoader.js'; // シェイプキーの生成を省ける改変版
 import { MMDLoader } from 'three/addons/loaders/MMDLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -667,6 +667,27 @@ function waitForTextures(root, timeoutMs = 8000) {
   return Promise.all(pending);
 }
 
+// LoadingManager で読み込み中の件数を数え、すべて終わる（成功・失敗を問わない）まで待つ関数を返す
+function trackPendingLoads(manager) {
+  let active = 0;
+  let waiters = [];
+  const itemStart = manager.itemStart.bind(manager);
+  const itemEnd = manager.itemEnd.bind(manager);
+  manager.itemStart = (url) => {
+    active++;
+    itemStart(url);
+  };
+  manager.itemEnd = (url) => {
+    itemEnd(url);
+    active--;
+    if (active === 0) {
+      waiters.forEach((resolve) => resolve());
+      waiters = [];
+    }
+  };
+  return () => (active === 0 ? Promise.resolve() : new Promise((resolve) => waiters.push(resolve)));
+}
+
 // 指定した材質グループの三角形を、つながった部分ごとに分け、左右反転した位置に
 // 対になる部分があるものだけを残したジオメトリを作る（頂点データは元と共有する）
 function buildSymmetricBrowGeometry(geo, materialIndices) {
@@ -768,8 +789,15 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
 
   // .prefab: 通常のプレハブ（SkinnedMeshRenderer に重みが直接ある）と、モデルを元にしたプレハブ（変更点として書かれる）
   let bestPrefab = null;
+  let prefabsSkipped = 0;
   for (const f of fileEntries.filter((e) => /\.prefab$/i.test(e.name))) {
     const txt = await f.blob.text();
+    // モデルの GUID が分かっていれば、そのモデルを参照していないプレハブ（小物・別衣装など）は解析しない。
+    // 正規表現での解析は、文字列の検索よりはるかに重い
+    if (modelGuid && !txt.includes(modelGuid)) {
+      prefabsSkipped++;
+      continue;
+    }
     const weights = []; // [mesh, idx, value]
     // 変更点（m_Modifications）
     for (const m of txt.matchAll(/target:\s*\{fileID:\s*(-?\d+),\s*guid:\s*([a-f0-9]{32})[^}]*\}\s*\r?\n\s*propertyPath:\s*m_BlendShapeWeights\.Array\.data\[(\d+)\]\s*\r?\n\s*value:\s*([-\d.eE]+)/g)) {
@@ -819,7 +847,7 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
     }
     if (count) result.sources.push(`${f.name}(${count})`);
   }
-  debugLog('blendShapes', { sources: result.sources, metaMeshes: idToName.size });
+  debugLog('blendShapes', { sources: result.sources, metaMeshes: idToName.size, prefabsSkipped });
   return result.sources.length ? result : null;
 }
 // 読み取った既定値をモデルのシェイプキーへ反映する（メッシュ名で対応付け）
@@ -1179,11 +1207,13 @@ async function preuploadAvatar(wrapper) {
   wrapper.visible = true;
 }
 
-async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map()) {
+async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map(), texturesSettled = null) {
   loadingUI.set('setup', 0, fileName);
   await nextFrame();
-  // モデル内のテクスチャ参照が読み込まれたかを判定できるよう、先に読み込み完了を待つ（最大1.5秒）
-  await waitForTextures(model, 1500);
+  // モデル内のテクスチャ参照が読み込まれたかを判定できるよう、先に読み込みの完了を待つ（最大1.5秒）。
+  // 読み込みに失敗した参照も「完了」として扱うため、見つからない画像があっても上限まで待たない
+  const timeout = new Promise((resolve) => setTimeout(resolve, 1500));
+  await Promise.race([texturesSettled ? texturesSettled() : waitForTextures(model), timeout]);
   // VRM は表情をモーフで動かすため対象外
   if (!vrmInstance) {
     // Unity の既定値を先に反映し、重みが入ったシェイプキーを残す
@@ -1413,15 +1443,20 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   const targetModel = modelCandidates[0];
   const ext = targetModel.name.split('.').pop().toLowerCase();
   // Unity 側のシェイプキー既定値を読む（表示時に FBX へ反映する）
+  loadingUI.set('parse', 0, '表情の設定を読み込んでいます');
+  const blendShapeStart = performance.now();
   try {
     pendingBlendShapeDefaults = await readUnityBlendShapeDefaults(fileEntries, targetModel);
   } catch (e) {
     console.warn(e);
     pendingBlendShapeDefaults = null;
   }
+  // 「モデルを解析しています」の時間のうち、表情の設定の読み取りにかかった分
+  debugLog('timing', { blendShapeDefaults: Math.round(performance.now() - blendShapeStart) });
 
   // LoadingManager でローカル/アーカイブ内テクスチャ解決
   const manager = new THREE.LoadingManager();
+  const texturesSettled = trackPendingLoads(manager);
   manager.setURLModifier((url) => {
     if (url.startsWith('data:')) return url;
     const clean = decodeURIComponent(url).replace(/\\/g, '/');
@@ -1451,18 +1486,21 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       const vrm = gltf.userData.vrm || null;
       if (vrm) {
         VRMUtils.rotateVRM0(vrm);
-        await mountLoadedAvatar(vrm.scene, targetModel.name, false, imageEntries, vrm, unityMatTexGuidMap);
+        await mountLoadedAvatar(vrm.scene, targetModel.name, false, imageEntries, vrm, unityMatTexGuidMap, texturesSettled);
       } else {
-        await mountLoadedAvatar(gltf.scene, targetModel.name, false, imageEntries, null, unityMatTexGuidMap);
+        await mountLoadedAvatar(gltf.scene, targetModel.name, false, imageEntries, null, unityMatTexGuidMap, texturesSettled);
       }
     } else if (ext === 'fbx') {
       const loader = new FBXLoader(manager);
+      // Unity 側で重みが設定されたシェイプキーがなければ、表示後にすべて削除する（pruneMorphTargets）。
+      // その場合は最初から生成しない（数百個あると、その生成が解析時間の大半を占める）
+      loader.skipMorphTargets = !pendingBlendShapeDefaults;
       const buf = await targetModel.blob.arrayBuffer();
       // FBX の解析は分割できないため、直前に進捗表示を描画しておく
       loadingUI.set('parse', 0.1, `${targetModel.name}（${(buf.byteLength / 1048576).toFixed(1)} MB）`);
       await nextFrame();
       const fbxObj = loader.parse(buf, '');
-      await mountLoadedAvatar(fbxObj, targetModel.name, false, imageEntries, null, unityMatTexGuidMap);
+      await mountLoadedAvatar(fbxObj, targetModel.name, false, imageEntries, null, unityMatTexGuidMap, texturesSettled);
     } else if (ext === 'pmx' || ext === 'pmd') {
       urlMapByName.set(targetModel.name.toLowerCase(), trackObjectUrl(targetModel.blob));
       const loader = new MMDLoader(manager);
@@ -1476,7 +1514,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
         showToast('MMDモデルの解析に失敗しました');
         return;
       }
-      await mountLoadedAvatar(mmdMesh, targetModel.name, true, imageEntries, null, unityMatTexGuidMap);
+      await mountLoadedAvatar(mmdMesh, targetModel.name, true, imageEntries, null, unityMatTexGuidMap, texturesSettled);
     }
   } catch (err) {
     console.error(err);
