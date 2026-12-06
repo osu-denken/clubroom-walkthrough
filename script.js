@@ -464,7 +464,11 @@ function updateSecondPersonCamera(headPos) {
   );
   clampCamera(tmpCamPos);
   camera.position.copy(tmpCamPos);
-  camera.lookAt(headPos.x, playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near), headPos.z);
+  camera.lookAt(
+    headPos.x,
+    playerGroup.position.y + photoLift + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near),
+    headPos.z
+  );
 }
 
 // 3人称：背後から追従（全身と部屋が見やすい高さに注視）
@@ -473,7 +477,8 @@ function updateThirdPersonCamera(headPos) {
   const horizDist = viewDist * Math.cos(camPitch);
   const vertOffset = viewDist * Math.sin(camPitch);
   const near = closeUpAmount();
-  const targetY = playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near);
+  // 写真モードでずらした分（photoShift・photoLift）は、カメラと注視点を一緒に平行移動する
+  const targetY = playerGroup.position.y + photoLift + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near);
   tmpCamPos.set(
     headPos.x - Math.sin(camYaw) * horizDist,
     THREE.MathUtils.clamp(targetY + 0.25 * (1 - near) + vertOffset, 0.2, ROOM_H - 0.22),
@@ -481,7 +486,7 @@ function updateThirdPersonCamera(headPos) {
   );
   clampCamera(tmpCamPos);
   camera.position.copy(tmpCamPos);
-  camera.lookAt(playerGroup.position.x, targetY, playerGroup.position.z);
+  camera.lookAt(headPos.x, targetY, headPos.z);
 }
 
 function updateCamera(dt) {
