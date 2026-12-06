@@ -156,17 +156,63 @@ function getCachedTexture(dataUrl) {
 }
 // 画像を縮小したテクスチャを作る。デコードと縮小は createImageBitmap がメインスレッドの外で行い、
 // PNG への再エンコードもしない。画像の準備ができるまでは image が空のテクスチャを返す
-function createResizedTexture({ blob, width, height }) {
+// 画像のデコードと縮小を Worker で行う。メインスレッドで createImageBitmap を呼ぶと、モデルの解析や描画と競合するため
+let resizeWorker = null;
+let resizeJobId = 0;
+const resizeJobs = new Map();
+function resizeInWorker(blob, options) {
+  if (!resizeWorker) {
+    const src = `onmessage = async (e) => {
+      const { id, blob, options } = e.data;
+      try {
+        const bitmap = await createImageBitmap(blob, options);
+        postMessage({ id, bitmap }, [bitmap]);
+      } catch (err) {
+        postMessage({ id, error: String(err) });
+      }
+    };`;
+    resizeWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    resizeWorker.onmessage = (e) => {
+      const { id, bitmap, error } = e.data;
+      const job = resizeJobs.get(id);
+      resizeJobs.delete(id);
+      if (error) job.reject(new Error(error));
+      else job.resolve(bitmap);
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = ++resizeJobId;
+    resizeJobs.set(id, { resolve, reject });
+    resizeWorker.postMessage({ id, blob, options });
+  });
+}
+// 縮小した画像を作り始める（作成済みなら同じ結果を返す）。モデルの解析と並行して先に始めておける
+function startResize(deferred) {
+  if (!deferred.bitmap) {
+    const { blob, width, height } = deferred;
+    const scale = MAX_TEXTURE_DIM / Math.max(width, height);
+    deferred.bitmap = resizeInWorker(blob, {
+      resizeWidth: Math.round(width * scale),
+      resizeHeight: Math.round(height * scale),
+      resizeQuality: 'high',
+      // ImageBitmap には flipY が効かないため、TextureLoader で読んだ画像と同じ向きになるよう作成時に反転する
+      imageOrientation: 'flipY',
+      premultiplyAlpha: 'none'
+    });
+  }
+  return deferred.bitmap;
+}
+// .mat で使うと分かっている画像の縮小を先に始める
+function prewarmTextures(urls) {
+  urls.forEach((url) => {
+    const deferred = deferredResizes.get(url);
+    if (deferred) startResize(deferred).catch(() => {});
+  });
+}
+function createResizedTexture(deferred) {
+  const { blob } = deferred;
   const t = new THREE.Texture();
-  const scale = MAX_TEXTURE_DIM / Math.max(width, height);
-  createImageBitmap(blob, {
-    resizeWidth: Math.round(width * scale),
-    resizeHeight: Math.round(height * scale),
-    resizeQuality: 'high',
-    // ImageBitmap には flipY が効かないため、TextureLoader で読んだ画像と同じ向きになるよう作成時に反転する
-    imageOrientation: 'flipY',
-    premultiplyAlpha: 'none'
-  }).then((bmp) => {
+  startResize(deferred).then((bmp) => {
     t.image = bmp;
     t.flipY = false;
     t.needsUpdate = true;
@@ -1496,6 +1542,9 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   );
 
   sw.lap('画像の準備');
+  // .mat に割り当てられた画像は表示に使うため、モデルの解析と並行して縮小を始めておく
+  const matGuids = new Set([...unityMatTexGuidMap.values()].map((v) => v.guid));
+  prewarmTextures(imageEntries.filter((im) => im.guid && matGuids.has(im.guid.toLowerCase())).map((im) => im.dataUrl));
   // 時間のかかった順に並べる
   debugLog('timing', { 画像ごと: imageTimes.sort((a, b) => parseInt(b.split(' ').at(-2), 10) - parseInt(a.split(' ').at(-2), 10)) });
 
