@@ -119,8 +119,10 @@ function youtubeEmbedUrl(href) {
   if (start) embed.searchParams.set('start', start);
   return embed.href;
 }
-function loadFrame(frame, url) {
+function loadFrame(tab, url) {
+  const { frame } = tab;
   const embed = youtubeEmbedUrl(url);
+  tab.fillsPage = Boolean(embed);
   // YouTube のプレーヤーは、埋め込み元のドメインが分からないと再生を拒否する
   frame.referrerPolicy = embed ? 'strict-origin-when-cross-origin' : 'no-referrer';
   frame.src = embed || url;
@@ -198,7 +200,7 @@ function openBrowserTab(url) {
     if (tab === activeBrowserTab) endPageFullscreen();
     hookFrame(tab);
   });
-  loadFrame(frame, url);
+  loadFrame(tab, url);
   browserViewsEl.appendChild(frame);
   browserTabs.push(tab);
   activateBrowserTab(tab);
@@ -242,7 +244,7 @@ addressForm.addEventListener('submit', (e) => {
   }
   activeBrowserTab.url = url;
   activeBrowserTab.title = '';
-  loadFrame(activeBrowserTab.frame, url);
+  loadFrame(activeBrowserTab, url);
   renderBrowserTabs();
 });
 screenEl.querySelector('[data-browser-reload]').addEventListener('click', () => {
@@ -274,7 +276,10 @@ export function setMonitorFullscreen(on, requestedByPage = false) {
   browserTabsEl.style.display = on ? 'none' : 'flex';
   addressForm.style.display = on ? 'none' : 'flex';
   // ページからの要求では、ブラウザ自体は全画面にしない
-  if (byPage) return;
+  if (byPage) {
+    if (!on && shrunkTab) document.exitFullscreen().catch(() => {});
+    return;
+  }
   if (on) {
     // 入力がページ側へ移ると ESC がこちらに届かない。ブラウザの全画面表示は ESC で必ず解除されるため、
     // ページ全体を全画面にしておき、その解除をきっかけに元へ戻す
@@ -299,18 +304,42 @@ export function setMonitorFullscreen(on, requestedByPage = false) {
     window.focus();
   }
 }
+// monitor-fullscreen.js のないページが全画面を求めると、ブラウザが全画面になる。解除するとページ側の表示も
+// 元に戻ってしまうため、全画面のまま、中身だけをモニターの画面の位置に縮めて表示する（部屋も見えたままになる）
+let shrunkTab = null;
+let leavingFullscreen = false; // 解除が終わるまでに届く知らせで、切り替えを二重に行わない
 document.addEventListener('fullscreenchange', () => {
   const el = document.fullscreenElement;
-  if (!el) {
-    if (monitorFullscreen && !fullscreenByPage) setMonitorFullscreen(false);
+  const tab = browserTabs.find((t) => t.frame === el);
+  if (!tab) {
+    leavingFullscreen = false;
+    const wasShrunk = shrunkTab;
+    shrunkTab = null;
+    if (wasShrunk) {
+      wasShrunk.frame.style.translate = '';
+      wasShrunk.frame.style.scale = '';
+    }
+    if (!el && monitorFullscreen && (wasShrunk || !fullscreenByPage)) setMonitorFullscreen(false);
     return;
   }
-  // monitor-fullscreen.js のないページがブラウザを全画面にしたときは、すぐに解除してモニター内の全画面に切り替える
-  const tab = browserTabs.find((t) => t.frame === el);
-  if (!tab) return;
-  document.exitFullscreen().catch(() => {});
-  if (!tab.managesFullscreen) setPageFullscreen(tab, !(monitorFullscreen && fullscreenByPage));
+  if (leavingFullscreen || tab === shrunkTab) return;
+  // YouTube のプレーヤーは元からページいっぱいに表示されるため、ブラウザの全画面を解除してもよい
+  if (tab.managesFullscreen || tab.fillsPage || !monitorOpen) {
+    leavingFullscreen = true;
+    document.exitFullscreen().catch(() => {});
+    if (!tab.managesFullscreen) setPageFullscreen(tab, !(monitorFullscreen && fullscreenByPage));
+    return;
+  }
+  shrunkTab = tab;
+  if (!monitorFullscreen) setMonitorFullscreen(true, true);
 });
+// 縦横比を保ち、モニターの画面（x, y, w, h）の中央に収める
+function placeShrunkPage(x, y, w, h) {
+  const { frame } = shrunkTab;
+  const k = Math.min(w / window.innerWidth, h / window.innerHeight);
+  frame.style.scale = `${k}`;
+  frame.style.translate = `${x + (w - window.innerWidth * k) / 2}px ${y + (h - window.innerHeight * k) / 2}px`;
+}
 // モニター内のページが全画面を求めた・終えたとき
 function setPageFullscreen(tab, on) {
   if (on && (!monitorOpen || tab !== activeBrowserTab)) {
@@ -515,6 +544,7 @@ export function placeScreenFrame() {
   }
   const scale = (maxX - minX) / SCREEN_PX_W;
   screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / ((SCREEN_PX_W * sh) / sw)})`;
+  if (shrunkTab) placeShrunkPage(minX, minY, maxX - minX, maxY - minY);
   // カメラが寄り切ってから表示する（移動中は 3D の画面と形がずれるため）
   const settled = camera.position.distanceTo(monitorView.camPos) < 0.01;
   screenFrame.style.opacity = settled ? '1' : '0';

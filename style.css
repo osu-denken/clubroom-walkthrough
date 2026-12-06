@@ -288,6 +288,17 @@ body.monitor-open > #action-buttons {
   color: #334155;
   cursor: pointer;
 }
+/* 全画面を求めたページは、モニターの画面の位置に縮めて表示する（js/monitor.js） */
+.browser-frame:fullscreen {
+  transform-origin: 0 0;
+}
+.browser-frame::backdrop {
+  background: transparent;
+  pointer-events: none;
+}
+[data-browser-views]:has(.browser-frame:fullscreen) {
+  background: #000 !important;
+}
 .browser-frame {
   position: absolute;
   inset: 0;
