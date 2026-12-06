@@ -107,7 +107,10 @@ function clearCustomModel() {
   sharedTexCache.forEach((t) => t.dispose());
   sharedTexCache.clear();
   // 前のアバターの Blob URL だけを解放する（読み込み中の新しいアバター分は残す）
-  staleObjectUrls.forEach((u) => URL.revokeObjectURL(u));
+  staleObjectUrls.forEach((u) => {
+    URL.revokeObjectURL(u);
+    deferredResizes.delete(u);
+  });
   staleObjectUrls = [];
   riggedBones = null;
   browOverlays = [];
@@ -136,14 +139,46 @@ btnResetAvatar.addEventListener('click', () => {
 // ==========================================
 const sharedTexLoader = new THREE.TextureLoader();
 const sharedTexCache = new Map();
+// 上限より大きく、まだ縮小していない画像（URL → { blob, width, height }）。
+// 読み込み時には縮小せず、テクスチャとして使うときに縮小する（使わない画像の縮小を省く）
+const deferredResizes = new Map();
 function getCachedTexture(dataUrl) {
   if (!sharedTexCache.has(dataUrl)) {
-    const t = sharedTexLoader.load(dataUrl, undefined, undefined, () => debugLog('textureError', { url: dataUrl.slice(0, 60) }));
+    const deferred = deferredResizes.get(dataUrl);
+    const t = deferred
+      ? createResizedTexture(deferred)
+      : sharedTexLoader.load(dataUrl, undefined, undefined, () => debugLog('textureError', { url: dataUrl.slice(0, 60) }));
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
     sharedTexCache.set(dataUrl, t);
   }
   return sharedTexCache.get(dataUrl);
+}
+// 画像を縮小したテクスチャを作る。デコードと縮小は createImageBitmap がメインスレッドの外で行い、
+// PNG への再エンコードもしない。画像の準備ができるまでは image が空のテクスチャを返す
+function createResizedTexture({ blob, width, height }) {
+  const t = new THREE.Texture();
+  const scale = MAX_TEXTURE_DIM / Math.max(width, height);
+  createImageBitmap(blob, {
+    resizeWidth: Math.round(width * scale),
+    resizeHeight: Math.round(height * scale),
+    resizeQuality: 'high',
+    // ImageBitmap には flipY が効かないため、TextureLoader で読んだ画像と同じ向きになるよう作成時に反転する
+    imageOrientation: 'flipY',
+    premultiplyAlpha: 'none'
+  }).then((bmp) => {
+    t.image = bmp;
+    t.flipY = false;
+    t.needsUpdate = true;
+  }).catch(() => {
+    // 縮小の指定に対応していないブラウザでは、縮小せずに読み込む
+    new THREE.ImageLoader().load(URL.createObjectURL(blob), (img) => {
+      URL.revokeObjectURL(img.src);
+      t.image = img;
+      t.needsUpdate = true;
+    });
+  });
+  return t;
 }
 
 // TGAをPNG DataURLへ変換
@@ -260,6 +295,24 @@ export async function restoreAvatarSession() {
 // 読み込み進捗の表示（重い処理の合間に描画を挟み、固まって見えないようにする）
 // ==========================================
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+// デバッグ表示用のストップウォッチ。lap() で直前からの経過時間を区間名つきで記録し、
+// end() でまとめてデバッグログに出す（?debug のときだけ表示される）
+function createStopwatch(label) {
+  const start = performance.now();
+  let last = start;
+  const laps = {};
+  return {
+    lap(name) {
+      const now = performance.now();
+      laps[name] = (laps[name] || 0) + Math.round(now - last);
+      last = now;
+    },
+    end(extra = {}) {
+      debugLog('timing', { [label]: { ...laps, 合計: Math.round(performance.now() - start), ...extra } });
+    }
+  };
+}
 const loadingUI = (() => {
   // 見た目は style.css の .loading-* で定義する
   const div = (className) => Object.assign(document.createElement('div'), { className });
@@ -342,12 +395,18 @@ async function readImageSize(blob) {
   }
   return null;
 }
-// 画像を Blob URL にする。上限を超える大きさのときだけ縮小する（Base64 化しない）
-async function optimizeImageBlobToUrl(blob, mime, maxDim = 2048) {
+const MAX_TEXTURE_DIM = 2048; // テクスチャの縦横の上限（これより大きい画像は縮小する）
+// 画像を Blob URL にする（Base64 化しない）。上限より大きい画像は、ヘッダーから大きさが分かれば
+// 縮小を後回しにし（getCachedTexture で縮小する）、分からなければここで縮小する
+async function optimizeImageBlobToUrl(blob, mime, maxDim = MAX_TEXTURE_DIM) {
   try {
     const size = await readImageSize(blob);
-    if (size && size.w <= maxDim && size.h <= maxDim) {
-      return trackObjectUrl(blob.type ? blob : new Blob([blob], { type: mime }));
+    const typed = blob.type ? blob : new Blob([blob], { type: mime });
+    if (size && size.w <= maxDim && size.h <= maxDim) return trackObjectUrl(typed);
+    if (size) {
+      const url = trackObjectUrl(typed);
+      deferredResizes.set(url, { blob: typed, width: size.w, height: size.h });
+      return url;
     }
     const bmp = await createImageBitmap(blob);
     let w = bmp.width;
@@ -1191,16 +1250,19 @@ function recordHipHeight(bones) {
 }
 
 // シェーダーのコンパイルとテクスチャ転送を先に済ませ、表示した瞬間の引っかかりを防ぐ
-async function preuploadAvatar(wrapper) {
+async function preuploadAvatar(wrapper, sw) {
   try {
     await waitForTextures(wrapper);
+    sw.lap('テクスチャのデコード待ち');
     playerGroup.add(wrapper);
     wrapper.visible = false;
     if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+    sw.lap('シェーダーのコンパイル');
     wrapper.traverse((obj) => {
       const mats = materialsOf(obj);
       mats.forEach((m) => { if (m.map && m.map.image) renderer.initTexture(m.map); });
     });
+    sw.lap('テクスチャの GPU 転送');
   } catch (e) {
     console.warn(e);
   }
@@ -1208,12 +1270,15 @@ async function preuploadAvatar(wrapper) {
 }
 
 async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, imageEntries = [], vrmInstance = null, unityMatTexGuidMap = new Map(), texturesSettled = null) {
+  const sw = createStopwatch('表示の準備');
   loadingUI.set('setup', 0, fileName);
   await nextFrame();
+  sw.lap('進捗表示の描画');
   // モデル内のテクスチャ参照が読み込まれたかを判定できるよう、先に読み込みの完了を待つ（最大1.5秒）。
   // 読み込みに失敗した参照も「完了」として扱うため、見つからない画像があっても上限まで待たない
   const timeout = new Promise((resolve) => setTimeout(resolve, 1500));
   await Promise.race([texturesSettled ? texturesSettled() : waitForTextures(model), timeout]);
+  sw.lap('モデル内のテクスチャの読み込み待ち');
   // VRM は表情をモーフで動かすため対象外
   if (!vrmInstance) {
     // Unity の既定値を先に反映し、重みが入ったシェイプキーを残す
@@ -1221,7 +1286,9 @@ async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, image
     pendingBlendShapeDefaults = null;
     debugLog('morphPruned', { removed: pruneMorphTargets(model) });
   }
+  sw.lap('シェイプキーの整理');
   clearCustomModel();
+  sw.lap('前のアバターの破棄');
   currentVrm = vrmInstance;
   loadedTexturePool = buildTexturePool(imageEntries);
 
@@ -1230,19 +1297,23 @@ async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, image
   if (facingPositiveZ) model.rotation.y = Math.PI;
 
   const browQueue = prepareAvatarMeshes(model, { imageEntries, vrmInstance, unityMatTexGuidMap });
+  sw.lap('材質の変換');
   if (DEBUG) logAvatarMeshes(model);
   browQueue.forEach(({ source, overlay }) => source.parent.add(overlay));
   browOverlays = browQueue.map((q) => q.overlay);
   debugLog('browOverlay', { meshes: browOverlays.map((o) => o.name) });
 
   // VRMでない場合は自然なAポーズを適用
+  sw.lap('眉の重ね描き');
   riggedBones = setupNaturalPoseAndBones(model, vrmInstance);
+  sw.lap('ポーズとボーン');
   normalizeAvatarSize(wrapper, model);
   recordHipHeight(riggedBones);
+  sw.lap('大きさの調整');
 
   loadingUI.set('upload', 0, fileName);
   await nextFrame();
-  await preuploadAvatar(wrapper);
+  await preuploadAvatar(wrapper, sw);
   loadingUI.set('upload', 1, fileName);
 
   currentAvatarRoot = wrapper;
@@ -1261,6 +1332,7 @@ async function mountLoadedAvatar(model, fileName, facingPositiveZ = false, image
   });
   mountCount++;
   showToast(`${fileName} を読み込みました！`);
+  sw.end();
 }
 
 async function handleAvatarFiles(fileList) {
@@ -1329,6 +1401,7 @@ async function loadAvatarFiles(files) {
 // 展開済みのファイル一覧からアバターを組み立てる（保管したアバターの復元でも使う）
 async function loadAvatarEntries(fileEntries, restoring = false) {
   const mountBefore = mountCount;
+  const sw = createStopwatch('読み込み');
   const urlMapByPath = new Map();
   const urlMapByName = new Map();
   const imageEntries = [];
@@ -1376,11 +1449,14 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
     } catch (e) {}
   }
 
+  sw.lap('.mat の読み取り');
+
   // 画像ファイルの変換・登録
   const imageFiles = fileEntries.filter((item) => /\.(png|jpg|jpeg|bmp|webp|tga|sph|spa)$/i.test(item.name));
   // 同じ名前・同じサイズの画像（Unity 側と配布フォルダの重複など）は1回だけ変換する
   const imageUrlCache = new Map();
   const pooledImageKeys = new Set();
+  const imageTimes = []; // 画像ごとの変換時間（デバッグ表示用）
   let imagesDone = 0;
   loadingUI.set('images', 0, `${imageFiles.length}枚`);
   await Promise.all(
@@ -1390,12 +1466,14 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       const isFirst = !dUrlPromise;
       if (isFirst) {
         dUrlPromise = (async () => {
-      const isTga = /\.tga$/i.test(item.name);
-      const mime = guessMimeType(item.name);
-      const dUrl = isTga
-        ? await tgaBlobToPngDataUrl(item.blob)
-        : await optimizeImageBlobToUrl(item.blob, mime);
-      return dUrl;
+          const t0 = performance.now();
+          const isTga = /\.tga$/i.test(item.name);
+          const mime = guessMimeType(item.name);
+          const dUrl = isTga
+            ? await tgaBlobToPngDataUrl(item.blob)
+            : await optimizeImageBlobToUrl(item.blob, mime);
+          imageTimes.push(`${item.name} ${Math.round(performance.now() - t0)}ms (${Math.round(item.blob.size / 1024)}KB)`);
+          return dUrl;
         })();
         imageUrlCache.set(dupKey, dUrlPromise);
       }
@@ -1416,6 +1494,10 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       }
     })
   );
+
+  sw.lap('画像の準備');
+  // 時間のかかった順に並べる
+  debugLog('timing', { 画像ごと: imageTimes.sort((a, b) => parseInt(b.split(' ').at(-2), 10) - parseInt(a.split(' ').at(-2), 10)) });
 
   // モデル本体ファイルを検索（優先度: vrm > glb/gltf > pmx/pmd > fbx、最大サイズ選択）
   debugLog('files', {
@@ -1444,15 +1526,13 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   const ext = targetModel.name.split('.').pop().toLowerCase();
   // Unity 側のシェイプキー既定値を読む（表示時に FBX へ反映する）
   loadingUI.set('parse', 0, '表情の設定を読み込んでいます');
-  const blendShapeStart = performance.now();
   try {
     pendingBlendShapeDefaults = await readUnityBlendShapeDefaults(fileEntries, targetModel);
   } catch (e) {
     console.warn(e);
     pendingBlendShapeDefaults = null;
   }
-  // 「モデルを解析しています」の時間のうち、表情の設定の読み取りにかかった分
-  debugLog('timing', { blendShapeDefaults: Math.round(performance.now() - blendShapeStart) });
+  sw.lap('表情の設定の読み取り');
 
   // LoadingManager でローカル/アーカイブ内テクスチャ解決
   const manager = new THREE.LoadingManager();
@@ -1478,6 +1558,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       let gltf;
       try {
         gltf = await loader.parseAsync(buf, '');
+        sw.lap('モデルの解析');
       } catch (err) {
         console.error(err);
         showToast('GLTF/VRMの解析に失敗しました');
@@ -1500,6 +1581,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       loadingUI.set('parse', 0.1, `${targetModel.name}（${(buf.byteLength / 1048576).toFixed(1)} MB）`);
       await nextFrame();
       const fbxObj = loader.parse(buf, '');
+      sw.lap('モデルの解析');
       await mountLoadedAvatar(fbxObj, targetModel.name, false, imageEntries, null, unityMatTexGuidMap, texturesSettled);
     } else if (ext === 'pmx' || ext === 'pmd') {
       urlMapByName.set(targetModel.name.toLowerCase(), trackObjectUrl(targetModel.blob));
@@ -1509,6 +1591,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
       let mmdMesh;
       try {
         mmdMesh = await loader.loadAsync(targetModel.name);
+        sw.lap('モデルの解析');
       } catch (err) {
         console.error(err);
         showToast('MMDモデルの解析に失敗しました');
@@ -1520,6 +1603,8 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
     console.error(err);
     showToast('モデルの読み込み中にエラーが発生しました');
   }
+  sw.lap('表示の準備（内訳は「表示の準備」の行）');
+  sw.end();
   // 表示できたアバターだけを保管する（復元時は保管済みのため不要）
   if (!restoring && mountCount !== mountBefore) {
     saveAvatarSession(fileEntries).catch((e) => console.warn('アバターの保管に失敗しました', e));
