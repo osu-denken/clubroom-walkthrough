@@ -485,7 +485,9 @@ function updateThirdPersonCamera(headPos) {
 }
 
 function updateCamera(dt) {
-  const eyeY = avatarHeight * 0.9;
+  // しゃがんで腰を落とした分だけ、目の高さも下げる
+  const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;
+  const eyeY = avatarHeight * 0.9 + crouchDrop;
   tmpHeadPos.set(playerGroup.position.x, playerGroup.position.y + eyeY, playerGroup.position.z);
   if (monitorOpen) return updateMonitorCamera(dt);
 
@@ -786,8 +788,8 @@ function resolveCollisions(pos) {
 
 // キーボードとジョイスティックから、画面基準の前後・左右の入力量を求める
 function readMoveInput() {
-  // モニターや写真モードの操作中は移動しない
-  if (uiModal || buildState.phase === 'work') return { forward: 0, right: 0 };
+  // モニターの操作中は移動しない。写真モードでは構図を決めるために移動できる
+  if ((uiModal && !photoMode) || buildState.phase === 'work') return { forward: 0, right: 0 };
   let forward = 0;
   let right = 0;
   if (keys['KeyW'] || keys['ArrowUp']) forward += 1;

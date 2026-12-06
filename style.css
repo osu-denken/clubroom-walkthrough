@@ -92,7 +92,7 @@ svg {
 }
 
 /* 写真モード: 画面と撮影ボタン以外を隠す */
-body.photo-mode > *:not(#canvas-container):not(#photo-bar) {
+body.photo-mode > *:not(#canvas-container):not(#photo-bar):not(#joystick-base) {
   visibility: hidden !important;
 }
 
