@@ -244,12 +244,7 @@
       // 2人称は正面から、ほかは背後から見るため、2人称への出入りではカメラの向きをアバターの向きに合わせ直す
       if ((mode === VIEW.SECOND) !== (viewMode === VIEW.SECOND)) camYaw = playerGroup.rotation.y;
       viewMode = mode;
-      viewBtns.forEach((btn) => {
-        const active = Number(btn.dataset.view) === mode;
-        btn.className = active
-          ? 'view-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow transition'
-          : 'view-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition';
-      });
+      viewBtns.forEach((btn) => btn.classList.toggle('is-active', Number(btn.dataset.view) === mode));
       // 1人称時は自分の頭部が視界を遮らないよう非表示
       if (currentAvatarRoot) {
         currentAvatarRoot.visible = mode !== VIEW.FIRST;
@@ -394,8 +389,6 @@
 
     // マウス操作モード: 画面をクリック（ドラッグせずに離す）するとカーソルを隠して視点を動かせる。
     // ESC キーで解除される（ブラウザ標準の動作）
-    const mouseLookHint = createElement('div', 'mouse-look-hint center-x', { textContent: 'マウス操作中　ESC で解除' });
-    document.body.appendChild(mouseLookHint);
     const crosshair = createElement('div', 'crosshair');
     document.body.appendChild(crosshair);
     renderer.domElement.addEventListener('pointerup', (e) => {
@@ -412,14 +405,8 @@
     });
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === renderer.domElement;
-      mouseLookHint.style.display = locked ? 'block' : 'none';
       crosshair.style.display = locked && viewMode === VIEW.FIRST ? 'block' : 'none';
       isDraggingLook = false;
-      // ロック直後ははっきり表示し、3秒後に薄くする
-      if (locked) {
-        mouseLookHint.style.opacity = '1';
-        setTimeout(() => { mouseLookHint.style.opacity = '0.45'; }, 3000);
-      }
     });
     window.addEventListener('pointermove', (e) => {
       if (document.pointerLockElement === renderer.domElement) {
@@ -809,20 +796,10 @@
       });
     }
 
-    // 収集数の表示
-    const itemHud = createElement('div', 'item-hud ui-hud');
-    document.body.appendChild(itemHud);
-    function refreshItemHud() {
-      const done = collected.size >= COLLECTIBLES.length;
-      itemHud.textContent = done ? `隠しアイテム ${collected.size}/${COLLECTIBLES.length} コンプリート！` : `隠しアイテム ${collected.size}/${COLLECTIBLES.length}`;
-      itemHud.style.color = done ? '#fde047' : '#f1f5f9';
-    }
-    refreshItemHud();
     function collectItem(c) {
       collected.add(c.id);
       saveCollected();
       c.group.visible = false;
-      refreshItemHud();
       if (collected.size >= COLLECTIBLES.length) {
         showToast(`${c.name}を見つけました。隠しアイテムをすべて集めました！`, 5000);
       } else {
@@ -853,11 +830,11 @@
     // [E] で実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
     // margin は物の大きさの分だけ距離を縮める値で、同じ距離なら先に並んだ候補を優先する
     const actionTargets = [
-      ...COLLECTIBLES.map((c) => ({ target: c, margin: 0.3, label: `拾う：${c.name}`, run: () => collectItem(c), available: () => c.group.visible })),
-      ...seats.map((seat) => ({ target: seat, margin: 0.1, label: `座る：${seat.label}`, run: () => sitDown(seat) })),
-      ...inspectables.map((it) => ({ target: it, margin: 0.15, label: `調べる：${it.title}`, run: () => (inspecting === it ? hideInspect() : showInspect(it)) }))
+      ...COLLECTIBLES.map((c) => ({ target: c, margin: 0.3, verb: '拾う', name: c.name, run: () => collectItem(c), available: () => c.group.visible })),
+      ...seats.map((seat) => ({ target: seat, margin: 0.1, verb: '座る', name: seat.label, run: () => sitDown(seat) })),
+      ...inspectables.map((it) => ({ target: it, margin: 0.15, verb: '調べる', name: it.title, run: () => (inspecting === it ? hideInspect() : showInspect(it)) }))
     ];
-    const MONITOR_ACTION = { label: 'モニターを見る', run: openMonitor };
+    const MONITOR_ACTION = { verb: 'モニターを見る', name: '', run: openMonitor };
     function findAction() {
       if (sitState.active) return sitState.seat.hasMonitor ? MONITOR_ACTION : null;
       let best = null;
@@ -873,14 +850,25 @@
       return best;
     }
     let currentAction = null;
-    let actionLabelShown = '';
+    let actionShown = null;
+    // 操作の案内を「キーのアイコン・動作・対象」の形で表示する（ゲームでよく使われる形式）
+    function renderActionPrompt(el, key, verb, name = '') {
+      el.replaceChildren(
+        createElement('kbd', 'key-cap', { textContent: key }),
+        createElement('span', 'action-verb', { textContent: verb }),
+        ...(name ? [createElement('span', 'action-target', { textContent: name })] : [])
+      );
+      // 表示し直すたびに出現のアニメーションをやり直す
+      el.classList.remove('prompt-enter');
+      void el.offsetWidth;
+      el.classList.add('prompt-enter');
+    }
     function updateInteraction() {
       currentAction = uiModal ? null : findAction();
-      const label = currentAction ? `[E] ${currentAction.label}` : '';
-      if (label !== actionLabelShown) {
-        actionLabelShown = label;
-        btnSit.textContent = label;
-        btnSit.classList.toggle('hidden', !label);
+      if (currentAction !== actionShown) {
+        actionShown = currentAction;
+        if (currentAction) renderActionPrompt(btnSit, 'E', currentAction.verb, currentAction.name);
+        btnSit.classList.toggle('hidden', !currentAction);
       }
       // 座っている間は「立つ」も出す
       const showStand = sitState.active && !uiModal;
@@ -892,6 +880,7 @@
       if (uiModal) return;
       if (currentAction) currentAction.run();
     }
+    renderActionPrompt(btnSitSub, 'C', '立つ');
     btnSit.addEventListener('click', runAction);
     btnSitSub.addEventListener('click', () => { if (sitState.active) standUp(); });
 

@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>電研部室ウォークスルー</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mmd-parser@1.0.4/build/mmdparser.min.js"></script>
@@ -27,84 +26,71 @@
 <body>
   <div id="canvas-container"></div>
 
-  <!-- 左上：ステータス・アバター読み込みパネル -->
-  <div class="fixed top-3 left-3 right-3 z-20 flex flex-col gap-2 pointer-events-none">
-    <div class="glass-panel rounded-2xl p-2.5 text-white flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
-      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <div class="flex items-center gap-1.5 mr-1">
-          <span class="font-bold text-xs sm:text-sm tracking-wide">電研部室</span>
-        </div>
+  <!-- 上部：アバター読み込みパネル・通知・操作ガイド -->
+  <div id="top-area">
+    <div id="top-bar" class="glass-panel">
+      <div class="toolbar">
+        <span class="app-title">電研部室</span>
 
-        <label class="cursor-pointer bg-blue-600 hover:bg-blue-500 active:scale-95 transition text-white text-xs font-semibold px-2.5 py-1.5 rounded-xl flex items-center gap-1 shadow">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <label class="btn btn-blue">
+          <svg class="icon" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
           </svg>
           <span>モデル読込</span>
-          <input id="avatar-file-input" type="file" multiple accept=".vrm,.glb,.gltf,.fbx,.pmx,.pmd,.zip,.unitypackage,.png,.jpg,.jpeg,.tga,.bmp,.webp,.mat,.meta,.prefab,.anim" class="hidden" />
+          <input id="avatar-file-input" type="file" multiple accept=".vrm,.glb,.gltf,.fbx,.pmx,.pmd,.zip,.unitypackage,.png,.jpg,.jpeg,.tga,.bmp,.webp,.mat,.meta,.prefab,.anim" hidden />
         </label>
 
-        <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-500 active:scale-95 transition text-white text-xs font-semibold px-2.5 py-1.5 rounded-xl flex items-center gap-1 shadow">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <label class="btn btn-indigo">
+          <svg class="icon" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
           </svg>
           <span>フォルダ</span>
-          <input id="avatar-folder-input" type="file" webkitdirectory directory multiple class="hidden" />
+          <input id="avatar-folder-input" type="file" webkitdirectory directory multiple hidden />
         </label>
 
-        <button id="btn-cycle-cloth-tex" class="hidden bg-amber-500 hover:bg-amber-400 active:scale-95 transition text-slate-950 text-xs font-bold px-2.5 py-1.5 rounded-xl shadow">
-          衣装切替
-        </button>
+        <button id="btn-cycle-cloth-tex" class="btn btn-amber hidden">衣装切替</button>
+        <button id="btn-reset-avatar" class="btn btn-slate hidden">標準に戻す</button>
 
-        <button id="btn-reset-avatar" class="hidden bg-slate-700 hover:bg-slate-600 active:scale-95 transition text-slate-100 text-xs font-semibold px-2.5 py-1.5 rounded-xl">
-          標準に戻す
-        </button>
-
-        <span id="avatar-name-label" class="text-[11px] text-slate-300 truncate max-w-[130px] sm:max-w-[200px]">標準アバター</span>
+        <span id="avatar-name-label">標準アバター</span>
       </div>
 
-      <button id="btn-toggle-help" class="text-white text-xs font-semibold px-2.5 py-1.5 rounded-xl transition shrink-0">
-        操作
-      </button>
+      <button id="btn-toggle-help" class="btn">操作</button>
     </div>
 
-    <div class="flex justify-between items-start gap-2">
+    <div id="top-messages">
       <!-- トースト通知 -->
-      <div id="toast-box" class="hidden glass-panel rounded-xl px-3.5 py-2 text-xs text-slate-100 font-medium pointer-events-auto"></div>
+      <div id="toast-box" class="glass-panel hidden"></div>
 
       <!-- 操作ガイドカード -->
-      <div id="help-card" class="hidden ml-auto glass-panel rounded-2xl p-3.5 text-slate-200 text-xs leading-relaxed max-w-[270px] pointer-events-auto">
-        <div class="font-bold text-white mb-1.5">操作方法</div>
-        <ul class="space-y-1 text-slate-300">
-          <li>・<span class="text-white font-semibold">移動</span>：WASD / 矢印キー / 左下スティック</li>
-          <li>・<span class="text-white font-semibold">視点回転</span>：ドラッグ、または画面クリックでマウス操作（ESC で解除）</li>
-          <li>・<span class="text-white font-semibold">ズーム</span>：ホイール / ピンチ</li>
-          <li>・<span class="text-white font-semibold">調べる・拾う</span>：近くで [E] または右下のボタン</li>
-          <li>・<span class="text-white font-semibold">座る・立つ</span>：椅子の近くで [C]（座ってモニターの前なら [E] で画面を見る）</li>
-          <li>・<span class="text-white font-semibold">写真モード</span>：[P] または「写真」ボタン</li>
-          <li>・<span class="text-white font-semibold">透け眉</span>：[B] でオン・オフ（前髪越しに眉毛を表示）</li>
-          <li>・<span class="text-white font-semibold">視点切替</span>：右下ボタン または [1][2][3][V]</li>
+      <div id="help-card" class="glass-panel hidden">
+        <h2>操作方法</h2>
+        <ul>
+          <li>・<b>移動</b>：WASD / 矢印キー / 左下スティック</li>
+          <li>・<b>視点回転</b>：ドラッグ、または画面クリックでマウス操作（ESC で解除）</li>
+          <li>・<b>ズーム</b>：ホイール / ピンチ</li>
+          <li>・<b>調べる・拾う</b>：近くで [E] または画面下寄りの案内をタップ</li>
+          <li>・<b>座る・立つ</b>：椅子の近くで [C]（座ってモニターの前なら [E] で画面を見る）</li>
+          <li>・<b>写真モード</b>：[P] または「写真」ボタン</li>
+          <li>・<b>透け眉</b>：[B] でオン・オフ（前髪越しに眉毛を表示）</li>
+          <li>・<b>視点切替</b>：右下ボタン または [1][2][3][V]</li>
         </ul>
-        <div class="mt-2 pt-2 border-t border-white/10 text-[11px] text-slate-400">
-          ※ .vrm / .pmx / .fbx / .glb / .zip / .unitypackage を画面へドロップして自キャラにできます。
-        </div>
+        <p>※ .vrm / .pmx / .fbx / .glb / .zip / .unitypackage を画面へドロップして自キャラにできます。</p>
       </div>
     </div>
   </div>
 
-  <!-- 右下：椅子の近くで表示する着座ボタン -->
-  <div class="fixed bottom-20 right-4 z-20 flex flex-col items-end gap-1.5">
-    <button id="btn-sit" class="hidden glass-panel px-4 py-2 rounded-xl text-xs font-semibold text-white hover:bg-blue-600 transition"></button>
-    <button id="btn-sit-sub" class="hidden glass-panel px-4 py-2 rounded-xl text-xs font-semibold text-white hover:bg-blue-600 transition">[C] 立つ</button>
+  <!-- 画面中央の下寄り：近くで実行できる操作（調べる・拾う・座る）と「立つ」。タップでも実行できる -->
+  <div id="action-buttons">
+    <button id="btn-sit" class="hidden"></button>
+    <button id="btn-sit-sub" class="hidden"></button>
   </div>
 
-  <!-- 右下：視点切替（1人称・2人称・3人称のみ） -->
-  <div class="fixed bottom-5 right-4 z-20">
-    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1">
-      <button id="btn-photo" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition" title="写真モード [P]">写真 [P]</button>
-      <button data-view="1" class="view-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition">1人称</button>
-      <button data-view="2" class="view-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition">2人称</button>
-      <button data-view="3" class="view-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow transition">3人称</button>
-    </div>
+  <!-- 右下：写真モードと視点切替（1人称・2人称・3人称） -->
+  <div id="view-bar" class="glass-panel">
+    <button id="btn-photo" title="写真モード [P]">写真 [P]</button>
+    <button data-view="1" class="view-btn">1人称</button>
+    <button data-view="2" class="view-btn">2人称</button>
+    <button data-view="3" class="view-btn is-active">3人称</button>
   </div>
 
   <!-- 左下：タッチ用バーチャルスティック -->
@@ -113,10 +99,10 @@
   </div>
 
   <!-- ドラッグ＆ドロップオーバーレイ -->
-  <div id="drop-overlay" class="hidden fixed inset-0 z-50 bg-blue-950/80 backdrop-blur-sm border-4 border-dashed border-blue-400 flex items-center justify-center pointer-events-none">
-    <div class="text-center text-white p-6">
-      <div class="text-xl font-bold mb-1">アバターファイルをドロップ</div>
-      <div class="text-xs text-blue-200">.vrm / .pmx / .pmd / .fbx / .glb / .zip / .unitypackage 対応</div>
+  <div id="drop-overlay" class="hidden">
+    <div>
+      <h2>アバターファイルをドロップ</h2>
+      <p>.vrm / .pmx / .pmd / .fbx / .glb / .zip / .unitypackage 対応</p>
     </div>
   </div>
 

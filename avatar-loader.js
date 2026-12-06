@@ -261,21 +261,17 @@ export async function restoreAvatarSession() {
 // ==========================================
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 const loadingUI = (() => {
-  const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;width:min(360px,calc(100vw - 32px));background:rgba(15,23,42,.9);color:#f1f5f9;border-radius:14px;padding:12px 14px;font:600 12px/1.4 system-ui,sans-serif;display:none;box-shadow:0 8px 24px rgba(0,0,0,.3);';
-  const label = document.createElement('div');
-  const detail = document.createElement('div');
-  detail.style.cssText = 'font-weight:400;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
-  const track = document.createElement('div');
-  track.style.cssText = 'height:6px;border-radius:3px;background:#334155;margin-top:8px;overflow:hidden;';
-  const bar = document.createElement('div');
-  bar.style.cssText = 'height:100%;width:0;background:#3b82f6;transition:width .15s;';
+  // 見た目は style.css の .loading-* で定義する
+  const div = (className) => Object.assign(document.createElement('div'), { className });
+  const el = div('loading-panel center-x');
+  const label = div('');
+  const detail = div('loading-detail');
+  const track = div('loading-track');
+  const bar = div('loading-bar');
   // 処理中であることを示す流れる帯。transform のアニメーションはメインスレッドが
   // 解析で止まっている間も動き続けるため、固まっていないことが分かる
-  const shimmer = document.createElement('div');
-  shimmer.style.cssText = 'position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);will-change:transform;';
+  const shimmer = div('loading-shimmer');
   shimmer.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], { duration: 1100, iterations: Infinity });
-  track.style.position = 'relative';
   track.append(bar, shimmer);
   el.append(label, detail, track);
   document.body.appendChild(el);
