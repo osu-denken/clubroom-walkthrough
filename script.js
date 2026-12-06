@@ -2595,12 +2595,12 @@ window.addEventListener(
 );
 
 // ==========================================
-// 11. PC の組み立て（2連モニターの席の横の床。[E] でパーツを1つずつ取り付け、最後に電源を入れる）
+// 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。[E] でパーツを1つずつ取り付け、最後に電源を入れる）
 // ==========================================
 const pcBuild = createPcBuild({ sfx: playSfx });
-// 2連モニターの席の右横の床に、マットを椅子の方へ広げて置く。座ったままでも手が届く
-pcBuild.group.position.set(-0.3, 0, toWorldZ(2.85));
-pcBuild.group.rotation.y = Math.PI;
+// 部屋の中央の通路に、ケースを奥、マットを入口側へ向けて置く。3連モニターの席に座ったままでも手が届く
+pcBuild.group.position.set(0.1, 0, toWorldZ(-0.95));
+pcBuild.group.rotation.y = 0;
 scene.add(pcBuild.group);
 pcBuild.group.updateMatrixWorld(true);
 {
