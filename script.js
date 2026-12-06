@@ -209,7 +209,7 @@
     // ==========================================
     // 3. 視点・カメラ（1人称・2人称・3人称）
     // ==========================================
-    // 視点モード。値は index.html の視点ボタンの data-view と対応する
+    // 視点モード。視点ボタンと [V] で 1人称 → 2人称 → 3人称 → 1人称 の順に切り替える
     const VIEW = { FIRST: 1, SECOND: 2, THIRD: 3 };
     // 視点ごとの垂直視野角。広角ほど顔の中央（鼻先）が大きく写り、輪郭が引き伸ばされる。
     // ポートレート撮影で好まれる中望遠（35mm判 85mm 前後 ≒ 垂直16°）に寄せるほど顔の歪みが減るが、
@@ -236,7 +236,8 @@
     let camPitch = 0.08;
     let camDist = 2.45;
 
-    const viewBtns = document.querySelectorAll('.view-btn');
+    const VIEW_LABELS = { [VIEW.FIRST]: '1人称', [VIEW.SECOND]: '2人称', [VIEW.THIRD]: '3人称' };
+    const btnView = document.getElementById('btn-view');
     function setViewMode(mode) {
       if (mode !== VIEW.FIRST) zoomFovScale = 1;
       viewVfov = VIEW_VFOV[mode];
@@ -244,15 +245,14 @@
       // 2人称は正面から、ほかは背後から見るため、2人称への出入りではカメラの向きをアバターの向きに合わせ直す
       if ((mode === VIEW.SECOND) !== (viewMode === VIEW.SECOND)) camYaw = playerGroup.rotation.y;
       viewMode = mode;
-      viewBtns.forEach((btn) => btn.classList.toggle('is-active', Number(btn.dataset.view) === mode));
+      btnView.textContent = `視点：${VIEW_LABELS[mode]}`;
       // 1人称時は自分の頭部が視界を遮らないよう非表示
       if (currentAvatarRoot) {
         currentAvatarRoot.visible = mode !== VIEW.FIRST;
       }
     }
-    viewBtns.forEach((btn) => {
-      btn.addEventListener('click', () => setViewMode(Number(btn.dataset.view)));
-    });
+    const cycleViewMode = () => setViewMode((viewMode % 3) + 1);
+    btnView.addEventListener('click', cycleViewMode);
 
     // ズーム: 2・3人称はカメラ距離（ドリー）、1人称は視野角で拡大する
     const CAM_DIST_MIN = 0.35;
@@ -511,7 +511,7 @@
       Digit1: () => setViewMode(VIEW.FIRST),
       Digit2: () => setViewMode(VIEW.SECOND),
       Digit3: () => setViewMode(VIEW.THIRD),
-      KeyV: () => setViewMode((viewMode % 3) + 1), // 1人称 → 2人称 → 3人称 の順に切り替える
+      KeyV: cycleViewMode,
       KeyH: () => helpCard.classList.toggle('hidden'),
       KeyE: runAction,
       KeyC: toggleSitKey,

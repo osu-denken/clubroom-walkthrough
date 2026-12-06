@@ -278,10 +278,32 @@ const loadingUI = (() => {
   // 工程ごとの全体に占める割合
   const STAGES = { extract: [0, 0.3], images: [0.3, 0.6], parse: [0.6, 0.8], setup: [0.8, 0.9], upload: [0.9, 1] };
   const NAMES = { extract: 'ファイルを展開しています', images: 'テクスチャを準備しています', parse: 'モデルを解析しています', setup: 'マテリアルとボーンを設定しています', upload: 'GPU へ転送しています' };
+  // 工程ごとの所要時間（ミリ秒）。読み込みが終わったらデバッグログに出す
+  let timings = {};
+  let currentStage = null;
+  let stageStart = 0;
+  const finishStage = () => {
+    if (currentStage) timings[currentStage] = (timings[currentStage] || 0) + Math.round(performance.now() - stageStart);
+  };
   return {
-    show() { el.style.display = 'block'; bar.style.width = '0'; },
-    hide() { el.style.display = 'none'; },
+    show() {
+      el.style.display = 'block';
+      bar.style.width = '0';
+      timings = {};
+      currentStage = null;
+    },
+    hide() {
+      el.style.display = 'none';
+      finishStage();
+      currentStage = null;
+      debugLog('timing', { ...timings, total: Object.values(timings).reduce((x, y) => x + y, 0) });
+    },
     set(stage, ratio = 0, text = '') {
+      if (stage !== currentStage) {
+        finishStage();
+        currentStage = stage;
+        stageStart = performance.now();
+      }
       const [a, b] = STAGES[stage];
       label.textContent = `${NAMES[stage]}（${Math.round((a + (b - a) * Math.min(1, ratio)) * 100)}%）`;
       detail.textContent = text;
@@ -354,8 +376,9 @@ async function optimizeImageBlobToUrl(blob, mime, maxDim = 2048) {
 const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp|tga|sph|spa|prefab|anim|fbx\.meta)$/i;
 
 // UnityPackage (tar.gz) 展開
-async function extractUnityPackageEntries(arrayBuffer) {
-  const raw = new Uint8Array(arrayBuffer);
+// data は ArrayBuffer か Uint8Array（ZIP 内の .unitypackage はコピーせずにそのまま受け取る）
+async function extractUnityPackageEntries(data) {
+  const raw = data instanceof Uint8Array ? data : new Uint8Array(data);
   let tarBytes = raw;
   if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b && window.fflate) {
     // 非同期版はワーカーで展開するため、画面が固まらない
@@ -1232,31 +1255,33 @@ async function handleAvatarFiles(fileList) {
   }
 }
 
+// ZIP からアバターに使うファイル（モデル・材質・画像・.unitypackage）だけを取り出す。
+// fflate の非同期版はワーカーで並列に解凍するため、JSZip より速く、画面も固まらない
+async function unzipRelevant(file) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const filter = (entry) => !entry.name.endsWith('/')
+    && (/\.unitypackage$/i.test(entry.name) || RELEVANT_FILE_RE.test(entry.name.split('/').pop()));
+  return new Promise((resolve, reject) => {
+    window.fflate.unzip(data, { filter }, (err, out) => (err ? reject(err) : resolve(out)));
+  });
+}
+
 async function loadAvatarFiles(files) {
   const fileEntries = [];
   for (let fi = 0; fi < files.length; fi++) {
     const f = files[fi];
     const lower = f.name.toLowerCase();
     loadingUI.set('extract', fi / files.length, f.name);
-    if (lower.endsWith('.zip') && window.JSZip) {
-      const zip = await window.JSZip.loadAsync(await f.arrayBuffer());
-      const zipItems = Object.entries(zip.files);
+    if (lower.endsWith('.zip')) {
+      const zipItems = Object.entries(await unzipRelevant(f));
       let zi = 0;
-      for (const [relPath, zObj] of zipItems) {
+      for (const [relPath, data] of zipItems) {
         if (++zi % 20 === 0) loadingUI.set('extract', (fi + zi / zipItems.length) / files.length, relPath);
-        if (zObj.dir) continue;
         const baseName = relPath.split('/').pop();
         if (baseName.toLowerCase().endsWith('.unitypackage')) {
-          const upEntries = await extractUnityPackageEntries(await zObj.async('arraybuffer'));
-          fileEntries.push(...upEntries);
-        } else if (RELEVANT_FILE_RE.test(baseName)) {
-          // モデル・材質・画像以外（音声やドキュメントなど）は展開しない
-          fileEntries.push({
-            path: relPath.replace(/\\/g, '/'),
-            name: baseName,
-            guid: '',
-            blob: await zObj.async('blob')
-          });
+          fileEntries.push(...await extractUnityPackageEntries(data));
+        } else {
+          fileEntries.push({ path: relPath.replace(/\\/g, '/'), name: baseName, guid: '', blob: new Blob([data]) });
         }
       }
     } else if (lower.endsWith('.unitypackage')) {

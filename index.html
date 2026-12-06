@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>電研部室ウォークスルー</title>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mmd-parser@1.0.4/build/mmdparser.min.js"></script>
   <script>
@@ -72,7 +71,7 @@
           <li>・<b>座る・立つ</b>：椅子の近くで [C]（座ってモニターの前なら [E] で画面を見る）</li>
           <li>・<b>写真モード</b>：[P] または「写真」ボタン</li>
           <li>・<b>透け眉</b>：[B] でオン・オフ（前髪越しに眉毛を表示）</li>
-          <li>・<b>視点切替</b>：右下ボタン または [1][2][3][V]</li>
+          <li>・<b>視点切替</b>：右下の「視点」ボタン または [V]（[1][2][3] で直接選択）</li>
         </ul>
         <p>※ .vrm / .pmx / .fbx / .glb / .zip / .unitypackage を画面へドロップして自キャラにできます。</p>
       </div>
@@ -85,12 +84,10 @@
     <button id="btn-sit-sub" class="hidden"></button>
   </div>
 
-  <!-- 右下：写真モードと視点切替（1人称・2人称・3人称） -->
+  <!-- 右下：写真モードと視点切替（押すたびに 1人称 → 2人称 → 3人称） -->
   <div id="view-bar" class="glass-panel">
     <button id="btn-photo" title="写真モード [P]">写真 [P]</button>
-    <button data-view="1" class="view-btn">1人称</button>
-    <button data-view="2" class="view-btn">2人称</button>
-    <button data-view="3" class="view-btn is-active">3人称</button>
+    <button id="btn-view" title="視点切替 [V]">視点：3人称</button>
   </div>
 
   <!-- 左下：タッチ用バーチャルスティック -->

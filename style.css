@@ -402,11 +402,12 @@
       font-size: 11px;
     }
 
-    /* 操作の案内（左右中央、画面の高さの65%の位置）。足元のアバターや手前の物に重なりにくく、視線を大きく動かさずに読める。
+    /* 操作の案内（左右中央の下寄り）。照準やアバターから離して表示する。
+       タッチ端末は左下の仮想スティック（下端から約136 px）に重ならないよう78%、マウス操作の端末は85%に置く。
        背景の明るさに関係なく読めるよう、白文字に縁取りと影を付ける */
     #action-buttons {
       position: fixed;
-      top: 65%;
+      top: 78%;
       left: 50%;
       z-index: 20;
       display: flex;
@@ -429,6 +430,11 @@
         -1px -1px 0 rgba(0, 0, 0, 0.75), 1px -1px 0 rgba(0, 0, 0, 0.75),
         -1px 1px 0 rgba(0, 0, 0, 0.75), 1px 1px 0 rgba(0, 0, 0, 0.75),
         0 2px 6px rgba(0, 0, 0, 0.6);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      #action-buttons {
+        top: 85%;
+      }
     }
     #action-buttons #btn-sit-sub {
       font-size: 13px;
@@ -485,16 +491,18 @@
       line-height: 16px;
       transition: color 0.15s, background-color 0.15s;
     }
-    #view-bar .view-btn {
-      padding: 8px 14px;
-    }
-    #view-bar button:hover,
-    #view-bar .view-btn.is-active {
+    #view-bar button:hover {
       color: #fff;
     }
-    #view-bar .view-btn.is-active {
+    /* 視点切替は押すたびに切り替わるため、現在の視点を目立たせて表示する */
+    #btn-view {
+      padding: 8px 14px;
       background: #2563eb;
+      color: #fff;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+    }
+    #view-bar #btn-view:hover {
+      background: #3b82f6;
     }
 
     /* ファイルのドラッグ中に全面に出す案内 */
