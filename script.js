@@ -1849,6 +1849,8 @@ const MONITOR_ACTION = { verb: 'モニターを見る', name: '', run: openMonit
 function findAction() {
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
   if (sitState.active && sitState.phase !== 'seated') return null;
+  // モニターのある席では、モニターを優先する
+  if (sitState.active && sitState.seat.hasMonitor) return MONITOR_ACTION;
   let best = null;
   let bestD = sitState.active ? SEATED_REACH : ACTION_RANGE;
   for (const action of actionTargets) {
@@ -1860,7 +1862,6 @@ function findAction() {
       best = action;
     }
   }
-  if (!best && sitState.active && sitState.seat.hasMonitor) return MONITOR_ACTION;
   return best;
 }
 let currentAction = null;
@@ -2446,7 +2447,12 @@ function viewItems() {
 }
 function otherItems() {
   return [
-    { label: sitState.active ? '立つ' : '座る', icon: 'chair', run: toggleSitKey },
+    // メニューからはその場の床に座る（椅子には [C] か [E] で座る）
+    {
+      label: sitState.active ? '立つ' : '座る',
+      icon: 'chair',
+      run: () => (sitState.active ? standUp() : sitOnFloor())
+    },
     { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
