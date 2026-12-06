@@ -38,3 +38,14 @@
 
 - `data/inspectables.json`: 調べられる物。`title` と `text` は説明カードに表示する。
 - `data/collectibles.json`: 隠しアイテム。`id` は収集状況の保存に使用するため、追加後は変更しない。`y` は置く高さ、`size` は箱の幅・高さ・奥行きを表す。
+
+## コードの整形
+
+JS・CSS・JSONの整形にはBiomeを使用する。初回は `npm install` を実行する。
+
+```sh
+npm run format        # 整形して上書きする
+npm run format:check  # 整形が必要な箇所を表示する（書き換えない）
+```
+
+`vendor/`（外部から複製したコード）と `data/`（1件1行で手書きするデータ）は整形の対象外とする。HTMLも対象外とする。
