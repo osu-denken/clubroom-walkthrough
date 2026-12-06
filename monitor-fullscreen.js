@@ -110,13 +110,15 @@
   define(['fullscreenEnabled', 'webkitFullscreenEnabled'], () => true);
   define(['fullscreen', 'webkitIsFullScreen'], () => stack.length > 0);
 
-  // 動画の標準の操作ボタンや、埋め込みの動画（iframe）は上の置き換えを通らずに全画面になる。
+  // 動画の標準の操作ボタンは、上の置き換えを通らずに全画面になる。
   // その場合はすぐに解除し、同じ要素をモニター内の全画面に切り替える（もう一度押すと戻す）
   const onNativeChange = (e) => {
     if (!e.isTrusted) return;
     e.stopImmediatePropagation();
     const el = nativeElement?.call(document);
     if (!el || e.type !== 'fullscreenchange') return;
+    // 埋め込みの動画（iframe）は、解除すると中の表示も戻るため、部室側の縮小表示に任せる
+    if (el.tagName === 'IFRAME') return;
     nativeExit.call(document).catch(() => {});
     if (current() === el) exit();
     else enter(el);

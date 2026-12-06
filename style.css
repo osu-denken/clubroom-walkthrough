@@ -210,6 +210,10 @@ body.photo-mode > *:not(#canvas-container):not(#photo-bar):not(#joystick-base) {
   transform-origin: 0 0;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
+/* 入力先がモニター内のページにあるとき */
+.monitor-frame.is-focused {
+  box-shadow: 0 0 0 5px #3b82f6;
+}
 /* モニターから離れた後: キャンバスの後ろに置き、画面の部分だけが見える */
 .monitor-frame.is-live {
   z-index: -1;

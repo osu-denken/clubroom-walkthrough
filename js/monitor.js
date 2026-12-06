@@ -122,7 +122,6 @@ function youtubeEmbedUrl(href) {
 function loadFrame(tab, url) {
   const { frame } = tab;
   const embed = youtubeEmbedUrl(url);
-  tab.fillsPage = Boolean(embed);
   // YouTube のプレーヤーは、埋め込み元のドメインが分からないと再生を拒否する
   frame.referrerPolicy = embed ? 'strict-origin-when-cross-origin' : 'no-referrer';
   frame.src = embed || url;
@@ -196,7 +195,7 @@ function openBrowserTab(url) {
   const tab = { frame, url, title: '' };
   frame.name = 'clubroom-monitor'; // monitor-fullscreen.js が、モニター内かどうかを見分けるための名前
   frame.addEventListener('load', () => {
-    tab.managesFullscreen = false;
+    tab.emulatesFullscreen = false;
     if (tab === activeBrowserTab) endPageFullscreen();
     hookFrame(tab);
   });
@@ -231,7 +230,7 @@ window.addEventListener('message', (e) => {
   if (e.data?.type !== 'clubroom:fullscreen') return;
   const tab = browserTabs.find((t) => t.frame.contentWindow === e.source);
   if (!tab) return;
-  tab.managesFullscreen = true;
+  tab.emulatesFullscreen = e.data.on === true;
   setPageFullscreen(tab, e.data.on === true);
 });
 addressForm.addEventListener('submit', (e) => {
@@ -262,7 +261,7 @@ monitorBar.querySelector('[data-close]').addEventListener('click', () => closeMo
 // 全画面: タブとアドレス欄を隠し、ページをモニター画面いっぱいに表示する
 export let monitorFullscreen = false;
 const fullscreenBtn = monitorBar.querySelector('[data-fullscreen]');
-let fullscreenByPage = false; // ページからの要求による全画面か（「全画面」ボタンではなく）
+export let fullscreenByPage = false; // ページからの要求による全画面か（「全画面」ボタンではなく）
 export function setMonitorFullscreen(on, requestedByPage = false) {
   const byPage = on ? requestedByPage : fullscreenByPage;
   monitorFullscreen = on;
@@ -307,32 +306,72 @@ export function setMonitorFullscreen(on, requestedByPage = false) {
 // monitor-fullscreen.js のないページが全画面を求めると、ブラウザが全画面になる。解除するとページ側の表示も
 // 元に戻ってしまうため、全画面のまま、中身だけをモニターの画面の位置に縮めて表示する（部屋も見えたままになる）
 let shrunkTab = null;
-let leavingFullscreen = false; // 解除が終わるまでに届く知らせで、切り替えを二重に行わない
 document.addEventListener('fullscreenchange', () => {
   const el = document.fullscreenElement;
   const tab = browserTabs.find((t) => t.frame === el);
-  if (!tab) {
-    leavingFullscreen = false;
-    const wasShrunk = shrunkTab;
-    shrunkTab = null;
-    if (wasShrunk) {
-      wasShrunk.frame.style.translate = '';
-      wasShrunk.frame.style.scale = '';
-    }
-    if (!el && monitorFullscreen && (wasShrunk || !fullscreenByPage)) setMonitorFullscreen(false);
-    return;
-  }
-  if (leavingFullscreen || tab === shrunkTab) return;
-  // YouTube のプレーヤーは元からページいっぱいに表示されるため、ブラウザの全画面を解除してもよい
-  if (tab.managesFullscreen || tab.fillsPage || !monitorOpen) {
-    leavingFullscreen = true;
+  if (tab && !monitorOpen) {
     document.exitFullscreen().catch(() => {});
-    if (!tab.managesFullscreen) setPageFullscreen(tab, !(monitorFullscreen && fullscreenByPage));
     return;
   }
-  shrunkTab = tab;
-  if (!monitorFullscreen) setMonitorFullscreen(true, true);
+  if (tab) {
+    shrunkTab = tab;
+    if (!monitorFullscreen) setMonitorFullscreen(true, true);
+    return;
+  }
+  const left = shrunkTab;
+  shrunkTab = null;
+  if (left) {
+    left.frame.style.translate = '';
+    left.frame.style.scale = '';
+  }
+  if (el || !monitorFullscreen) return;
+  // monitor-fullscreen.js がモニター内の全画面に切り替えたときは、そのまま続ける
+  if (fullscreenByPage && (!left || left.emulatesFullscreen)) return;
+  setMonitorFullscreen(false);
 });
+// ページの全画面中は、ブラウザがほかの要素を操作できない状態にするため、クリックの位置から操作バーのボタンを押す
+document.addEventListener('click', (e) => {
+  if (!shrunkTab || !e.isTrusted || monitorBar.contains(e.target)) return;
+  const button = [...monitorBar.querySelectorAll('button')].find((b) => {
+    const r = b.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  });
+  if (button) button.click();
+});
+
+// ------------------------------------------
+// 入力先（モニター内のページ／部屋）。クリックした側に移り、Esc の働きが変わる
+// - ページ: ページへ渡す（ページの全画面を終える）
+// - 部屋: モニターから離れる
+// ------------------------------------------
+let pageFocused = false;
+let escLocked = false;
+function focusRoom() {
+  if (activeBrowserTab) activeBrowserTab.frame.blur();
+  window.focus();
+}
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (monitorOpen && !screenFrame.contains(e.target)) focusRoom();
+  },
+  true
+);
+function updatePageFocus() {
+  const focused = Boolean(activeBrowserTab) && document.activeElement === activeBrowserTab.frame;
+  const lockEsc = Boolean(shrunkTab) && !focused;
+  if (focused !== pageFocused) {
+    pageFocused = focused;
+    screenFrame.classList.toggle('is-focused', focused);
+  }
+  // ブラウザの全画面中の Esc は必ず全画面の解除に使われるため、部屋側にいる間だけ確保する
+  if (lockEsc === escLocked) return;
+  escLocked = lockEsc;
+  // 「全画面」ボタンによる全画面では、setMonitorFullscreen が確保と解放を行う
+  if (!navigator.keyboard?.lock || (monitorFullscreen && !fullscreenByPage)) return;
+  if (lockEsc) navigator.keyboard.lock(['Escape']).catch(() => {});
+  else navigator.keyboard.unlock();
+}
 // 縦横比を保ち、モニターの画面（x, y, w, h）の中央に収める
 function placeShrunkPage(x, y, w, h) {
   const { frame } = shrunkTab;
@@ -411,7 +450,11 @@ export function openMonitor() {
   setMonitorTab('site');
 }
 export function closeMonitor() {
-  if (monitorFullscreen) setMonitorFullscreen(false);
+  // ページがモニター内だけで全画面になっているときは、離れてもそのまま映しておく
+  if (monitorFullscreen && (shrunkTab || !fullscreenByPage)) setMonitorFullscreen(false);
+  focusRoom();
+  screenFrame.classList.remove('is-focused');
+  pageFocused = false;
   monitorOpen = false;
   setUiModal(photoMode);
   monitorBar.style.display = 'none';
@@ -544,6 +587,7 @@ export function placeScreenFrame() {
   }
   const scale = (maxX - minX) / SCREEN_PX_W;
   screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / ((SCREEN_PX_W * sh) / sw)})`;
+  updatePageFocus();
   if (shrunkTab) placeShrunkPage(minX, minY, maxX - minX, maxY - minY);
   // カメラが寄り切ってから表示する（移動中は 3D の画面と形がずれるため）
   const settled = camera.position.distanceTo(monitorView.camPos) < 0.01;

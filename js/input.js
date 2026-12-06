@@ -16,7 +16,7 @@ import {
 import { startJump, toggleDeepCrouch } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
 import { hideInspect, runAction } from './interact.js';
-import { closeMonitor, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
+import { closeMonitor, fullscreenByPage, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
 import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial-menu.js';
 
@@ -231,7 +231,7 @@ document.getElementById('btn-toggle-help').addEventListener('click', () => {
 // Esc は、いちばん手前に開いているものを1つだけ閉じる
 function onEscape() {
   if (radial.open) return radialBack();
-  if (monitorOpen && monitorFullscreen) return setMonitorFullscreen(false);
+  if (monitorOpen && monitorFullscreen && !fullscreenByPage) return setMonitorFullscreen(false);
   if (monitorOpen) return closeMonitor();
   if (photoMode) return togglePhotoMode();
   hideInspect();
