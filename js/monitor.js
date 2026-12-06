@@ -14,6 +14,7 @@ import { photoMode } from './photo.js';
 // ==========================================
 const SITE_URL = 'https://osu-denken.net/';
 const CODE_URL = 'https://christianjann.github.io/vscode-web/';
+const CODE_ORIGIN = new URL(CODE_URL).origin;
 const SCREEN_PX_W = 1280; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
 export let monitorOpen = false;
 // 画面の中身を入れる枠。カメラが画面の正面に来るため、3D の画面の4隅を画面座標へ変換した
@@ -33,6 +34,7 @@ screenEl.innerHTML = `
           <button type="button" class="browser-zoom-button" data-browser-zoom-out title="縮小" aria-label="縮小">−</button>
           <output class="browser-zoom-level" data-browser-zoom-level aria-label="ページのズーム倍率">100%</output>
           <button type="button" class="browser-zoom-button" data-browser-zoom-in title="拡大" aria-label="拡大">＋</button>
+          <a data-browser-open-editor href="${CODE_URL}" target="_blank" rel="noopener noreferrer" hidden style="align-self:center;white-space:nowrap;padding:0 8px;color:#1d4ed8;font-size:16px;">別タブで開く</a>
         </form>
         <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
       </div>
@@ -82,6 +84,7 @@ const addressForm = screenEl.querySelector('[data-browser-address]');
 const zoomOutButton = addressForm.querySelector('[data-browser-zoom-out]');
 const zoomInButton = addressForm.querySelector('[data-browser-zoom-in]');
 const zoomLevel = addressForm.querySelector('[data-browser-zoom-level]');
+const openEditorLink = addressForm.querySelector('[data-browser-open-editor]');
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 300;
 const ZOOM_STEP = 10;
@@ -90,7 +93,9 @@ let activeBrowserTab = null;
 
 function updateMonitorTabButtons() {
   const desktopVisible = screenEl.querySelector('[data-pane="desktop"]').style.display !== 'none';
-  const tab = desktopVisible ? 'desktop' : activeBrowserTab?.url === CODE_URL ? 'code' : 'site';
+  const editorActive = activeBrowserTab?.url === CODE_URL;
+  openEditorLink.hidden = !editorActive;
+  const tab = desktopVisible ? 'desktop' : editorActive ? 'code' : 'site';
   monitorBar.querySelectorAll('[data-tab]').forEach((button) => {
     button.style.background = button.dataset.tab === tab ? '#2563eb' : '#334155';
   });
@@ -220,8 +225,8 @@ function hookFrame(tab) {
 }
 function openBrowserTab(url) {
   const frame = createElement('iframe', 'browser-frame');
-  // サイト内の動画などが使う全画面表示を許可する
-  frame.setAttribute('allow', 'fullscreen');
+  // 全画面表示と、VS Code Web のコピー・貼り付けを許可する
+  frame.setAttribute('allow', `fullscreen; clipboard-read ${CODE_ORIGIN}; clipboard-write ${CODE_ORIGIN}`);
   frame.setAttribute('allowfullscreen', '');
   // ブラウザゲームがマウスを固定（ポインターロック）できるよう許可する
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-pointer-lock');
