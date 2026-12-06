@@ -488,7 +488,16 @@ function updateCamera(dt) {
   // しゃがんで腰を落とした分だけ、目の高さも下げる
   const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;
   const eyeY = avatarHeight * 0.9 + crouchDrop;
-  tmpHeadPos.set(playerGroup.position.x, playerGroup.position.y + eyeY, playerGroup.position.z);
+  // 写真モードでは Space で上、Shift で下へカメラを動かせる（床から天井の手前まで）
+  if (photoMode) {
+    const dir = (keys['Space'] ? 1 : 0) - (crouchKeyHeld() ? 1 : 0);
+    photoLift = THREE.MathUtils.clamp(photoLift + dir * PHOTO_LIFT_SPEED * dt, 0.15 - eyeY, 2.6 - eyeY);
+  }
+  tmpHeadPos.set(
+    playerGroup.position.x + photoShift.x,
+    playerGroup.position.y + eyeY + photoLift,
+    playerGroup.position.z + photoShift.z
+  );
   if (monitorOpen) return updateMonitorCamera(dt);
 
   switch (viewMode) {
@@ -523,6 +532,21 @@ window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (!keys['KeyW'] && !keys['ArrowUp']) sprintHeld = false;
 });
+// 写真モードで Alt を押している間は、移動キーで本人を動かす。
+// Alt を離したときにブラウザのメニューへ移らないよう、既定の動作を止める
+['keydown', 'keyup'].forEach((ev) =>
+  window.addEventListener(ev, (e) => {
+    if (e.key === 'Alt' && photoMode) e.preventDefault();
+  })
+);
+// ウィンドウから離れると keyup が届かず、押したままの扱いになって勝手に動くため、すべて離した扱いにする
+window.addEventListener('blur', () => {
+  for (const code in keys) keys[code] = false;
+  sprintHeld = false;
+});
+function altHeld() {
+  return !!(keys['AltLeft'] || keys['AltRight']);
+}
 function crouchKeyHeld() {
   return !!(keys['ShiftLeft'] || keys['ShiftRight']);
 }
@@ -788,8 +812,8 @@ function resolveCollisions(pos) {
 
 // キーボードとジョイスティックから、画面基準の前後・左右の入力量を求める
 function readMoveInput() {
-  // モニターの操作中は移動しない。写真モードでは構図を決めるために移動できる
-  if ((uiModal && !photoMode) || buildState.phase === 'work') return { forward: 0, right: 0 };
+  // モニターの操作中は移動しない
+  if (uiModal && !photoMode) return { forward: 0, right: 0 };
   let forward = 0;
   let right = 0;
   if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
@@ -800,6 +824,12 @@ function readMoveInput() {
     forward -= joyVec.y;
     right += joyVec.x;
   }
+  // 写真モードでは通常、アバターを置いたままカメラだけを動かす（Alt を押しながら、またはボタンで本人を動かす）
+  if (photoMode && !photoMovesAvatar && !altHeld()) {
+    movePhotoCamera(forward, right);
+    return { forward: 0, right: 0 };
+  }
+  if (buildState.phase === 'work') return { forward: 0, right: 0 };
   return { forward, right };
 }
 
@@ -819,7 +849,7 @@ const jump = { active: false, y: 0, vy: 0, t: 0 };
 const JUMP_SPEED = 3.2; // 跳ぶ瞬間の上向きの速さ（m/s）。約0.5 m 上がる
 const GRAVITY = 9.8;
 function canJumpOrCrouch() {
-  return !uiModal && !sitState.active && buildState.phase !== 'work';
+  return !photoMode && !uiModal && !sitState.active && buildState.phase !== 'work';
 }
 function startJump() {
   if (jump.active || !canJumpOrCrouch()) return;
@@ -855,6 +885,20 @@ function jumpTuck() {
   return Math.sin(Math.PI * u) ** 2;
 }
 
+const SCOOT_SPEED = 0.45; // 床に座ったまま移動する速さ（m/s）
+function scootOnFloor(dt, moveLen) {
+  tmpMove.divideScalar(Math.max(moveLen, 1));
+  sitState.seatPos.addScaledVector(tmpMove, SCOOT_SPEED * Math.min(moveLen, 1) * dt);
+  resolveCollisions(sitState.seatPos);
+  playerGroup.position.x = sitState.seatPos.x;
+  playerGroup.position.z = sitState.seatPos.z;
+  // 進む方へ体を向ける（1人称はカメラの向き）。立つときはその場で立ち上がる
+  const yaw = viewMode === VIEW.FIRST ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);
+  playerGroup.rotation.y += wrapAngle(yaw - playerGroup.rotation.y) * Math.min(1, dt * 6);
+  sitState.seat.faceYaw = playerGroup.rotation.y;
+  sitState.front.set(sitState.seatPos.x, 0, sitState.seatPos.z);
+}
+
 // プレイヤーを移動・回転させる。移動したかどうかを返す
 function updatePlayerMovement(dt, input) {
   // 移動は画面基準。2人称はカメラがアバターの正面側から見ているため、前後左右を反転する
@@ -865,7 +909,12 @@ function updatePlayerMovement(dt, input) {
 
   const moveLen = tmpMove.length();
   const isMoving = moveLen > 0.01;
-  if (sitState.active) return isMoving;
+  if (sitState.active) {
+    if (!(sitState.seat.floor && sitState.phase === 'seated')) return isMoving;
+    // 床に座っているときは、立たずに座ったままゆっくりずれて移動する
+    if (isMoving) scootOnFloor(dt, moveLen);
+    return false;
+  }
   if (!isMoving) {
     // 1人称で立ち止まっているときも、体をカメラの向きに合わせる
     if (viewMode === VIEW.FIRST) playerGroup.rotation.y = camYaw;
@@ -1553,7 +1602,7 @@ function cancelSit() {
   sitState.phase = 'none';
 }
 function toggleSitKey() {
-  if (uiModal) return;
+  if (uiModal && !photoMode) return;
   if (sitState.active) {
     standUp();
     return;
@@ -1843,11 +1892,12 @@ const actionTargets = [
     target: it,
     margin: 0.15,
     verb: '調べる',
+    opensUi: true,
     name: it.title,
     run: () => (inspecting === it ? hideInspect() : showInspect(it))
   }))
 ];
-const MONITOR_ACTION = { verb: 'モニターを見る', name: '', run: openMonitor };
+const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
   if (sitState.active && sitState.phase !== 'seated') return null;
@@ -1881,7 +1931,9 @@ function renderActionPrompt(el, key, verb, name = '') {
   el.classList.add('prompt-enter');
 }
 function updateInteraction() {
-  currentAction = uiModal ? null : findAction();
+  // 写真モードでも、画面を出さない操作（拾う・組み立てる・座る）は案内を出さずに使える
+  currentAction = uiModal && !photoMode ? null : findAction();
+  if (photoMode && currentAction && currentAction.opensUi) currentAction = null;
   if (currentAction !== actionShown) {
     actionShown = currentAction;
     if (currentAction) renderActionPrompt(btnSit, 'E', currentAction.verb, currentAction.name);
@@ -1894,7 +1946,7 @@ function updateInteraction() {
   if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
 }
 function runAction() {
-  if (uiModal) return;
+  if (uiModal && !photoMode) return;
   if (currentAction) currentAction.run();
 }
 renderActionPrompt(btnSitSub, 'C', '立つ');
@@ -2330,16 +2382,50 @@ function placeScreenFrame() {
 // 9. 写真モード（[P]: UI を隠して撮影し、PNG で保存）
 // ==========================================
 let photoMode = false;
+let photoLift = 0; // 写真モードでカメラを上下に動かした量（m）
+let frameDt = 1 / 60; // 直前のフレームの経過時間（秒）
+const photoShift = new THREE.Vector3(); // 写真モードでアバターを置いたままカメラを水平に動かした量
+function movePhotoCamera(forward, right) {
+  if (!forward && !right) return;
+  const dt = frameDt;
+  const sign = viewMode === VIEW.SECOND ? -1 : 1;
+  const f = Math.sin(camYaw) * sign;
+  const g = Math.cos(camYaw) * sign;
+  photoShift.x += (f * forward - g * right) * 1.2 * dt;
+  photoShift.z += (g * forward + f * right) * 1.2 * dt;
+  // 部屋の中にとどめる
+  const p = playerGroup.position;
+  photoShift.x = THREE.MathUtils.clamp(photoShift.x, -halfW + 0.15 - p.x, halfW - 0.15 - p.x);
+  photoShift.z = THREE.MathUtils.clamp(photoShift.z, worldMinZ + 0.15 - p.z, worldMaxZ - 0.15 - p.z);
+}
+const PHOTO_LIFT_SPEED = 0.9;
 const photoBar = createElement('div', 'center-x', { id: 'photo-bar' });
 const shutterBtn = createElement('button', 'is-primary', { textContent: '撮影' });
 const photoExitBtn = createElement('button', '', { textContent: '終了（P）' });
-photoBar.append(shutterBtn, photoExitBtn);
+// 移動キーで動かす対象（カメラ／本人）の切り替え
+const photoMoveBtn = createElement('button');
+let photoMovesAvatar = false;
+function renderPhotoMoveBtn() {
+  photoMoveBtn.textContent = photoMovesAvatar ? '移動: 本人' : '移動: カメラ（Alt で本人）';
+}
+function togglePhotoMoveTarget() {
+  if (!photoMode) return;
+  photoMovesAvatar = !photoMovesAvatar;
+  renderPhotoMoveBtn();
+}
+renderPhotoMoveBtn();
+photoMoveBtn.addEventListener('click', togglePhotoMoveTarget);
+photoBar.append(shutterBtn, photoMoveBtn, photoExitBtn);
 document.body.appendChild(photoBar);
 ['pointerdown', 'touchstart'].forEach((ev) => photoBar.addEventListener(ev, (e) => e.stopPropagation()));
 function togglePhotoMode() {
   if (monitorOpen) return;
   photoMode = !photoMode;
   uiModal = photoMode;
+  photoLift = 0;
+  photoShift.set(0, 0, 0);
+  photoMovesAvatar = false;
+  renderPhotoMoveBtn();
   document.body.classList.toggle('photo-mode', photoMode);
   photoBar.style.display = photoMode ? 'flex' : 'none';
   if (photoMode) hideInspect();
@@ -2754,6 +2840,7 @@ const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  frameDt = dt;
 
   updateCrouchJump(dt);
   const isMoving = updatePlayerMovement(dt, readMoveInput());
