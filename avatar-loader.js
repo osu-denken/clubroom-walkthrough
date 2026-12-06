@@ -7,6 +7,9 @@ import { MMDLoader } from 'three/addons/loaders/MMDLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
+// メッシュの材質を、単体・配列のどちらでも配列として返す
+const materialsOf = (obj) => (Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []));
+
 // script.js から受け取る共有オブジェクト
 let scene, camera, renderer, playerGroup, debugLog, DEBUG, showToast;
 export function initAvatarLoader(deps) {
@@ -93,7 +96,7 @@ function clearCustomModel() {
     // 前のアバターのジオメトリ・マテリアル・テクスチャを GPU から解放する
     currentAvatarRoot.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
-      const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+      const mats = materialsOf(obj);
       mats.forEach((m) => {
         Object.values(m).forEach((v) => { if (v && v.isTexture) v.dispose(); });
         m.dispose();
@@ -624,7 +627,7 @@ function nameTokens(name) {
 function waitForTextures(root, timeoutMs = 8000) {
   const pending = [];
   root.traverse((obj) => {
-    const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+    const mats = materialsOf(obj);
     mats.forEach((m) => {
       const img = m.map && m.map.image;
       if (img && img instanceof HTMLImageElement && !img.complete) {
@@ -983,6 +986,8 @@ function createAvatarMaterial(oldMat, tex, matInfo, renderMode) {
 }
 
 function logMaterialConversion(obj, oldMat, matInfo, tex, renderMode) {
+  // 記録する内容の組み立て自体が重いため、デバッグ時以外は何もしない
+  if (!DEBUG) return;
   debugLog('material', {
     mesh: obj.name,
     material: oldMat.name,
@@ -1099,7 +1104,7 @@ function logAvatarMeshes(model) {
   const list = [];
   model.traverse((o) => {
     if (!o.isMesh) return;
-    const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => m && m.name).join('+');
+    const mats = materialsOf(o).map((m) => m.name).join('+');
     const morph = o.morphTargetDictionary ? Object.keys(o.morphTargetDictionary).length : 0;
     list.push(`${o.name}${o.visible ? '' : '(非表示)'}[${mats}]${morph ? ' morph' + morph : ''}`);
   });
@@ -1146,7 +1151,7 @@ async function preuploadAvatar(wrapper) {
     wrapper.visible = false;
     if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
     wrapper.traverse((obj) => {
-      const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+      const mats = materialsOf(obj);
       mats.forEach((m) => { if (m.map && m.map.image) renderer.initTexture(m.map); });
     });
   } catch (e) {

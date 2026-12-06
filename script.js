@@ -217,15 +217,10 @@
       helpCard.classList.toggle('hidden');
     });
 
-    // キーボード入力
+    // 押下中のキー（移動入力用）。キーごとの操作は「キー操作」にまとめる
     const keys = {};
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
-      if (e.code === 'Digit1') setViewMode(1);
-      if (e.code === 'Digit2') setViewMode(2);
-      if (e.code === 'Digit3') setViewMode(3);
-      if (e.code === 'KeyV') setViewMode((viewMode % 3) + 1);
-      if (e.code === 'KeyH') helpCard.classList.toggle('hidden');
     });
     window.addEventListener('keyup', (e) => {
       keys[e.code] = false;
@@ -446,7 +441,6 @@
     const tmpHeadPos = new THREE.Vector3();
     const tmpCamPos = new THREE.Vector3();
     const tmpSwingQuat = new THREE.Quaternion();
-    const AXIS_X = new THREE.Vector3(1, 0, 0);
     let walkCycle = 0;
     // 視野角を狭めた分、同じ大きさに写るようカメラを離す倍率
     function fovDistanceScale() {
@@ -509,7 +503,7 @@
       let best = null;
       let bestD = SIT_RANGE;
       for (const seat of seats) {
-        const d = Math.hypot(seat.x - playerGroup.position.x, seat.z + ROOM_Z_OFFSET - playerGroup.position.z);
+        const d = distToPlayer(seat);
         if (d < bestD) {
           bestD = d;
           best = seat;
@@ -531,7 +525,7 @@
       sitState.to.set(
         seat.x - Math.sin(seat.faceYaw) * back,
         seat.seatY + 0.07 - currentHipY(),
-        seat.z + ROOM_Z_OFFSET - Math.cos(seat.faceYaw) * back
+        seat.wz - Math.cos(seat.faceYaw) * back
       );
     }
     function standUp() {
@@ -543,7 +537,7 @@
       sitState.to.set(
         seat.x + Math.sin(seat.faceYaw) * 0.45,
         0,
-        seat.z + ROOM_Z_OFFSET + Math.cos(seat.faceYaw) * 0.45
+        seat.wz + Math.cos(seat.faceYaw) * 0.45
       );
       resolveCollisions(sitState.to);
     }
@@ -552,6 +546,12 @@
     // ==========================================
     let uiModal = false; // モニター・写真モード表示中
     const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
+    // 椅子の座標は家具のずらし込みが済んだ部屋のローカル座標のため、部屋の位置だけを足す
+    seats.forEach((seat) => { seat.wz = seat.z + ROOM_Z_OFFSET; });
+    // x と wz（ワールド座標の Z）を持つ物と、プレイヤーとの水平距離
+    const distToPlayer = (target) => Math.hypot(target.x - playerGroup.position.x, target.wz - playerGroup.position.z);
+    // 角度の差を -π〜π に収める
+    const wrapAngle = (a) => THREE.MathUtils.euclideanModulo(a + Math.PI, Math.PI * 2) - Math.PI;
 
     // 調べられる物（座標は部屋のローカル座標で、家具と同じだけ奥へずらす）
     const inspectables = [
@@ -657,30 +657,26 @@
 
     // 近くで実行できる操作を1つ選ぶ（近いものを優先し、アイテムは少し優先する）
     const ACTION_RANGE = 1.0;
+    // [E] で実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
+    // margin は物の大きさの分だけ距離を縮める値で、同じ距離なら先に並んだ候補を優先する
+    const actionTargets = [
+      ...COLLECTIBLES.map((c) => ({ target: c, margin: 0.3, label: `拾う：${c.name}`, run: () => collectItem(c), available: () => c.group.visible })),
+      ...seats.map((seat) => ({ target: seat, margin: 0.1, label: `座る：${seat.label}`, run: () => sitDown(seat) })),
+      ...inspectables.map((it) => ({ target: it, margin: 0.15, label: `調べる：${it.title}`, run: () => (inspecting === it ? hideInspect() : showInspect(it)) }))
+    ];
+    const MONITOR_ACTION = { label: 'モニターを見る', run: openMonitor };
     function findAction() {
-      const px = playerGroup.position.x;
-      const pz = playerGroup.position.z;
-      if (sitState.active) {
-        return sitState.seat.hasMonitor ? { label: 'モニターを見る', run: openMonitor } : null;
-      }
+      if (sitState.active) return sitState.seat.hasMonitor ? MONITOR_ACTION : null;
       let best = null;
       let bestD = ACTION_RANGE;
-      const consider = (d, action) => {
+      for (const action of actionTargets) {
+        if (action.available && !action.available()) continue;
+        const d = distToPlayer(action.target) - action.margin;
         if (d < bestD) {
           bestD = d;
           best = action;
         }
-      };
-      COLLECTIBLES.forEach((c) => {
-        if (!c.group.visible) return;
-        consider(Math.hypot(c.x - px, c.wz - pz) - 0.3, { label: `拾う：${c.name}`, run: () => collectItem(c) });
-      });
-      seats.forEach((seat) => {
-        consider(Math.hypot(seat.x - px, seat.z + ROOM_Z_OFFSET - pz) - 0.1, { label: `座る：${seat.label}`, run: () => sitDown(seat) });
-      });
-      inspectables.forEach((it) => {
-        consider(Math.hypot(it.x - px, it.wz - pz) - 0.15, { label: `調べる：${it.title}`, run: () => (inspecting === it ? hideInspect() : showInspect(it)) });
-      });
+      }
       return best;
     }
     let currentAction = null;
@@ -697,7 +693,7 @@
       const showStand = sitState.active && !uiModal;
       if (btnSitSub.classList.contains('hidden') === showStand) btnSitSub.classList.toggle('hidden', !showStand);
       // 離れたら説明カードを閉じる
-      if (inspecting && Math.hypot(inspecting.x - playerGroup.position.x, inspecting.wz - playerGroup.position.z) > 1.6) hideInspect();
+      if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
     }
     function runAction() {
       if (uiModal) return;
@@ -715,21 +711,34 @@
     }
     btnSit.addEventListener('click', runAction);
     btnSitSub.addEventListener('click', () => { if (sitState.active) standUp(); });
-    window.addEventListener('keydown', (e) => {
-      if (e.repeat) return;
-      if (e.code === 'KeyE') runAction();
-      if (e.code === 'KeyC') toggleSitKey();
-      if (e.code === 'KeyP') togglePhotoMode();
-      if (e.code === 'KeyB') {
+
+    // キー操作（移動の WASD・矢印・Shift は animate() で keys を参照する）
+    function onEscape() {
+      if (monitorOpen && monitorFullscreen) setMonitorFullscreen(false);
+      else if (monitorOpen) closeMonitor();
+      else if (photoMode) togglePhotoMode();
+      else hideInspect();
+    }
+    const KEY_ACTIONS = {
+      Digit1: () => setViewMode(1),
+      Digit2: () => setViewMode(2),
+      Digit3: () => setViewMode(3),
+      KeyV: () => setViewMode((viewMode % 3) + 1),
+      KeyH: () => helpCard.classList.toggle('hidden'),
+      KeyE: runAction,
+      KeyC: toggleSitKey,
+      KeyP: togglePhotoMode,
+      KeyB: () => {
         browOverlayEnabled = !browOverlayEnabled;
         showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
-      }
-      if (e.code === 'Escape') {
-        if (monitorOpen && monitorFullscreen) setMonitorFullscreen(false);
-        else if (monitorOpen) closeMonitor();
-        else if (photoMode) togglePhotoMode();
-        else hideInspect();
-      }
+      },
+      Escape: onEscape
+    };
+    window.addEventListener('keydown', (e) => {
+      // 押しっぱなしによる繰り返し入力では、切り替え操作を連続で実行しない
+      if (e.repeat) return;
+      const action = KEY_ACTIONS[e.code];
+      if (action) action();
     });
 
     // ==========================================
@@ -975,7 +984,7 @@
     function openMonitor() {
       if (!sitState.active) return;
       // 座っている椅子に一番近い画面を使う
-      const seatPos = new THREE.Vector3(sitState.seat.x, 1, sitState.seat.z + ROOM_Z_OFFSET);
+      const seatPos = new THREE.Vector3(sitState.seat.x, 1, sitState.seat.wz);
       let best = null;
       let bestD = Infinity;
       const wp = new THREE.Vector3();
@@ -1091,15 +1100,6 @@
     photoExitBtn.addEventListener('click', togglePhotoMode);
     document.getElementById('btn-photo').addEventListener('click', togglePhotoMode);
 
-    function toggleSit() {
-      if (sitState.active) {
-        standUp();
-      } else {
-        const seat = nearestSeat();
-        if (seat) sitDown(seat);
-      }
-    }
-
     function updateSitting(dt, wantsToMove) {
       if (sitState.active && wantsToMove && sitState.blend > 0.95) standUp();
       const target = sitState.active ? 1 : 0;
@@ -1115,10 +1115,7 @@
           playerGroup.position.copy(sitState.to);
         }
         if (sitState.active) {
-          let diff = sitState.seat.faceYaw - playerGroup.rotation.y;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          playerGroup.rotation.y += diff * Math.min(1, dt * 10);
+          playerGroup.rotation.y += wrapAngle(sitState.seat.faceYaw - playerGroup.rotation.y) * Math.min(1, dt * 10);
         }
       }
       updateInteraction();
@@ -1139,35 +1136,32 @@
       camPos.z = THREE.MathUtils.clamp(camPos.z, roomCenterZ - halfD - CAM_OUTSIDE_MARGIN, roomCenterZ + halfD + CAM_OUTSIDE_MARGIN);
     }
 
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-
-      // 移動入力ベクトル算出
-      let forwardInput = 0;
-      let rightInput = 0;
-      if (keys['KeyW'] || keys['ArrowUp']) forwardInput += 1;
-      if (keys['KeyS'] || keys['ArrowDown']) forwardInput -= 1;
-      if (keys['KeyD'] || keys['ArrowRight']) rightInput += 1;
-      if (keys['KeyA'] || keys['ArrowLeft']) rightInput -= 1;
-
-      if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
-        forwardInput -= joyVec.y;
-        rightInput += joyVec.x;
-      }
+    // キーボードとジョイスティックから、画面基準の前後・左右の入力量を求める
+    function readMoveInput() {
       // モニターや写真モードの操作中は移動しない
-      if (uiModal) {
-        forwardInput = 0;
-        rightInput = 0;
+      if (uiModal) return { forward: 0, right: 0 };
+      let forward = 0;
+      let right = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) right += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) right -= 1;
+      if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
+        forward -= joyVec.y;
+        right += joyVec.x;
       }
+      return { forward, right };
+    }
 
+    // プレイヤーを移動・回転させる。移動したかどうかを返す
+    function updatePlayerMovement(dt, input) {
       // 移動は画面基準。2人称はカメラがアバターの正面側から見ているため、前後左右を反転する
       const viewSign = viewMode === 2 ? -1 : 1;
       tmpForward.set(Math.sin(camYaw) * viewSign, 0, Math.cos(camYaw) * viewSign);
       tmpRight.set(Math.cos(camYaw) * viewSign, 0, -Math.sin(camYaw) * viewSign);
       tmpMove.set(0, 0, 0)
-        .addScaledVector(tmpForward, forwardInput)
-        .addScaledVector(tmpRight, -rightInput);
+        .addScaledVector(tmpForward, input.forward)
+        .addScaledVector(tmpRight, -input.right);
 
       const moveLen = tmpMove.length();
       const isMoving = moveLen > 0.01;
@@ -1179,85 +1173,96 @@
 
         // アバターの向きを移動方向へスムーズに回転（1人称時はカメラ向きに追従）
         const targetRot = viewMode === 1 ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);
-        let diff = targetRot - playerGroup.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        playerGroup.rotation.y += diff * Math.min(1, dt * 12);
+        playerGroup.rotation.y += wrapAngle(targetRot - playerGroup.rotation.y) * Math.min(1, dt * 12);
 
         // 歩幅約1.4 m で1周期とし、移動速度に合わせて足を運ぶ
         walkCycle += dt * speed * (Math.PI * 2 / 1.4);
       } else if (viewMode === 1 && !sitState.active) {
         playerGroup.rotation.y = camYaw;
       }
+      return isMoving;
+    }
 
+    // 1人称：アバター目線から前を見る
+    function updateFirstPersonCamera(headPos) {
+      camera.position.copy(headPos);
+      camera.lookAt(
+        headPos.x + Math.sin(camYaw) * Math.cos(camPitch),
+        headPos.y - Math.sin(camPitch),
+        headPos.z + Math.cos(camYaw) * Math.cos(camPitch)
+      );
+    }
+
+    // 2人称：アバターの正面側から顔・全身を見る
+    // カメラ位置はアバターの向きではなく視点操作（camYaw）で決める。
+    // アバターの向きに追従させると、歩いて向きが変わるたびにカメラが回り込んで操作が狂う
+    function updateSecondPersonCamera(headPos) {
+      const dist = Math.min(camDist, 1.8) * fovDistanceScale();
+      // 寄るほど注視点を顔へ近づける
+      const near = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
+      tmpCamPos.set(
+        headPos.x + Math.sin(camYaw) * dist,
+        THREE.MathUtils.clamp(headPos.y + 0.12, 0.35, ROOM_H - 0.2),
+        headPos.z + Math.cos(camYaw) * dist
+      );
+      clampCamera(tmpCamPos);
+      camera.position.copy(tmpCamPos);
+      camera.lookAt(headPos.x, playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near), headPos.z);
+    }
+
+    // 3人称：背後から追従（全身と部屋が見やすい高さに注視）
+    function updateThirdPersonCamera(headPos) {
+      const viewDist = camDist * fovDistanceScale();
+      const horizDist = viewDist * Math.cos(camPitch);
+      const vertOffset = viewDist * Math.sin(camPitch);
+      // 寄るほど注視点を頭の高さへ近づける
+      const near = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
+      const targetY = playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near);
+      tmpCamPos.set(
+        headPos.x - Math.sin(camYaw) * horizDist,
+        THREE.MathUtils.clamp(targetY + 0.25 * (1 - near) + vertOffset, 0.2, ROOM_H - 0.22),
+        headPos.z - Math.cos(camYaw) * horizDist
+      );
+      clampCamera(tmpCamPos);
+      camera.position.copy(tmpCamPos);
+      camera.lookAt(playerGroup.position.x, targetY, playerGroup.position.z);
+    }
+
+    function updateCamera(dt) {
+      const eyeY = avatarHeight * 0.90;
+      tmpHeadPos.set(playerGroup.position.x, playerGroup.position.y + eyeY, playerGroup.position.z);
+      if (monitorOpen) updateMonitorCamera(dt);
+      else if (viewMode === 1) updateFirstPersonCamera(tmpHeadPos);
+      else if (viewMode === 2) updateSecondPersonCamera(tmpHeadPos);
+      else updateThirdPersonCamera(tmpHeadPos);
+    }
+
+    // 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
+    function updateBrowOverlays() {
+      if (browOverlays.length === 0) return;
+      const toCamX = camera.position.x - playerGroup.position.x;
+      const toCamZ = camera.position.z - playerGroup.position.z;
+      const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
+      const show = front > 0.15 && viewMode !== 1;
+      for (const o of browOverlays) o.visible = show && browOverlayEnabled;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const isMoving = updatePlayerMovement(dt, readMoveInput());
       updateSitting(dt, isMoving);
       updateCollectibles(clock.elapsedTime);
 
       // 歩行の振り幅は急に0へ戻さず、滑らかに増減させる
       walkBlend = THREE.MathUtils.damp(walkBlend, isMoving ? 1 : 0, 10, dt);
       applyBodyPose(walkCycle, walkBlend, sitState.blend);
+      if (currentVrm) currentVrm.update(dt);
 
-      if (currentVrm) {
-        currentVrm.update(dt);
-      }
-
-      // カメラ位置更新（1人称・2人称・3人称）
-      const eyeY = avatarHeight * 0.90;
-      tmpHeadPos.set(playerGroup.position.x, playerGroup.position.y + eyeY, playerGroup.position.z);
-
-      if (monitorOpen) {
-        updateMonitorCamera(dt);
-      } else if (viewMode === 1) {
-        // 1人称：アバター目線から前を見る
-        camera.position.copy(tmpHeadPos);
-        camera.lookAt(
-          tmpHeadPos.x + Math.sin(camYaw) * Math.cos(camPitch),
-          tmpHeadPos.y - Math.sin(camPitch),
-          tmpHeadPos.z + Math.cos(camYaw) * Math.cos(camPitch)
-        );
-      } else if (viewMode === 2) {
-        // 2人称：アバターの正面側から顔・全身を見る
-        // カメラ位置はアバターの向きではなく視点操作（camYaw）で決める。
-        // アバターの向きに追従させると、歩いて向きが変わるたびにカメラが回り込んで操作が狂う
-        const frontYaw = camYaw;
-        const dist2 = Math.min(camDist, 1.8) * fovDistanceScale();
-        // 寄るほど注視点を顔へ近づける
-        const near2 = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
-        tmpCamPos.set(
-          tmpHeadPos.x + Math.sin(frontYaw) * dist2,
-          THREE.MathUtils.clamp(tmpHeadPos.y + 0.12, 0.35, ROOM_H - 0.2),
-          tmpHeadPos.z + Math.cos(frontYaw) * dist2
-        );
-        clampCamera(tmpCamPos);
-        camera.position.copy(tmpCamPos);
-        camera.lookAt(tmpHeadPos.x, playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.62, 0.9, near2), tmpHeadPos.z);
-      } else {
-        // 3人称：背後から追従（全身と部屋が見やすい高さに注視）
-        const viewDist = camDist * fovDistanceScale();
-        const horizDist = viewDist * Math.cos(camPitch);
-        const vertOffset = viewDist * Math.sin(camPitch);
-        // 寄るほど注視点を頭の高さへ近づける
-        const near3 = THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
-        const targetY = playerGroup.position.y + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near3);
-        tmpCamPos.set(
-          tmpHeadPos.x - Math.sin(camYaw) * horizDist,
-          THREE.MathUtils.clamp(targetY + 0.25 * (1 - near3) + vertOffset, 0.2, ROOM_H - 0.22),
-          tmpHeadPos.z - Math.cos(camYaw) * horizDist
-        );
-        clampCamera(tmpCamPos);
-        camera.position.copy(tmpCamPos);
-        camera.lookAt(playerGroup.position.x, targetY, playerGroup.position.z);
-      }
-
+      updateCamera(dt);
       updateWallCutaway(camera.position);
-      // 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
-      if (browOverlays.length > 0) {
-        const toCamX = camera.position.x - playerGroup.position.x;
-        const toCamZ = camera.position.z - playerGroup.position.z;
-        const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
-        const show = front > 0.15 && viewMode !== 1;
-        for (const o of browOverlays) o.visible = show && browOverlayEnabled;
-      }
+      updateBrowOverlays();
       renderer.render(scene, camera);
       if (monitorOpen) placeScreenFrame();
     }

@@ -1,5 +1,6 @@
 // 部屋の建築と什器。roomGroup をシーンに追加するのは呼び出し側で行う
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ==========================================
 // 2. プロシージャルテクスチャ生成ユーティリティ
@@ -545,3 +546,36 @@ roomGroup.children.slice(furnitureStartIndex).forEach((obj) => {
   obj.position.z += FURNITURE_SHIFT_Z;
 });
 wallA4.position.z += FURNITURE_SHIFT_Z;
+
+// ==========================================
+// 静的メッシュの結合
+// 什器は動かないため、同じマテリアルのメッシュを1つにまとめて描画呼び出しを減らす。
+// 壁ごとのグループはカメラ位置で表示を切り替えるため、グループ単位で結合する
+// ==========================================
+function mergeStaticMeshes(container, skip) {
+  container.updateMatrixWorld(true);
+  const toLocal = new THREE.Matrix4().copy(container.matrixWorld).invert();
+  const byMaterial = new Map();
+  const visit = (obj) => {
+    if (skip.has(obj)) return;
+    if (obj.isMesh && !Array.isArray(obj.material) && !monitorScreens.includes(obj)) {
+      const geo = obj.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toLocal, obj.matrixWorld));
+      if (!byMaterial.has(obj.material)) byMaterial.set(obj.material, { geos: [], meshes: [] });
+      const entry = byMaterial.get(obj.material);
+      entry.geos.push(geo);
+      entry.meshes.push(obj);
+    }
+    obj.children.forEach(visit);
+  };
+  container.children.forEach(visit);
+
+  byMaterial.forEach(({ geos, meshes }, material) => {
+    if (meshes.length < 2) return;
+    const merged = mergeGeometries(geos);
+    if (!merged) return;
+    meshes.forEach((m) => m.parent.remove(m));
+    container.add(new THREE.Mesh(merged, material));
+  });
+}
+Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
+mergeStaticMeshes(roomGroup, new Set(Object.values(wallSides)));
