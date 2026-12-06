@@ -84,6 +84,7 @@ let lastPointerY = 0;
 let pointerDownX = 0;
 let pointerDownY = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (monitorOpen) return;
   isDraggingLook = true;
   lastPointerX = pointerDownX = e.clientX;
   lastPointerY = pointerDownY = e.clientY;
@@ -94,6 +95,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 const crosshair = createElement('div', 'crosshair');
 document.body.appendChild(crosshair);
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (monitorOpen) return;
   if (DEBUG && e.altKey) {
     debugPickAvatar(e);
     return;
@@ -107,10 +109,15 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
-  crosshair.style.display = locked && viewMode === VIEW.FIRST ? 'block' : 'none';
+  if (locked && monitorOpen) document.exitPointerLock();
+  crosshair.style.display = locked && !monitorOpen && viewMode === VIEW.FIRST ? 'block' : 'none';
   isDraggingLook = false;
 });
 window.addEventListener('pointermove', (e) => {
+  if (monitorOpen) {
+    isDraggingLook = false;
+    return;
+  }
   // 円形メニューを開いている間は、マウスの動きで項目を選ぶ
   if (radial.open) {
     moveRadialCursor(e);

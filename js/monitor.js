@@ -28,7 +28,10 @@ screenEl.innerHTML = `
         <div data-browser-tabs style="display:flex;gap:4px;align-items:flex-end;padding:8px 8px 0;background:#cbd5e1;font-size:18px;"></div>
         <form data-browser-address style="display:flex;gap:8px;padding:8px;background:#f8fafc;border-bottom:1px solid #cbd5e1;">
           <button type="button" data-browser-reload title="再読み込み" aria-label="再読み込み" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#334155;" onmouseenter="this.style.background='#e2e8f0'" onmouseleave="this.style.background='transparent'"><i class="fa-solid fa-rotate-right" style="font-size:18px" aria-hidden="true"></i></button>
-          <input name="url" style="flex:1;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:18px;user-select:text;-webkit-user-select:text;" />
+          <input name="url" style="flex:1;min-width:0;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:18px;user-select:text;-webkit-user-select:text;" />
+          <button type="button" class="browser-zoom-button" data-browser-zoom-out title="縮小" aria-label="縮小">−</button>
+          <output class="browser-zoom-level" data-browser-zoom-level aria-label="ページのズーム倍率">100%</output>
+          <button type="button" class="browser-zoom-button" data-browser-zoom-in title="拡大" aria-label="拡大">＋</button>
         </form>
         <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
       </div>
@@ -81,8 +84,31 @@ function setMonitorTab(tab) {
 const browserTabsEl = screenEl.querySelector('[data-browser-tabs]');
 const browserViewsEl = screenEl.querySelector('[data-browser-views]');
 const addressForm = screenEl.querySelector('[data-browser-address]');
-const browserTabs = []; // { frame, url, title }
+const zoomOutButton = addressForm.querySelector('[data-browser-zoom-out]');
+const zoomInButton = addressForm.querySelector('[data-browser-zoom-in]');
+const zoomLevel = addressForm.querySelector('[data-browser-zoom-level]');
+const MIN_ZOOM = 50;
+const MAX_ZOOM = 300;
+const ZOOM_STEP = 10;
+const browserTabs = [];
 let activeBrowserTab = null;
+
+function updateBrowserZoom() {
+  const zoom = activeBrowserTab?.zoom ?? 100;
+  zoomLevel.value = `${zoom}%`;
+  zoomOutButton.disabled = !activeBrowserTab || zoom <= MIN_ZOOM;
+  zoomInButton.disabled = !activeBrowserTab || zoom >= MAX_ZOOM;
+}
+
+function changeBrowserZoom(step) {
+  if (!activeBrowserTab) return;
+  activeBrowserTab.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, activeBrowserTab.zoom + step));
+  activeBrowserTab.frame.style.setProperty('--browser-zoom', activeBrowserTab.zoom / 100);
+  updateBrowserZoom();
+}
+
+zoomOutButton.addEventListener('click', () => changeBrowserZoom(-ZOOM_STEP));
+zoomInButton.addEventListener('click', () => changeBrowserZoom(ZOOM_STEP));
 function normalizeUrl(text) {
   const t = text.trim();
   if (!t) return null;
@@ -151,6 +177,7 @@ function activateBrowserTab(tab) {
     t.frame.style.display = t === tab ? 'block' : 'none';
   });
   addressForm.url.value = tab ? tab.url : '';
+  updateBrowserZoom();
   renderBrowserTabs();
 }
 // 同じドメインのページなら、別タブで開くリンクと window.open をモニター内のタブへ振り向ける。
@@ -192,7 +219,7 @@ function openBrowserTab(url) {
   frame.setAttribute('allowfullscreen', '');
   // ブラウザゲームがマウスを固定（ポインターロック）できるよう許可する
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-pointer-lock');
-  const tab = { frame, url, title: '' };
+  const tab = { frame, url, title: '', zoom: 100 };
   frame.name = 'clubroom-monitor'; // monitor-fullscreen.js が、モニター内かどうかを見分けるための名前
   frame.addEventListener('load', () => {
     tab.emulatesFullscreen = false;

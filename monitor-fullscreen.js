@@ -119,9 +119,9 @@
     if (!el || e.type !== 'fullscreenchange') return;
     // 埋め込みの動画（iframe）は、解除すると中の表示も戻るため、部室側の縮小表示に任せる
     if (el.tagName === 'IFRAME') return;
-    nativeExit.call(document).catch(() => {});
-    if (current() === el) exit();
-    else enter(el);
+    // ブラウザの全画面になっている要素は最前面に出し直せないため、解除が終わってから切り替える
+    const toggle = () => (current() === el ? exit() : enter(el));
+    nativeExit.call(document).then(toggle, toggle);
   };
   window.addEventListener('fullscreenchange', onNativeChange, true);
   window.addEventListener('webkitfullscreenchange', onNativeChange, true);

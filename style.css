@@ -292,6 +292,29 @@ body.monitor-open > #action-buttons {
   color: #334155;
   cursor: pointer;
 }
+.browser-zoom-button {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 999px;
+  color: #334155;
+  font-size: 22px;
+}
+.browser-zoom-button:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+.browser-zoom-button:disabled {
+  opacity: 0.4;
+}
+.browser-zoom-level {
+  align-self: center;
+  min-width: 5ch;
+  color: #334155;
+  font-size: 16px;
+  text-align: center;
+}
+[data-browser-views] {
+  overflow: hidden;
+}
 /* 全画面を求めたページは、モニターの画面の位置に縮めて表示する（js/monitor.js） */
 .browser-frame:fullscreen {
   transform-origin: 0 0;
@@ -311,6 +334,12 @@ body.monitor-open > #action-buttons {
   height: 100%;
   border: 0;
   background: #fff;
+}
+.browser-frame:not(:fullscreen) {
+  width: calc(100% / var(--browser-zoom, 1));
+  height: calc(100% / var(--browser-zoom, 1));
+  transform: scale(var(--browser-zoom, 1));
+  transform-origin: top left;
 }
 
 /* 写真モード */
