@@ -706,11 +706,11 @@
       const l = legAngles(u, runAmt, sprintAmt);
       const r = legAngles((u + 0.5) % 1, runAmt, sprintAmt);
       // 腕は反対側の脚と同じ向きに振る（左脚が後ろへ蹴り出すときに左腕が前）
-      // 小走りでは腕を小さく振り、全力に近づくほど大きく振る
-      const armAmp = THREE.MathUtils.lerp(14, THREE.MathUtils.lerp(16, 42, sprintAmt), runAmt) * DEG;
+      // 小走りでは歩くときに近い腕の振り方にし、全力に近づくほど大きく振る
+      const armAmp = THREE.MathUtils.lerp(14, THREE.MathUtils.lerp(14, 42, sprintAmt), runAmt) * DEG;
       const armL = armAmp * Math.cos(Math.PI * 2 * (u - 0.45));
       const armR = -armL;
-      const elbow = THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(75, 90, sprintAmt), runAmt) * DEG;
+      const elbow = THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(30, 90, sprintAmt), runAmt) * DEG;
       const rest = 6 * DEG * (1 - walkAmt) * (1 - sitAmt);
 
       const mix = (walk, sit) => THREE.MathUtils.lerp(walk * walkAmt, sit, sitAmt);
@@ -737,11 +737,13 @@
       const amp = THREE.MathUtils.lerp(0.015, THREE.MathUtils.lerp(0.035, 0.05, sprintAmt), runAmt);
       const dip = (1 + Math.cos(Math.PI * 4 * (u - low))) / 2;
       currentAvatarRoot.position.y = -amp * walkAmt * (1 - sitAmt) * dip;
-      // 走るときは上体を前へ傾ける（小走り約4°、全力約14°）。
-      // 背骨のボーンがあれば背中を曲げ、体全体は少しだけ傾ける。なければ体全体を傾ける
-      const lean = THREE.MathUtils.lerp(4, 14, sprintAmt) * DEG * runAmt * walkAmt * (1 - sitAmt);
-      if (rig.spine) setJoint(rig.spine, -lean * 0.75);
-      currentAvatarRoot.rotation.x = rig.spine ? lean * 0.3 : lean * 0.8;
+      // 走るときは上体を前へ傾ける（小走り約5°、全力約20°）。
+      // 背骨と胸のボーンに分けて背中を丸め、体全体は少しだけ傾ける。ボーンがなければ体全体を傾ける
+      const lean = THREE.MathUtils.lerp(5, 20, sprintAmt) * DEG * runAmt * walkAmt * (1 - sitAmt);
+      const spineShare = rig.chest ? 0.45 : 0.8;
+      if (rig.spine) setJoint(rig.spine, -lean * spineShare);
+      if (rig.chest) setJoint(rig.chest, -lean * 0.35);
+      currentAvatarRoot.rotation.x = rig.spine ? lean * 0.2 : lean * 0.8;
     }
 
     // エモート（腕の動き）。角度は前へ振る向きを正とし、時間 t（秒）で動かす

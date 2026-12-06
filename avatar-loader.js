@@ -593,8 +593,12 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     /^右ひざ$/, /right.*lower.*leg/i, /lower.*leg.*r\b/i, /\bknee.*r/i, /\bcalf.*r/i, /\bshin.*r/i, /lowerleg_r/i, /leg2_r/i
   ], 'rightLowerLeg');
 
-  // 背骨（走るときに上体を前へ傾ける）
-  const spine = findBone([/^上半身$/, /^spine$/i, /spine/i, /spine/i], 'spine');
+  // 背骨と胸（走るときに上体を前へ傾ける）
+  const spine = findBone([/^上半身$/, /^spine$/i, /\bspine\b/i, /spine/i], 'spine');
+  const chest = findBone([/^上半身2$/, /^chest$/i, /\bchest\b/i, /^spine\.?0*[12]$/i, /chest/i], 'chest');
+  debugLog('rig', Object.fromEntries(Object.entries({
+    spine, chest, leftUpperArm, rightUpperArm, leftUpperLeg, rightUpperLeg
+  }).map(([k, b]) => [k, b ? b.name : 'なし'])));
 
   // Tポーズ（横向き腕）を検出して体側へ自然に下げる
   const relaxArm = (armBone, lowerArmBone) => {
@@ -651,6 +655,7 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     leftLowerLeg: storeBase(leftLowerLeg),
     rightLowerLeg: storeBase(rightLowerLeg),
     spine: storeBase(spine),
+    chest: chest && chest !== spine ? storeBase(chest) : null,
     hipY: 0
   };
 }
