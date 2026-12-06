@@ -793,7 +793,7 @@ btnCycleClothTex.addEventListener('click', () => {
 const NON_ALBEDO_TEX_RE = /(normal|bump|_n\.|_nrm|mask|shadow|_sdw|emi(ss|t)|emission|matcap|outline|rim|spec|metal|rough|smooth|_ao[._]|occlusion|height|alpha|_msk)/i;
 // 拡張子・色番号などを除いた比較用の語幹
 function texStem(name) {
-  // 末尾が色名・番号のときだけ落とす。例: Tops_Black.png → tops、HAOLAN_Body.png → haolan_body
+  // 末尾が色名・番号のときだけ落とす
   const parts = name.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[\s_\-.]+/).filter(Boolean);
   const last = parts[parts.length - 1] || '';
   const isVariantSuffix = /^(\d+|v\d+|[a-z]\d*|black|white|red|blue|green|yellow|pink|purple|gray|grey|brown|orange|navy|beige|cyan|mint|gold|silver|黒|白|赤|青|緑|黄|桃|紫|灰|茶)$/.test(last);
