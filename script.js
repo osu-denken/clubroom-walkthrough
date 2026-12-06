@@ -699,6 +699,11 @@
       const knee = THREE.MathUtils.lerp(sampleGait(GAIT_KEYS.walk.knee, u, 0), sampleGait(GAIT_KEYS.run.knee, u, kneePeak), runAmt);
       return { hip: hip * DEG, knee: knee * DEG };
     }
+    // 座った姿勢。椅子は太ももを水平にし、床はお尻を着けて脚を前へ伸ばし、膝を軽く立てる
+    const SIT_POSE = {
+      chair: { hip: 88 * DEG, knee: 90 * DEG, upperArm: 22 * DEG, lowerArm: 45 * DEG },
+      floor: { hip: 130 * DEG, knee: 98 * DEG, upperArm: 28 * DEG, lowerArm: 20 * DEG, lean: 14 * DEG }
+    };
     function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
       const rig = riggedBones || (!currentVrm ? defaultAvatarParts : null);
       if (!rig) return;
@@ -714,66 +719,226 @@
       const rest = 6 * DEG * (1 - walkAmt) * (1 - sitAmt);
 
       const mix = (walk, sit) => THREE.MathUtils.lerp(walk * walkAmt, sit, sitAmt);
-      setJoint(rig.leftUpperLeg, -mix(l.hip, 88 * DEG));
-      setJoint(rig.rightUpperLeg, -mix(r.hip, 88 * DEG));
-      setJoint(rig.leftLowerLeg, mix(l.knee, 90 * DEG));
-      setJoint(rig.rightLowerLeg, mix(r.knee, 90 * DEG));
+      const sit = sitState.seat && sitState.seat.floor ? SIT_POSE.floor : SIT_POSE.chair;
+      // エモートでしゃがむときは、股関節と膝を曲げて腰を落とす
+      const body = emoteBody();
+      const crouchHip = 70 * DEG * body.crouch;
+      const crouchKnee = 120 * DEG * body.crouch;
+      setJoint(rig.leftUpperLeg, -(mix(l.hip, sit.hip) + crouchHip));
+      setJoint(rig.rightUpperLeg, -(mix(r.hip, sit.hip) + crouchHip));
+      setJoint(rig.leftLowerLeg, mix(l.knee, sit.knee) + crouchKnee);
+      setJoint(rig.rightLowerLeg, mix(r.knee, sit.knee) + crouchKnee);
       // 肘は歩行中も軽く曲げ、座ると手を膝に置く程度に曲げる
       const arms = {
-        leftUpper: mix(armL, 22 * DEG),
-        rightUpper: mix(armR, 22 * DEG),
-        leftLower: mix(elbow + Math.max(0, armL) * 0.5, 45 * DEG) + rest,
-        rightLower: mix(elbow + Math.max(0, armR) * 0.5, 45 * DEG) + rest
+        leftUpper: mix(armL, sit.upperArm),
+        rightUpper: mix(armR, sit.upperArm),
+        leftLower: mix(elbow + Math.max(0, armL) * 0.5, sit.lowerArm) + rest,
+        rightLower: mix(elbow + Math.max(0, armR) * 0.5, sit.lowerArm) + rest
       };
-      blendEmoteArms(arms);
       setJoint(rig.leftUpperArm, -arms.leftUpper);
       setJoint(rig.rightUpperArm, -arms.rightUpper);
       setJoint(rig.leftLowerArm, -arms.leftLower);
       setJoint(rig.rightLowerArm, -arms.rightLower);
+      // 指を曲げて握る（親指は浅く曲げる）
+      const grip = emoteGrip();
+      if (rig.rightFingers) rig.rightFingers.forEach((f) => setJoint(f, grip * (f.thumb ? 35 : 75) * DEG));
 
       if (!currentAvatarRoot) return;
       // 上下動: 歩行は両脚支持期（u=0, 0.5）で低く、走行は立脚期の中ごろ（u≈0.17）で低く、両足が浮く間に高い
       const low = THREE.MathUtils.lerp(0, 0.17, runAmt);
       const amp = THREE.MathUtils.lerp(0.015, THREE.MathUtils.lerp(0.035, 0.05, sprintAmt), runAmt);
       const dip = (1 + Math.cos(Math.PI * 4 * (u - low))) / 2;
-      currentAvatarRoot.position.y = -amp * walkAmt * (1 - sitAmt) * dip;
+      // しゃがむ量に応じて、脚が縮んだ分だけ体を下げる（太もも・すねを脚の長さの半分ずつとみなす）
+      const legDrop = currentHipY() * (1 - (Math.cos(crouchHip) + Math.cos(crouchHip - crouchKnee)) / 2);
+      currentAvatarRoot.position.y = -amp * walkAmt * (1 - sitAmt) * dip - legDrop;
       // 走るときは上体を前へ傾ける（小走り約5°、全力約20°）。
       // 背骨と胸のボーンに分けて背中を丸め、体全体は少しだけ傾ける。ボーンがなければ体全体を傾ける
-      const lean = THREE.MathUtils.lerp(5, 20, sprintAmt) * DEG * runAmt * walkAmt * (1 - sitAmt);
+      const runLean = THREE.MathUtils.lerp(5, 20, sprintAmt) * DEG * runAmt * walkAmt * (1 - sitAmt);
+      // 床に座ったときは、手を膝に置くように上体を少し前へ傾ける
+      const lean = runLean + (sit.lean || 0) * sitAmt + body.lean;
       const spineShare = rig.chest ? 0.45 : 0.8;
-      if (rig.spine) setJoint(rig.spine, -lean * spineShare);
-      if (rig.chest) setJoint(rig.chest, -lean * 0.35);
-      currentAvatarRoot.rotation.x = rig.spine ? lean * 0.2 : lean * 0.8;
+      // 背骨は脚と回転の向きが逆で、正の回転で前へ曲がる
+      if (rig.spine) setJoint(rig.spine, lean * spineShare);
+      if (rig.chest) setJoint(rig.chest, lean * 0.35);
+      currentAvatarRoot.rotation.x = rig.spine ? runLean * 0.2 : runLean * 0.8;
+      // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
+      applyEmoteAim(rig);
     }
 
     // エモート（腕の動き）。角度は前へ振る向きを正とし、時間 t（秒）で動かす
+    // エモート。腕は「どちらを向くか」で指定する（アバター基準の [x, y, z]。x は体の左、y は上、z は前）。
+    // 右腕の値を書けば、左腕は x を反転して使える
+    const mirror = ([x, y, z]) => [-x, y, z];
     const EMOTES = {
-      wave: { label: '手を振る', duration: 2.6, arms: (t) => ({ rightUpper: 150, rightLower: 35 + 28 * Math.sin(t * 11) }) },
-      cheer: { label: 'バンザイ', duration: 2.2, arms: (t) => ({ leftUpper: 165 + 8 * Math.sin(t * 9), rightUpper: 165 + 8 * Math.sin(t * 9), leftLower: 10, rightLower: 10 }) },
-      point: { label: '指さす', duration: 2.4, arms: () => ({ rightUpper: 85, rightLower: 4 }) },
-      clap: { label: '拍手', duration: 2.4, arms: (t) => ({ leftUpper: 48, rightUpper: 48, leftLower: 72 + 22 * Math.sin(t * 16), rightLower: 72 + 22 * Math.sin(t * 16) }) }
+      // 肘を肩の高さ近くまで上げ、前腕を立てて左右に振る
+      wave: {
+        label: '手を振る', duration: 2.6,
+        aim: (t) => ({ rightUpper: [-0.8, 0.25, 0.35], rightLower: [-0.25 + 0.35 * Math.sin(t * 9), 1, 0.2], rightPalm: [0, 0, 1] })
+      },
+      // 両腕を斜め上へ伸ばし、弾むように上下させる
+      cheer: {
+        label: 'バンザイ', duration: 2.2,
+        aim: (t) => {
+          const up = [-0.38, 1, 0.12 + 0.12 * Math.sin(t * 9)];
+          const palm = [0.4, 0, 0.6];
+          return { rightUpper: up, rightLower: up, rightPalm: palm, leftUpper: mirror(up), leftLower: mirror(up), leftPalm: mirror(palm) };
+        }
+      },
+      // 右腕を胸の高さでまっすぐ前へ伸ばす
+      point: {
+        label: '指さす', duration: 2.4,
+        aim: () => ({ rightUpper: [-0.2, 0.05, 1], rightLower: [-0.1, 0.1, 1], rightPalm: [0.3, -1, 0] })
+      },
+      // 脇を締めて肘を体の前で曲げ、手のひらを向かい合わせて体の中心で打ち合わせる
+      clap: {
+        label: '拍手', duration: 2.4,
+        aim: (t) => {
+          const open = 0.5 + 0.5 * Math.sin(t * 15);
+          const upper = [-0.12, -0.6, 0.8];
+          const lower = [0.22 + 0.32 * (1 - open), 0.45, 0.8];
+          const palm = [1, 0, 0];
+          return { rightUpper: upper, rightLower: lower, rightPalm: palm, leftUpper: mirror(upper), leftLower: mirror(lower), leftPalm: mirror(palm) };
+        }
+      }
     };
-    const emoteState = { id: null, t: 0, blend: 0 };
-    function playEmote(id) {
+    // def: EMOTES の値と同じ形。body(t) を持つものは上体の前傾（lean、度）としゃがむ量（crouch、0〜1）も動かす
+    const emoteState = { id: null, def: null, t: 0, blend: 0 };
+    function playEmote(id, def = EMOTES[id]) {
       emoteState.id = id;
+      emoteState.def = def;
       emoteState.t = 0;
+    }
+    // 右手の握り具合（0: 開く 〜 1: 握る）
+    function emoteGrip() {
+      if (!emoteState.def || !emoteState.def.grip) return 0;
+      return emoteState.def.grip(emoteState.t) * emoteState.blend;
+    }
+    function emoteBody() {
+      if (!emoteState.def || !emoteState.def.body) return { lean: 0, crouch: 0 };
+      const { lean = 0, crouch = 0 } = emoteState.def.body(emoteState.t);
+      return { lean: lean * DEG * emoteState.blend, crouch: crouch * emoteState.blend };
     }
     // 始めと終わりは0.25秒かけて通常の腕の動きと混ぜる
     function updateEmote(dt) {
       if (!emoteState.id) return;
       emoteState.t += dt;
-      const { duration } = EMOTES[emoteState.id];
+      const { duration } = emoteState.def;
       emoteState.blend = Math.min(1, emoteState.t / 0.25, (duration - emoteState.t) / 0.25);
       if (emoteState.t >= duration) {
         emoteState.id = null;
+        emoteState.def = null;
         emoteState.blend = 0;
       }
     }
-    function blendEmoteArms(arms) {
-      if (!emoteState.id) return;
-      const pose = EMOTES[emoteState.id].arms(emoteState.t);
-      Object.entries(pose).forEach(([joint, deg]) => {
-        arms[joint] = THREE.MathUtils.lerp(arms[joint], deg * DEG, emoteState.blend);
+    // 腕の骨を、指定した向き（アバター基準）へ向ける。weight は 0〜1（0 なら今の姿勢のまま）
+    const IDENTITY_QUAT = new THREE.Quaternion();
+    const aimTmp = { from: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), q: new THREE.Quaternion(), world: new THREE.Quaternion(), parent: new THREE.Quaternion(), body: new THREE.Quaternion() };
+    // 世界座標での回転 q をボーンに加える。親の座標系への変換は行列で行う。
+    // FBX には左右反転（負のスケール）を含む階層があり、クォータニオンへの分解では回転の向きが逆になるため
+    const boneTmp = { m: new THREE.Matrix4(), p: new THREE.Matrix4(), pInv: new THREE.Matrix4(), local: new THREE.Matrix4() };
+    function rotateBoneWorld(bone, q) {
+      bone.parent.updateWorldMatrix(true, false);
+      boneTmp.p.copy(bone.parent.matrixWorld).setPosition(0, 0, 0);
+      boneTmp.pInv.copy(boneTmp.p).invert();
+      boneTmp.m.makeRotationFromQuaternion(q);
+      // 親の座標系での回転 = 親⁻¹ × q × 親。これを今のローカル回転に掛ける
+      boneTmp.local.makeRotationFromQuaternion(bone.quaternion);
+      boneTmp.local.premultiply(boneTmp.p).premultiply(boneTmp.m).premultiply(boneTmp.pInv);
+      bone.quaternion.setFromRotationMatrix(boneTmp.local).normalize();
+      bone.updateMatrixWorld(true);
+    }
+    function aimBone(bone, child, dir, weight) {
+      if (!bone || !child || weight <= 0) return;
+      bone.getWorldPosition(aimTmp.from);
+      child.getWorldPosition(aimTmp.to);
+      const current = aimTmp.to.sub(aimTmp.from);
+      if (current.lengthSq() < 1e-10) return;
+      current.normalize();
+      playerGroup.getWorldQuaternion(aimTmp.body);
+      aimTmp.dir.set(dir[0], dir[1], dir[2]).normalize().applyQuaternion(aimTmp.body);
+      aimTmp.q.setFromUnitVectors(current, aimTmp.dir);
+      aimTmp.q.slerp(IDENTITY_QUAT, 1 - weight);
+      rotateBoneWorld(bone, aimTmp.q);
+    }
+    // 前腕をねじり、手のひらを指定した向き（アバター基準）へ近づける
+    const twistTmp = { axis: new THREE.Vector3(), cur: new THREE.Vector3(), want: new THREE.Vector3(), a: new THREE.Vector3(), q: new THREE.Quaternion() };
+    function twistToPalm(lower, hand, palmLocal, dir, weight) {
+      if (!lower || !hand || !palmLocal || weight <= 0) return;
+      lower.getWorldPosition(twistTmp.a);
+      hand.getWorldPosition(twistTmp.axis).sub(twistTmp.a);
+      if (twistTmp.axis.lengthSq() < 1e-10) return;
+      twistTmp.axis.normalize();
+      hand.updateWorldMatrix(true, false);
+      twistTmp.cur.copy(palmLocal).transformDirection(hand.matrixWorld);
+      playerGroup.getWorldQuaternion(aimTmp.body);
+      twistTmp.want.set(dir[0], dir[1], dir[2]).applyQuaternion(aimTmp.body);
+      // 前腕の軸に垂直な面へ投影し、その面内での角度だけ回す
+      twistTmp.cur.addScaledVector(twistTmp.axis, -twistTmp.cur.dot(twistTmp.axis));
+      twistTmp.want.addScaledVector(twistTmp.axis, -twistTmp.want.dot(twistTmp.axis));
+      if (twistTmp.cur.lengthSq() < 1e-8 || twistTmp.want.lengthSq() < 1e-8) return;
+      const angle = Math.atan2(twistTmp.a.crossVectors(twistTmp.cur, twistTmp.want).dot(twistTmp.axis), twistTmp.cur.dot(twistTmp.want));
+      twistTmp.q.setFromAxisAngle(twistTmp.axis, angle * weight);
+      rotateBoneWorld(lower, twistTmp.q);
+    }
+    function applyEmoteAim(rig) {
+      if (!emoteState.def || !emoteState.def.aim) return;
+      const pose = emoteState.def.aim(emoteState.t);
+      const w = emoteState.blend;
+      const firstChild = (entry) => entry && entry.bone.children.find((c) => c.isBone || c.type === 'Object3D' || c.isMesh);
+      [['right', rig.rightHand], ['left', rig.leftHand]].forEach(([side, hand]) => {
+        const upper = rig[`${side}UpperArm`];
+        const lower = rig[`${side}LowerArm`];
+        if (pose[`${side}Upper`] && upper && lower) aimBone(upper.bone, lower.bone, pose[`${side}Upper`], w);
+        if (pose[`${side}Lower`] && lower) aimBone(lower.bone, hand || firstChild(lower), pose[`${side}Lower`], w);
+        if (pose[`${side}Palm`] && lower) twistToPalm(lower.bone, hand, rig[`${side}Palm`], pose[`${side}Palm`], w);
+      });
+    }
+
+    // 顔の向き: 2人称・3人称とも、カメラの方へ首と頭を回す。
+    // アクションメニューの「その他 → 顔の向き連動」で切り替え、既定はオン
+    let headLookEnabled = true;
+    const HEAD_YAW_MAX = 70 * DEG;
+    const HEAD_PITCH_UP = 35 * DEG;
+    const HEAD_PITCH_DOWN = 45 * DEG;
+    const headLook = { yaw: 0, pitch: 0 };
+    const headTmp = { dir: new THREE.Vector3(), body: new THREE.Quaternion(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), head: new THREE.Vector3() };
+    function toggleHeadLook() {
+      headLookEnabled = !headLookEnabled;
+      showToast(headLookEnabled ? '顔の向き連動: オン' : '顔の向き連動: オフ');
+    }
+    // 上下・左右とも可動域を制限し、首が裏返ったり真後ろへ回ったりしないようにする
+    function updateHeadLook(dt) {
+      const rig = riggedBones;
+      if (!rig || !rig.head) return;
+      const parts = [rig.neck, rig.head].filter(Boolean);
+      parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
+      // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
+      const active = headLookEnabled && viewMode !== VIEW.FIRST && !emoteState.id;
+      let yaw = 0;
+      let pitch = 0;
+      if (active) {
+        playerGroup.getWorldQuaternion(headTmp.body);
+        rig.head.bone.getWorldPosition(headTmp.head);
+        headTmp.dir.copy(camera.position).sub(headTmp.head);
+        headTmp.dir.applyQuaternion(headTmp.body.clone().invert()).normalize();
+        yaw = THREE.MathUtils.clamp(Math.atan2(headTmp.dir.x, headTmp.dir.z), -HEAD_YAW_MAX, HEAD_YAW_MAX);
+        // カメラが真後ろにあるときは首を正面に戻す（左右に振り切れて反対側へ跳ばないように）
+        if (Math.abs(Math.atan2(headTmp.dir.x, headTmp.dir.z)) > 150 * DEG) yaw = 0;
+        pitch = THREE.MathUtils.clamp(-Math.asin(THREE.MathUtils.clamp(headTmp.dir.y, -1, 1)), -HEAD_PITCH_UP, HEAD_PITCH_DOWN);
+      }
+      headLook.yaw = THREE.MathUtils.damp(headLook.yaw, yaw, 8, dt);
+      headLook.pitch = THREE.MathUtils.damp(headLook.pitch, pitch, 8, dt);
+      if (Math.abs(headLook.yaw) < 1e-4 && Math.abs(headLook.pitch) < 1e-4) return;
+      // 首と頭で分けて回す（首 4 割、頭 6 割）
+      playerGroup.getWorldQuaternion(headTmp.body);
+      parts.forEach((p) => {
+        const share = parts.length === 2 ? (p === rig.neck ? 0.4 : 0.6) : 1;
+        headTmp.axis.set(0, 1, 0).applyQuaternion(headTmp.body);
+        headTmp.q.setFromAxisAngle(headTmp.axis, headLook.yaw * share);
+        rotateBoneWorld(p.bone, headTmp.q);
+        headTmp.axis.set(1, 0, 0).applyQuaternion(headTmp.body);
+        headTmp.q.setFromAxisAngle(headTmp.axis, headLook.pitch * share);
+        rotateBoneWorld(p.bone, headTmp.q);
       });
     }
 
@@ -884,6 +1049,32 @@
       const rig = riggedBones || defaultAvatarParts;
       return rig && rig.hipY ? rig.hipY : avatarHeight * 0.5;
     }
+    // 床に座ったときの股関節の高さ。脚の長さ（立ったときの股関節の高さ）を太ももとすねで半分ずつとみなし、
+    // 足が床に着き、お尻も床より下に沈まない高さにする
+    function floorSitHipHeight() {
+      const leg = currentHipY();
+      const { hip, knee } = SIT_POSE.floor;
+      const footDepth = (Math.cos(hip) + Math.cos(hip - knee)) * leg / 2; // 股関節から足首までの高さの差
+      const ANKLE = 0.06; // 足首から足の裏まで
+      const SEAT = 0.1; // 股関節からお尻の下まで
+      return Math.max(footDepth + ANKLE, SEAT);
+    }
+    // 床に座る（近くに椅子がないとき）。その場で、今の向きのまま腰を下ろす
+    function sitOnFloor() {
+      const yaw = playerGroup.rotation.y;
+      sitState.active = true;
+      sitState.phase = 'turn';
+      sitState.seat = { floor: true, faceYaw: yaw, hasMonitor: false };
+      sitState.front.set(playerGroup.position.x, 0, playerGroup.position.z);
+      // 脚を前へ伸ばすため、お尻はその場より少しだけ後ろに着く
+      const back = 0.08;
+      sitState.seatPos.set(
+        playerGroup.position.x - Math.sin(yaw) * back,
+        floorSitHipHeight() - currentHipY(),
+        playerGroup.position.z - Math.cos(yaw) * back
+      );
+      resolveCollisions(sitState.seatPos);
+    }
     function sitDown(seat) {
       sitState.active = true;
       sitState.phase = 'approach';
@@ -916,7 +1107,7 @@
       }
       const seat = nearestSeat();
       if (seat) sitDown(seat);
-      else showToast('近くに椅子がありません');
+      else sitOnFloor();
     }
     function turnToward(yaw, dt, rate) {
       const diff = wrapAngle(yaw - playerGroup.rotation.y);
@@ -1022,14 +1213,96 @@
       COLLECTIBLES.forEach((c, i) => {
         if (!c.group.visible) return;
         c.group.rotation.y = t * 1.6 + i;
+        if (pickups.some((p) => p.item === c)) return;
         c.group.position.y = c.baseY + Math.sin(t * 2.4 + i) * 0.015;
       });
     }
 
+    // 拾う動作: アイテムの方を向いて右手を伸ばし、低い位置なら腰を曲げてしゃがむ。
+    // 手が届いたころにアイテムが手元へ吸い寄せられて消える
+    const PICKUP_DURATION = 1.5;
+    const PICKUP_GRAB = 0.45; // 手が届く時刻（秒）
+    const pickups = [];
     function collectItem(c) {
+      if (pickups.some((p) => p.item === c)) return;
+      // 高さ 0（床）で 1、腰の高さ以上で 0
+      const low = THREE.MathUtils.clamp((avatarHeight * 0.55 - c.baseY) / (avatarHeight * 0.5), 0, 1);
+      playEmote('pickup', {
+        duration: PICKUP_DURATION,
+        // 腕をアイテムへまっすぐ伸ばし、掴んだら肘を曲げて胸の前へ引き寄せる
+        aim: (t) => {
+          // 掴むまでは元の位置へ向ける（掴んだ後はアイテムが手元へ動くため）
+          const reach = pickupReachDir(c, t < PICKUP_GRAB);
+          const pull = THREE.MathUtils.smoothstep(t, PICKUP_GRAB + 0.1, PICKUP_GRAB + 0.5);
+          return {
+            rightUpper: lerpDir(reach, [-0.25, -0.75, 0.35], pull),
+            rightLower: lerpDir(reach, [0.45, 0.55, 0.7], pull),
+            // 掴むときは手のひらを下（アイテム側）へ向ける
+            rightPalm: lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull)
+          };
+        },
+        body: () => ({ lean: THREE.MathUtils.lerp(10, 40, low), crouch: 0.55 * low }),
+        // 手が届くまでは開いておき、届いたら握る
+        grip: (t) => THREE.MathUtils.smoothstep(t, PICKUP_GRAB - 0.05, PICKUP_GRAB + 0.12)
+      });
+      pickups.push({ item: c, t: 0, from: c.group.position.clone() });
       collected.add(c.id);
       saveCollected();
-      c.group.visible = false;
+    }
+    // 右肩からアイテムへの向き（アバター基準）
+    const reachTmp = { shoulder: new THREE.Vector3(), q: new THREE.Quaternion() };
+    function pickupReachDir(c, update) {
+      if (!update && c.reachDir) return c.reachDir;
+      const rig = riggedBones || defaultAvatarParts;
+      if (!rig || !rig.rightUpperArm) return [0, -0.5, 1];
+      rig.rightUpperArm.bone.getWorldPosition(reachTmp.shoulder);
+      const d = c.group.position.clone().sub(reachTmp.shoulder);
+      playerGroup.getWorldQuaternion(reachTmp.q).invert();
+      d.applyQuaternion(reachTmp.q);
+      c.reachDir = [d.x, d.y, d.z];
+      return c.reachDir;
+    }
+    const lerpDir = (a, b, k) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], k));
+    const tmpHand = new THREE.Vector3();
+    function updatePickups(dt) {
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        p.t += dt;
+        // 拾う間はアイテムの方を向く
+        const dx = p.from.x - playerGroup.position.x;
+        const dz = p.from.z - playerGroup.position.z;
+        if (!sitState.active) playerGroup.rotation.y += wrapAngle(Math.atan2(dx, dz) - playerGroup.rotation.y) * Math.min(1, dt * 10);
+        if (p.t < PICKUP_GRAB) continue;
+        // 手元（右手のあたり）へ吸い寄せながら小さくする
+        const k = THREE.MathUtils.smoothstep((p.t - PICKUP_GRAB) / 0.45, 0, 1);
+        const rig = riggedBones || defaultAvatarParts;
+        const hand = (rig && (rig.rightHand || (rig.rightLowerArm && rig.rightLowerArm.bone))) || playerGroup;
+        hand.getWorldPosition(tmpHand);
+        p.item.group.position.lerpVectors(p.from, tmpHand, k);
+        p.item.group.scale.setScalar(1 - k);
+        if (k < 1) continue;
+        p.item.group.visible = false;
+        p.item.group.scale.setScalar(1);
+        p.item.group.position.copy(p.from);
+        pickups.splice(i, 1);
+        announceCollected(p.item);
+      }
+    }
+    // 集めた記録を消し、すべてのアイテムを元の場所に戻す
+    function resetCollectibles() {
+      if (collected.size === 0) return showToast('まだアイテムを拾っていません');
+      if (!window.confirm(`拾ったアイテム（${collected.size}個）を元に戻しますか？`)) return;
+      pickups.length = 0;
+      collected.clear();
+      saveCollected();
+      COLLECTIBLES.forEach((c) => {
+        c.group.visible = true;
+        c.group.scale.setScalar(1);
+        c.group.position.set(c.x, c.baseY, c.wz);
+      });
+      showToast('アイテムを元に戻しました');
+    }
+    function announceCollected(c) {
       if (collected.size >= COLLECTIBLES.length) {
         showToast(`${c.name}を見つけました。隠しアイテムをすべて集めました！`, 5000);
       } else {
@@ -1499,8 +1772,10 @@
     function otherItems() {
       return [
         { label: sitState.active ? '立つ' : '座る', icon: '🪑', run: toggleSitKey },
+        { label: '顔の向き連動', icon: '🙂', active: headLookEnabled, run: toggleHeadLook },
         { label: '透け眉', active: browOverlayEnabled, run: toggleBrowOverlay },
-        { label: '操作ガイド', icon: '❔', run: () => helpCard.classList.toggle('hidden') }
+        { label: '操作ガイド', icon: '❔', run: () => helpCard.classList.toggle('hidden') },
+        { label: 'アイテムをリセット', icon: '↺', run: resetCollectibles }
       ];
     }
 
@@ -1647,6 +1922,7 @@
       const isMoving = updatePlayerMovement(dt, readMoveInput());
       const walkingToSeat = updateSitting(dt, isMoving);
       updateCollectibles(clock.elapsedTime);
+      updatePickups(dt);
 
       // 歩行・走行の振り幅は急に切り替えず、滑らかに増減させる
       const walking = sitState.active ? walkingToSeat : isMoving;
@@ -1656,6 +1932,7 @@
       runBlend = THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt);
       sprintBlend = THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt);
       applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend);
+      updateHeadLook(dt);
       updateExpression(dt);
       updateEmote(dt);
       if (currentVrm) currentVrm.update(dt);

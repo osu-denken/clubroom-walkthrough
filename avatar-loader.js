@@ -596,8 +596,14 @@ function setupNaturalPoseAndBones(root, vrm = null) {
   // 背骨と胸（走るときに上体を前へ傾ける）
   const spine = findBone([/^上半身$/, /^spine$/i, /\bspine\b/i, /spine/i], 'spine');
   const chest = findBone([/^上半身2$/, /^chest$/i, /\bchest\b/i, /^spine\.?0*[12]$/i, /chest/i], 'chest');
+  // 右手（拾う動作で指を握る）
+  const rightHand = findBone([/^右手首$/, /right.*hand$/i, /^hand[._]?r$/i, /hand_r\b/i, /\bhand\.r\b/i, /r_hand/i], 'rightHand');
+  // 首と頭（カメラの向きに顔を向ける）
+  const neck = findBone([/^首$/, /^neck$/i, /\bneck\b/i, /neck/i], 'neck');
+  const head = findBone([/^頭$/, /^head$/i, /\bhead\b(?!.*(top|end))/i, /^(?!.*(top|end)).*head/i], 'head');
+  const leftHand = findBone([/^左手首$/, /left.*hand$/i, /^hand[._]?l$/i, /hand_l\b/i, /\bhand\.l\b/i, /l_hand/i], 'leftHand');
   debugLog('rig', Object.fromEntries(Object.entries({
-    spine, chest, leftUpperArm, rightUpperArm, leftUpperLeg, rightUpperLeg
+    spine, chest, neck, head, rightHand, leftUpperArm, rightUpperArm, leftUpperLeg, rightUpperLeg
   }).map(([k, b]) => [k, b ? b.name : 'なし'])));
 
   // Tポーズ（横向き腕）を検出して体側へ自然に下げる
@@ -632,6 +638,8 @@ function setupNaturalPoseAndBones(root, vrm = null) {
 
   relaxArm(leftUpperArm, leftLowerArm);
   relaxArm(rightUpperArm, rightLowerArm);
+  // 指の曲げ方は、腕を下ろした後の姿勢で求める（T ポーズのままでは手のひらの向きを推定できない）
+  const rightFingers = rightHand ? collectFingerBones(rightHand, [leftUpperLeg, rightUpperLeg]) : [];
 
   // 基準姿勢と、体の左右方向の軸を親ボーン空間へ変換したものを保存する。
   // ボーンのローカル軸はモデルごとに異なるため、ローカルX軸で回すと腕が横に振れる。
@@ -655,9 +663,93 @@ function setupNaturalPoseAndBones(root, vrm = null) {
     leftLowerLeg: storeBase(leftLowerLeg),
     rightLowerLeg: storeBase(rightLowerLeg),
     spine: storeBase(spine),
+    rightFingers,
+    neck: neck ? { bone: neck, baseQuat: neck.quaternion.clone() } : null,
+    head: head && head !== neck ? { bone: head, baseQuat: head.quaternion.clone() } : null,
+    // 腕を任意の方向へ向けるとき（エモート）に、前腕の向きを求めるのに使う
+    leftHand,
+    rightHand,
+    leftPalm: palmInHandSpace(leftHand, [leftUpperLeg, rightUpperLeg]),
+    rightPalm: palmInHandSpace(rightHand, [leftUpperLeg, rightUpperLeg]),
     chest: chest && chest !== spine ? storeBase(chest) : null,
     hipY: 0
   };
+}
+
+// 手首より先のボーン（指）を集め、指を曲げる回転軸を求める。
+// 指の向き（ボーンから子ボーンへ）と手のひらの向きの外積を軸にすると、指先が手のひら側へ曲がる。
+// 腕を下ろした姿勢では手のひらは体の中心（左右の脚の付け根の中点）を向くとみなす
+// 手のひらが向く方向（世界座標）。人差し指と小指の付け根から手の面を求め、親指がある側を手のひら側とする。
+// 指の名前が分からなければ、腕を下ろした姿勢で手のひらが体の中心（左右の脚の付け根の中点）を向くとみなす
+const isJoint = (o) => o.isBone || o.type === 'Object3D';
+function palmNormal(hand, legBones) {
+  const handPos = hand.getWorldPosition(new THREE.Vector3());
+  const tipOf = (root) => {
+    let o = root;
+    while (o.children.some(isJoint)) o = o.children.find(isJoint);
+    return o.getWorldPosition(new THREE.Vector3()).sub(handPos);
+  };
+  const roots = hand.children.filter(isJoint);
+  const byName = (re) => roots.find((r) => re.test(r.name));
+  const index = byName(/index|人差|人指/i);
+  const little = byName(/little|pinky|小指/i);
+  const thumb = byName(/thumb|親指/i);
+  if (index && little && thumb) {
+    const a = index.getWorldPosition(new THREE.Vector3()).sub(handPos);
+    const b = little.getWorldPosition(new THREE.Vector3()).sub(handPos);
+    const palm = new THREE.Vector3().crossVectors(a, b);
+    if (palm.lengthSq() > 1e-12) {
+      palm.normalize();
+      if (tipOf(thumb).dot(palm) < 0) palm.negate();
+      return { palm, method: 'palm' };
+    }
+  }
+  const center = new THREE.Vector3();
+  const legs = legBones.filter(Boolean);
+  legs.forEach((l) => center.add(l.getWorldPosition(new THREE.Vector3())));
+  if (legs.length) center.divideScalar(legs.length);
+  const palm = center.sub(handPos).setY(0);
+  if (palm.lengthSq() < 1e-8) palm.set(1, 0, 0);
+  return { palm: palm.normalize(), method: 'body' };
+}
+// 手のひらの向きを、手首のボーンの座標系で保存する（エモートで手のひらの向きを合わせるのに使う）
+function palmInHandSpace(hand, legBones) {
+  if (!hand) return null;
+  hand.updateWorldMatrix(true, true);
+  // 左右反転を含む階層でも正しく変換できるよう、クォータニオンではなく行列で戻す
+  const inv = hand.matrixWorld.clone().invert();
+  return palmNormal(hand, legBones).palm.transformDirection(inv);
+}
+// 手首より先のボーン（指）を集め、指を曲げる回転軸を求める。
+// 指の向きと手のひらの向きの外積を軸にすると、指先が手のひら側へ曲がる
+function collectFingerBones(hand, legBones) {
+  const fingers = [];
+  const pos = new THREE.Vector3();
+  const childPos = new THREE.Vector3();
+  hand.updateWorldMatrix(true, true);
+  const { palm, method } = palmNormal(hand, legBones);
+  hand.traverse((b) => {
+    // 手に付いたアクセサリーのメッシュなどは除く（VRM の正規化ボーンは Object3D）
+    if (b === hand || !isJoint(b)) return;
+    const child = b.children.find(isJoint);
+    b.getWorldPosition(pos);
+    // 先端のボーンは子がないため、親から自分への向きを使う
+    const dir = child
+      ? child.getWorldPosition(childPos).sub(pos)
+      : pos.clone().sub(b.parent.getWorldPosition(childPos));
+    if (dir.lengthSq() < 1e-10) return;
+    dir.normalize();
+    // 指の向きを手のひら側へ倒す回転の軸
+    const axisWorld = new THREE.Vector3().crossVectors(dir, palm);
+    if (axisWorld.lengthSq() < 1e-6) return;
+    // 親の座標系へ行列で戻す。親が左右反転していれば回転の向きも逆になるため、軸を反転する
+    const parentM = b.parent.matrixWorld;
+    const axis = axisWorld.normalize().transformDirection(parentM.clone().invert());
+    if (parentM.determinant() < 0) axis.negate();
+    fingers.push({ bone: b, baseQuat: b.quaternion.clone(), axis, thumb: /thumb|親指/i.test(b.name) });
+  });
+  debugLog('rightFingers', { method, bones: fingers.map((f) => f.bone.name) });
+  return fingers;
 }
 
 // 衣装テクスチャ切替ボタン処理
