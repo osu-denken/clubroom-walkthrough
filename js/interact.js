@@ -3,11 +3,11 @@ import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
 import { seats } from '../room.js';
-import { createElement, distToPlayer, showToast, toWorldZ } from './util.js';
+import { createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
-import { playerGroup, scene } from './scene.js';
+import { distToPlayer, playerGroup, scene } from './scene.js';
 import { playEmote } from './pose.js';
-import { btnSit, btnSitSub, sitDown, sitState, standUp } from './sitting.js';
+import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
 import { photoMode } from './photo.js';
 import { buildState, pcBuild, pcStation, startBuildStep } from './pc-station.js';
@@ -19,6 +19,8 @@ export let uiModal = false;
 export function setUiModal(v) {
   return (uiModal = v);
 } // モニター・写真モード表示中
+const btnSit = document.getElementById('btn-sit');
+const btnSitSub = document.getElementById('btn-sit-sub');
 
 // 調べられる物（座標は部屋のローカル座標で、家具と同じだけ奥へずらす）
 const inspectables = INSPECTABLES.map((it) => ({ ...it, wz: toWorldZ(it.z) }));

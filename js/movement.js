@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { ROOM_Z_OFFSET, FURNITURE_SHIFT_Z, halfW, worldMinZ, worldMaxZ } from '../room.js';
-import { showToast, wrapAngle } from './util.js';
+import { halfW, worldMinZ, worldMaxZ } from '../room.js';
+import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
-import { VIEW, camYaw, viewMode } from './camera.js';
+import { camYaw, viewMode } from './camera.js';
 import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, sprintHeld } from './input.js';
 import { advanceGait } from './pose.js';
 import { playFootstep } from './audio.js';
@@ -17,24 +17,6 @@ import { buildState } from './pc-station.js';
 const tmpForward = new THREE.Vector3();
 const tmpRight = new THREE.Vector3();
 const tmpMove = new THREE.Vector3();
-
-// 簡易当たり判定ボックス（壁＆大型什器）
-export const colliders = [
-  // 左壁沿いデスク・サーバーラック
-  { minX: -1.9, maxX: -1.05, minZ: 1.5, maxZ: 3.0 }, // 入口側PCデスク
-  { minX: -1.9, maxX: -1.05, minZ: -0.9, maxZ: 1.0 }, // 奥側PCデスク
-  { minX: -1.8, maxX: -1.16, minZ: 1.29, maxZ: 1.54 }, // 低いネットワーク機器テーブル
-  { minX: -1.9, maxX: -1.2, minZ: -2.25, maxZ: -1.25 }, // サーバーラック
-  // 右壁沿いテーブル・冷蔵庫・ラック・本棚
-  { minX: 1.12, maxX: 1.9, minZ: 1.65, maxZ: 3.25 }, // 白テーブル
-  { minX: 1.22, maxX: 1.9, minZ: 0.25, maxZ: 0.85 }, // 冷蔵庫
-  { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 } // 機材ラック＋本棚
-];
-// 家具自体は縮めず、部屋と同じ量だけ当たり判定を奥行き方向へ移動
-colliders.forEach((c) => {
-  c.minZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
-  c.maxZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
-});
 
 const PLAYER_RADIUS = 0.26;
 // 移動速度（m/s）。アクションメニューの「速度」で選ぶ。

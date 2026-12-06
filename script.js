@@ -3,6 +3,7 @@ import { restoreAvatarSession, currentVrm, updateExpression } from './avatar-loa
 import { roomGroup } from './room.js';
 import './js/util.js';
 import './js/achievement.js';
+import './js/debug-log.js';
 import './js/debug.js';
 import './js/scene.js';
 import './js/camera.js';
@@ -17,10 +18,22 @@ import './js/photo.js';
 import './js/radial-menu.js';
 import './js/pc-station.js';
 import { setupDebugPanel } from './js/debug.js';
-import { camera, renderer, scene, updateBrowOverlays } from './js/scene.js';
-import { updateCamera, updateWallCutaway } from './js/camera.js';
+import { camera, renderer, scene } from './js/scene.js';
+import { updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
 import { jump, readMoveInput, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
-import { applyBodyPose, gaitSpeed, runBlend, setRunBlend, setSprintBlend, setWalkBlend, sprintBlend, updateEmote, updateHeadLook, walkBlend, walkCycle } from './js/pose.js';
+import {
+  applyBodyPose,
+  gaitSpeed,
+  runBlend,
+  setRunBlend,
+  setSprintBlend,
+  setWalkBlend,
+  sprintBlend,
+  updateEmote,
+  updateHeadLook,
+  walkBlend,
+  walkCycle
+} from './js/pose.js';
 import { sitState, updateSitting } from './js/sitting.js';
 import { updateCollectibles, updatePickups } from './js/interact.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/monitor.js';

@@ -1,6 +1,7 @@
+import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
 import * as THREE from 'three';
-import { currentAvatarRoot, avatarHeight } from '../avatar-loader.js';
 import { wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../room.js';
+import { VIEW, showToast } from './util.js';
 import { camera, playerGroup, renderer } from './scene.js';
 import { crouchKeyHeld, keys } from './input.js';
 import { monitorOpen, updateMonitorCamera } from './monitor.js';
@@ -9,8 +10,25 @@ import { PHOTO_LIFT_SPEED, photoLift, photoMode, photoShift, setPhotoLift } from
 // ==========================================
 // 3. 視点・カメラ（1人称・2人称・3人称）
 // ==========================================
-// 視点モード。視点ボタンと [V] で 1人称 → 2人称 → 3人称 → 1人称 の順に切り替える
-export const VIEW = { FIRST: 1, SECOND: 2, THIRD: 3 };
+// リサイズ対応
+window.addEventListener('resize', () => {
+  updateCameraFov();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+export let browOverlayEnabled = false; // 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
+export function toggleBrowOverlay() {
+  browOverlayEnabled = !browOverlayEnabled;
+  showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
+}
+// 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
+export function updateBrowOverlays() {
+  if (browOverlays.length === 0) return;
+  const toCamX = camera.position.x - playerGroup.position.x;
+  const toCamZ = camera.position.z - playerGroup.position.z;
+  const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
+  const show = front > 0.15 && viewMode !== VIEW.FIRST;
+  for (const o of browOverlays) o.visible = show && browOverlayEnabled;
+}
 // 視点ごとの垂直視野角。広角ほど顔の中央（鼻先）が大きく写り、輪郭が引き伸ばされる。
 // ポートレート撮影で好まれる中望遠（35mm判 85mm 前後 ≒ 垂直16°）に寄せるほど顔の歪みが減るが、
 // 狭い部室では引きが取れないため、顔を見る2人称は35°、追従する3人称は45°とし、
@@ -21,7 +39,7 @@ let viewVfov = VIEW_VFOV[VIEW.THIRD]; // 現在の視点の垂直視野角
 // 縦長画面でも水平視野角がこの値を下回らないよう、垂直視野角を広げる（上限90°）
 const MIN_HFOV = 60;
 let zoomFovScale = 1; // 1人称のズーム倍率（視野角を狭めて拡大）
-export function updateCameraFov() {
+function updateCameraFov() {
   const aspect = window.innerWidth / window.innerHeight;
   const vFromH = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(MIN_HFOV / 2)) / aspect));
   const baseFov = Math.min(90, Math.max(viewVfov, vFromH));
@@ -57,7 +75,9 @@ export function setViewMode(mode) {
     currentAvatarRoot.visible = mode !== VIEW.FIRST;
   }
 }
-export const cycleViewMode = () => setViewMode((viewMode % 3) + 1);
+export function cycleViewMode() {
+  setViewMode((viewMode % 3) + 1);
+}
 btnView.addEventListener('click', cycleViewMode);
 
 // ズーム: 2・3人称はカメラ距離（ドリー）、1人称は視野角で拡大する

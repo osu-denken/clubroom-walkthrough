@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from '../avatar-loader.js';
-import { showToast, wrapAngle } from './util.js';
+import { VIEW, showToast, wrapAngle } from './util.js';
 import { camera, playerGroup, scene } from './scene.js';
-import { VIEW, viewMode } from './camera.js';
+import { viewMode } from './camera.js';
 import { crouchBlend, deepCrouchBlend, jumpTuck } from './movement.js';
 import { playFootstep } from './audio.js';
 import { currentHipY, sitState } from './sitting.js';

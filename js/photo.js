@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { halfW, worldMinZ, worldMaxZ } from '../room.js';
-import { createElement, showToast } from './util.js';
+import { VIEW, createElement, showToast } from './util.js';
 import { camera, playerGroup, renderer, scene } from './scene.js';
-import { VIEW, camYaw, viewMode } from './camera.js';
+import { camYaw, viewMode } from './camera.js';
 import { hideInspect, setUiModal, uiModal } from './interact.js';
 import { monitorOpen } from './monitor.js';
 

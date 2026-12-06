@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { monitorScreens } from '../room.js';
 import { currentAvatarRoot } from '../avatar-loader.js';
-import { createElement, showToast } from './util.js';
+import { VIEW, createElement, showToast } from './util.js';
 import { camera } from './scene.js';
-import { VIEW, viewMode } from './camera.js';
+import { viewMode } from './camera.js';
 import { sitState } from './sitting.js';
 import { hideInspect, setUiModal, uiModal } from './interact.js';
 import { photoMode } from './photo.js';

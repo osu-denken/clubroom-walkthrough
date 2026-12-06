@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { roomGroup, ROOM_Z_OFFSET } from '../room.js';
-import { initAvatarLoader, browOverlays } from '../avatar-loader.js';
-import { showToast } from './util.js';
-import { DEBUG, debugLog } from './debug.js';
-import { VIEW, updateCameraFov, viewMode } from './camera.js';
+import { initAvatarLoader } from '../avatar-loader.js';
+import { DEBUG, showToast } from './util.js';
+import { debugLog } from './debug-log.js';
 
 // ==========================================
 // 1. シーン・レンダラー・ライティング
@@ -38,12 +37,6 @@ scene.add(dirLight);
 
 scene.add(roomGroup);
 
-// リサイズ対応
-window.addEventListener('resize', () => {
-  updateCameraFov();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
 // ==========================================
 // 2. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
 // ==========================================
@@ -51,20 +44,8 @@ export const playerGroup = new THREE.Group();
 playerGroup.position.set(0.0, 0, 3.0 + ROOM_Z_OFFSET);
 playerGroup.rotation.y = Math.PI; // 部屋の奥(-Z)向きでスタート
 scene.add(playerGroup);
+// x と wz（ワールド座標の Z）を持つ物と、プレイヤーとの水平距離
+export const distToPlayer = (target) =>
+  Math.hypot(target.x - playerGroup.position.x, target.wz - playerGroup.position.z);
 
 initAvatarLoader({ scene, camera, renderer, playerGroup, debugLog, DEBUG, showToast });
-
-export let browOverlayEnabled = false; // 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
-export function toggleBrowOverlay() {
-  browOverlayEnabled = !browOverlayEnabled;
-  showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
-}
-// 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
-export function updateBrowOverlays() {
-  if (browOverlays.length === 0) return;
-  const toCamX = camera.position.x - playerGroup.position.x;
-  const toCamZ = camera.position.z - playerGroup.position.z;
-  const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
-  const show = front > 0.15 && viewMode !== VIEW.FIRST;
-  for (const o of browOverlays) o.visible = show && browOverlayEnabled;
-}

@@ -1,11 +1,11 @@
 import { createPcBuild } from '../pc-build.js';
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones } from '../avatar-loader.js';
-import { showToast, toWorldZ, wrapAngle } from './util.js';
+import { VIEW, colliders, showToast, toWorldZ, wrapAngle } from './util.js';
 import { showAchievement } from './achievement.js';
 import { playerGroup, scene } from './scene.js';
-import { VIEW, viewMode } from './camera.js';
-import { WALK_SPEED, colliders } from './movement.js';
+import { viewMode } from './camera.js';
+import { WALK_SPEED } from './movement.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playSfx } from './audio.js';
 import { sitState } from './sitting.js';

@@ -1,10 +1,20 @@
 import * as THREE from 'three';
-import { createElement } from './util.js';
-import { DEBUG, debugPickAvatar } from './debug.js';
-import { renderer, toggleBrowOverlay } from './scene.js';
-import { VIEW, applyZoom, camPitch, camYaw, cycleViewMode, setCamPitch, setCamYaw, setViewMode, viewMode } from './camera.js';
+import { DEBUG, VIEW, createElement } from './util.js';
+import { debugPickAvatar } from './debug.js';
+import { renderer } from './scene.js';
+import {
+  applyZoom,
+  camPitch,
+  camYaw,
+  cycleViewMode,
+  setCamPitch,
+  setCamYaw,
+  setViewMode,
+  toggleBrowOverlay,
+  viewMode
+} from './camera.js';
 import { startJump, toggleDeepCrouch } from './movement.js';
-import { toggleSitKey } from './sitting.js';
+import { toggleFloorSit, toggleSitKey } from './sitting.js';
 import { hideInspect, runAction } from './interact.js';
 import { closeMonitor, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
@@ -15,23 +25,27 @@ import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial
 // ==========================================
 // 押下中のキー（移動入力用）。キーごとの操作は「キー操作」にまとめる
 export const keys = {};
-// W（↑）を素早く2回押すと、離すまで走る
+// 移動キーを素早く2回押すと、離すまで走る。
+// 1人称は前（W・↑）だけ、2人称・3人称は体が進む向きへ回るため、どの方向のキーでも走れる
 const DOUBLE_TAP_MS = 300;
-let lastForwardTap = 0;
+const MOVE_KEYS = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
+const FORWARD_KEYS = ['KeyW', 'ArrowUp'];
+const lastTap = {};
 export let sprintHeld = false;
 export function setSprintHeld(v) {
   return (sprintHeld = v);
 }
+const sprintKeys = () => (viewMode === VIEW.FIRST ? FORWARD_KEYS : MOVE_KEYS);
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
-  if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) {
-    if (e.timeStamp - lastForwardTap < DOUBLE_TAP_MS) sprintHeld = true;
-    lastForwardTap = e.timeStamp;
+  if (sprintKeys().includes(e.code) && !e.repeat) {
+    if (e.timeStamp - (lastTap[e.code] || -1e9) < DOUBLE_TAP_MS) sprintHeld = true;
+    lastTap[e.code] = e.timeStamp;
   }
 });
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
-  if (!keys['KeyW'] && !keys['ArrowUp']) sprintHeld = false;
+  if (!sprintKeys().some((k) => keys[k])) sprintHeld = false;
 });
 // 写真モードで Alt を押している間は、移動キーで本人を動かす。
 // Alt を離したときにブラウザのメニューへ移らないよう、既定の動作を止める
@@ -58,7 +72,7 @@ const LOOK_SENSITIVITY_DRAG = 0.0055; // ドラッグ・タッチ操作中
 const PITCH_MIN = -1.15; // 見上げる限度
 const PITCH_MAX = 1.25; // 見下ろす限度
 function rotateLook(dx, dy, sensitivity) {
-  setCamYaw(camYaw - (dx * sensitivity));
+  setCamYaw(camYaw - dx * sensitivity);
   setCamPitch(THREE.MathUtils.clamp(camPitch + dy * sensitivity, PITCH_MIN, PITCH_MAX));
 }
 let isDraggingLook = false;
@@ -228,6 +242,7 @@ const KEY_ACTIONS = {
   KeyH: () => helpCard.classList.toggle('hidden'),
   KeyE: runAction,
   KeyC: toggleSitKey,
+  KeyX: toggleFloorSit,
   Space: startJump,
   ControlLeft: toggleDeepCrouch,
   ControlRight: toggleDeepCrouch,

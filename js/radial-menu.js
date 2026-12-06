@@ -1,7 +1,7 @@
 import { availableExpressions, getActiveExpression, setExpression } from '../avatar-loader.js';
-import { createElement } from './util.js';
-import { browOverlayEnabled, renderer, toggleBrowOverlay } from './scene.js';
-import { VIEW, VIEW_LABELS, setViewMode, viewMode } from './camera.js';
+import { VIEW, createElement } from './util.js';
+import { renderer } from './scene.js';
+import { VIEW_LABELS, browOverlayEnabled, setViewMode, toggleBrowOverlay, viewMode } from './camera.js';
 import { helpCard } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';

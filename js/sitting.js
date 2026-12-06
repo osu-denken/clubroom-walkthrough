@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { seats } from '../room.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { distToPlayer, wrapAngle } from './util.js';
-import { playerGroup } from './scene.js';
+import { wrapAngle } from './util.js';
+import { distToPlayer, playerGroup } from './scene.js';
 import { WALK_SPEED, resolveCollisions } from './movement.js';
 import { SIT_POSE, advanceGait } from './pose.js';
 import { uiModal, updateInteraction } from './interact.js';
@@ -23,8 +23,6 @@ const SIT_RANGE = 0.9;
 const SIT_FRONT = 0.42; // 椅子の前で振り向く位置（座面中心からの距離）
 const SIT_DURATION = 0.9;
 const RISE_DURATION = 0.75;
-export const btnSit = document.getElementById('btn-sit');
-export const btnSitSub = document.getElementById('btn-sit-sub');
 
 function nearestSeat() {
   let best = null;
@@ -100,6 +98,12 @@ export function toggleSitKey() {
   }
   const seat = nearestSeat();
   if (seat) sitDown(seat);
+  else sitOnFloor();
+}
+// [X]: 椅子の近くでも、その場の床に座る（座っていれば立つ）
+export function toggleFloorSit() {
+  if (uiModal && !photoMode) return;
+  if (sitState.active) standUp();
   else sitOnFloor();
 }
 function turnToward(yaw, dt, rate) {
