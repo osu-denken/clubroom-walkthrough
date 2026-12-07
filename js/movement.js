@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { entranceDoor, rackDoor, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
+import { entranceDoor, entranceHandle, rackDoor, rackHandle, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { avatarHeight } from '../avatar-loader.js';
 import { doorCenterX, doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
 import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, showTouchCrouch, sprintHeld } from './input.js';
-import { advanceGait } from './pose.js';
+import { advanceGait, playEmote } from './pose.js';
 import { playFootstep } from './audio.js';
 import { sitState } from './sitting.js';
 import { uiModal } from './interact.js';
@@ -23,35 +23,79 @@ const tmpMove = new THREE.Vector3();
 const PLAYER_RADIUS = 0.26;
 const PASSAGE_SPEED = 1.6;
 const DOOR_SPEED = 3.8;
+const REACH_TIME = 0.32;
+const HAND_SWING_SPEED = 2.8;
+const doorApproach = new THREE.Vector3();
+const gripPoint = new THREE.Vector3();
 const insideDoorStopZ = doorPivotZ - (doorHingeX - doorSeamX) - PLAYER_RADIUS - 0.05;
 let inCorridor = false;
 let entrancePhase = 'closed';
+let rackPhase = 'idle';
+let reachTime = 0;
 
 export const isInCorridor = () => inCorridor;
 export const isUsingEntrance = () => entrancePhase !== 'closed';
+export const isUsingDoor = () => isUsingEntrance() || rackPhase !== 'idle';
 
 export function canUseEntrance() {
   const { x, y, z } = playerGroup.position;
   const wallZ = inCorridor ? corrNorthZ : worldMaxZ;
   const reach = inCorridor ? 1.05 : worldMaxZ - insideDoorStopZ + 0.05;
-  return !isUsingEntrance() && !jump.active && y === 0 && Math.abs(x - doorCenterX) <= 0.42 && Math.abs(z - wallZ) <= reach;
+  return !isUsingDoor() && !jump.active && y === 0 && Math.abs(x - doorCenterX) <= 0.42 && Math.abs(z - wallZ) <= reach;
 }
 
 export function useEntrance() {
   if (!canUseEntrance()) return;
-  entrancePhase = !inCorridor && playerGroup.position.z > insideDoorStopZ ? 'stepBack' : 'opening';
+  entranceHandle.getWorldPosition(doorApproach);
+  if (!inCorridor) doorApproach.x -= 0.34;
+  doorApproach.z = inCorridor ? corrNorthZ + 0.28 : worldMaxZ - 0.31;
+  entrancePhase = 'approach';
 }
 
 export function setRackOpen(open) {
+  if (isUsingDoor() || jump.active || sitState.active || playerGroup.position.y !== 0) return;
   rackDoor.userData.open = open;
+  rackDoor.getWorldPosition(doorApproach);
+  doorApproach.x += 0.56;
+  doorApproach.z -= 0.47;
+  rackPhase = 'approach';
+}
+
+function reachForDoor(handle, localX, localZ, holdTime) {
+  reachTime = 0;
+  handle.localToWorld(gripPoint.set(localX, 0, localZ));
+  playerGroup.rotation.y = Math.atan2(gripPoint.x - playerGroup.position.x, gripPoint.z - playerGroup.position.z);
+  playEmote('open-door', {
+    duration: REACH_TIME + holdTime + 0.18,
+    aim: (t) => ({
+      rightTarget: handle.localToWorld(gripPoint.set(localX, 0, localZ)),
+      rightPalm: [0, 0, 1],
+      weight: 1 - THREE.MathUtils.smoothstep(t, REACH_TIME + holdTime, REACH_TIME + holdTime + 0.18)
+    }),
+    body: () => ({ lean: 12 }),
+    grip: (t) => t >= REACH_TIME * 0.75 && t < REACH_TIME + holdTime ? 0.7 : 0
+  });
 }
 
 export function updateDoors(dt) {
-  const rackAngle = rackDoor.userData.open ? -Math.PI / 2 : 0;
-  rackDoor.rotation.y += THREE.MathUtils.clamp(rackAngle - rackDoor.rotation.y, -DOOR_SPEED * dt, DOOR_SPEED * dt);
+  if (rackPhase === 'reach' || entrancePhase === 'reach') reachTime += dt;
+  if (rackPhase === 'reach' && reachTime >= REACH_TIME) rackPhase = 'swing';
+  if (entrancePhase === 'reach' && reachTime >= REACH_TIME) entrancePhase = 'opening';
+
+  if (rackPhase === 'swing') {
+    const target = rackDoor.userData.open ? -Math.PI / 2 : 0;
+    const step = HAND_SWING_SPEED * dt;
+    const delta = target - rackDoor.rotation.y;
+    if (Math.abs(delta) <= step) {
+      rackDoor.rotation.y = target;
+      rackPhase = 'idle';
+    } else {
+      rackDoor.rotation.y += Math.sign(delta) * step;
+    }
+  }
 
   if (entrancePhase === 'opening') {
-    entranceDoor.rotation.y = Math.max(-Math.PI / 2, entranceDoor.rotation.y - DOOR_SPEED * dt);
+    entranceDoor.rotation.y = Math.max(-Math.PI / 2, entranceDoor.rotation.y - HAND_SWING_SPEED * dt);
     if (entranceDoor.rotation.y === -Math.PI / 2) entrancePhase = 'crossing';
   }
   if (entrancePhase === 'closing') {
@@ -60,7 +104,7 @@ export function updateDoors(dt) {
   }
 }
 
-function walkAtEntrance(dt, dx, dz) {
+function walkToDoor(dt, dx, dz) {
   const pos = playerGroup.position;
   const distance = Math.hypot(dx, dz);
   const step = Math.min(distance, PASSAGE_SPEED * dt);
@@ -74,20 +118,31 @@ function walkAtEntrance(dt, dx, dz) {
   return step > 0;
 }
 
+function approachDoor(dt, isRack) {
+  const pos = playerGroup.position;
+  const walking = walkToDoor(dt, doorApproach.x - pos.x, doorApproach.z - pos.z);
+  if (Math.hypot(pos.x - doorApproach.x, pos.z - doorApproach.z) < 0.01) {
+    if (isRack) {
+      rackPhase = 'reach';
+      reachForDoor(rackHandle, 0.03, 0, Math.PI / 2 / HAND_SWING_SPEED);
+    } else {
+      entrancePhase = 'reach';
+      reachForDoor(entranceHandle, 0, inCorridor ? 0.06 : -0.06, 0.18);
+    }
+  }
+  return walking;
+}
+
 function moveThroughEntrance(dt) {
   const pos = playerGroup.position;
-  if (entrancePhase === 'stepBack') {
-    const walking = walkAtEntrance(dt, 0, insideDoorStopZ - pos.z);
-    if (Math.abs(pos.z - insideDoorStopZ) < 0.001) entrancePhase = 'opening';
-    return walking;
-  }
+  if (entrancePhase === 'approach') return approachDoor(dt, false);
   if (entrancePhase !== 'crossing') return false;
 
   const destinationZ = inCorridor ? insideDoorStopZ : corrNorthZ + 0.75;
   const dx = doorPassageX - pos.x;
   // 可動扉の開口部に寄せてから、敷居をまたぐ
   const dz = Math.abs(dx) > 0.01 ? 0 : destinationZ - pos.z;
-  const walking = walkAtEntrance(dt, dx, dz);
+  const walking = walkToDoor(dt, dx, dz);
   if (Math.abs(pos.z - destinationZ) < 0.001) {
     inCorridor = !inCorridor;
     entrancePhase = 'closing';
@@ -192,7 +247,7 @@ function supportHeight({ x, y, z }) {
   return top;
 }
 function canJumpOrCrouch() {
-  return !isUsingEntrance() && !photoMode && !uiModal && !sitState.active && buildState.phase === 'none';
+  return !isUsingDoor() && !photoMode && !uiModal && !sitState.active && buildState.phase === 'none';
 }
 export function startJump() {
   if (jump.active || !canJumpOrCrouch()) return;
@@ -262,6 +317,7 @@ function scootOnFloor(dt, moveLen) {
 // プレイヤーを移動・回転させる。移動したかどうかを返す
 export function updatePlayerMovement(dt, input) {
   if (isUsingEntrance()) return moveThroughEntrance(dt);
+  if (rackPhase !== 'idle') return rackPhase === 'approach' && approachDoor(dt, true);
   // 移動は画面基準。2人称はカメラがアバターの正面側から見ているため、前後左右を反転する
   const viewSign = viewMode === VIEW.SECOND ? -1 : 1;
   tmpForward.set(Math.sin(camYaw) * viewSign, 0, Math.cos(camYaw) * viewSign);

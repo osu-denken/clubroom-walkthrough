@@ -675,6 +675,11 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     update,
     reset,
     canPower,
+    workTargets(id) {
+      const part = parts[id];
+      if (part) return { pickup: part.home.pos, fit: part.fit.pos };
+      return { pickup: powerButton.position, fit: powerButton.position };
+    },
     isInstalled: (id) => installed.has(id),
     get powered() {
       return powered;

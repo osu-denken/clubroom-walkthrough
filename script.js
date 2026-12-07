@@ -39,7 +39,7 @@ import { sitState, updateSitting } from './js/sitting.js';
 import { updateCollectibles, updatePickups } from './js/interact.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/monitor.js';
 import { setFrameDt } from './js/photo.js';
-import { updateBuild, updatePcSelectionView } from './js/pc-station.js';
+import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './js/pc-station.js';
 
 // ==========================================
 // 12. メインループ
@@ -81,6 +81,7 @@ function animate() {
   corridorGroup.visible = corridor || doorOpen;
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
+  updatePcAssemblyOutline();
   const playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
   renderer.render(scene, renderCamera);

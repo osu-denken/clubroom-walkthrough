@@ -53,12 +53,22 @@ function buildDefaultAvatar() {
     lower.add(lowerMesh);
     upper.add(lower);
     g.add(upper);
-    return { upper, lower };
+    const tip = new THREE.Group();
+    tip.position.y = -lowerLen;
+    lower.add(tip);
+    return { upper, lower, tip };
   };
   const leftArm = makeLimb(-0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
   const rightArm = makeLimb(0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
   const leftLeg = makeLimb(-0.1, 0.78, 0.38, 0.38, 0.13, pantsMat);
   const rightLeg = makeLimb(0.1, 0.78, 0.38, 0.38, 0.13, pantsMat);
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.y = 0.78;
+  for (const part of [torso, head, hair, leftArm.upper, rightArm.upper]) {
+    part.position.y -= torsoPivot.position.y;
+    torsoPivot.add(part);
+  }
+  g.add(torsoPivot);
 
   const entry = (obj) => ({ bone: obj, baseQuat: obj.quaternion.clone(), axis: new THREE.Vector3(1, 0, 0) });
   defaultAvatarParts = {
@@ -66,6 +76,9 @@ function buildDefaultAvatar() {
     rightUpperArm: entry(rightArm.upper),
     leftLowerArm: entry(leftArm.lower),
     rightLowerArm: entry(rightArm.lower),
+    leftHand: leftArm.tip,
+    rightHand: rightArm.tip,
+    torsoPivot,
     leftUpperLeg: entry(leftLeg.upper),
     rightUpperLeg: entry(rightLeg.upper),
     leftLowerLeg: entry(leftLeg.lower),

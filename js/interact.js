@@ -6,7 +6,7 @@ import { rackDoor, rackDoorTarget, seats } from '../structure/room.js';
 import { createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea } from './scene.js';
-import { canUseEntrance, isInCorridor, isUsingEntrance, setRackOpen, useEntrance } from './movement.js';
+import { canUseEntrance, isInCorridor, isUsingDoor, setRackOpen, useEntrance } from './movement.js';
 import { playEmote } from './pose.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
@@ -251,7 +251,7 @@ const actionTargets = [
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
-  if (isUsingEntrance()) return null;
+  if (isUsingDoor() || buildState.phase !== 'none') return null;
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (isInCorridor()) return null;
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる

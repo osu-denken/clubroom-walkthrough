@@ -3,10 +3,11 @@ import { seats } from '../structure/room.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
 import { wrapAngle } from './util.js';
 import { distToPlayer, playerGroup } from './scene.js';
-import { WALK_SPEED, isInCorridor, isUsingEntrance, jump, resolveCollisions } from './movement.js';
+import { WALK_SPEED, isInCorridor, isUsingDoor, jump, resolveCollisions } from './movement.js';
 import { SIT_POSE, advanceGait } from './pose.js';
 import { uiModal, updateInteraction } from './interact.js';
 import { photoMode } from './photo.js';
+import { buildState } from './pc-station.js';
 
 // 座る動作は「椅子の前まで歩く → 振り向く → 腰を下ろす」、立つ動作は「立ち上がる」の順に進める
 // phase: none（立っている）/ approach / turn / lower / seated / rise
@@ -51,29 +52,29 @@ function floorSitHipHeight() {
   return Math.max(footDepth + ANKLE, SEAT);
 }
 // 床に座る（近くに椅子がないとき）。その場で、今の向きのまま腰を下ろす
-export function sitOnFloor() {
+export function sitOnFloor({ faceYaw = playerGroup.rotation.y, back = 0.08 } = {}) {
   // 空中では座らない（着地までジャンプの処理が高さを動かすため）
-  if (jump.active || isUsingEntrance() || playerGroup.position.y > 0) return;
-  const yaw = playerGroup.rotation.y;
+  if (jump.active || isUsingDoor() || playerGroup.position.y > 0) return;
   sitState.active = true;
   sitState.phase = 'turn';
-  sitState.seat = { floor: true, faceYaw: yaw, hasMonitor: false };
+  sitState.seat = { floor: true, faceYaw, hasMonitor: false };
   sitState.front.set(playerGroup.position.x, 0, playerGroup.position.z);
   // 脚を前へ伸ばすため、お尻はその場より少しだけ後ろに着く
-  const back = 0.08;
   sitState.seatPos.set(
-    playerGroup.position.x - Math.sin(yaw) * back,
+    playerGroup.position.x - Math.sin(faceYaw) * back,
     floorSitHipHeight() - currentHipY(),
-    playerGroup.position.z - Math.cos(yaw) * back
+    playerGroup.position.z - Math.cos(faceYaw) * back
   );
   resolveCollisions(sitState.seatPos);
+  return sitState.seat;
 }
 export function sitDown(seat) {
-  if (jump.active || isUsingEntrance() || isInCorridor() || playerGroup.position.y > 0) return;
+  if (jump.active || isUsingDoor() || isInCorridor() || playerGroup.position.y > 0) return;
   sitState.active = true;
   sitState.phase = 'approach';
   sitState.seat = seat;
-  sitState.front.set(seat.x + Math.sin(seat.faceYaw) * SIT_FRONT, 0, seat.wz + Math.cos(seat.faceYaw) * SIT_FRONT);
+  const approachYaw = seat.approachYaw ?? seat.faceYaw;
+  sitState.front.set(seat.x + Math.sin(approachYaw) * SIT_FRONT, 0, seat.wz + Math.cos(approachYaw) * SIT_FRONT);
   // 机の下に入り込まないよう、振り向く位置は当たり判定の外に置く
   resolveCollisions(sitState.front);
   // 股関節を座面中心より少し背もたれ寄りに置き、太ももの厚み分だけ浮かせる
@@ -85,6 +86,7 @@ export function sitDown(seat) {
   );
 }
 export function standUp() {
+  if (buildState.phase === 'work') return;
   if (sitState.phase !== 'seated' && sitState.phase !== 'lower') return;
   sitState.phase = 'rise';
   sitState.t = 0;

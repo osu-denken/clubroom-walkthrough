@@ -1,15 +1,13 @@
 import { createPcBuild } from '../pc-build.js';
 import COLLECTIBLES from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
-import { defaultAvatarParts, riggedBones } from '../avatar-loader.js';
-import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
+import { colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
 import { showAchievement } from './achievement.js';
 import { playerGroup, roomArea } from './scene.js';
-import { viewMode } from './camera.js';
 import { WALK_SPEED } from './movement.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playSfx } from './audio.js';
-import { sitState } from './sitting.js';
+import { sitOnFloor, sitState, standUp } from './sitting.js';
 import { hasCollected, setActionShown, setUiModal, uiModal } from './interact.js';
 import { clock } from '../script.js';
 
@@ -38,12 +36,20 @@ pcBuild.group.updateMatrixWorld(true);
   });
 }
 // 作業する位置（マットの手前）と、操作できる範囲の中心
-const pcWorkSpot = pcBuild.group.localToWorld(new THREE.Vector3(0, 0, 0.95));
+const pcWorkSpot = new THREE.Vector3();
+const workFocus = new THREE.Vector3();
+const localPlayer = new THREE.Vector3();
+// マット（幅 0.95 m）の外側に座り、ケースとマットの間を空ける
+const WORK_SIDE_X = 0.61;
+const MIN_SIDE_X = 0.54;
 const pcStationPos = pcBuild.group.localToWorld(new THREE.Vector3(0, 0, 0.45));
 export const pcStation = { x: pcStationPos.x, wz: pcStationPos.z };
-// phase: none / walk（作業位置へ歩く）/ work（取り付け中）
+// phase: none / walk（作業位置へ歩く）/ seat（着座待ち）/ work（取り付け中）
 export const buildState = { phase: 'none', job: null };
 let selectedPart;
+let seatedForWork = false;
+let workYaw = Math.PI;
+let workElapsed = 0;
 let previousModal;
 export let pcSelectionOpen = false;
 const partPicker = createElement('section', 'pc-part-picker', { hidden: true });
@@ -62,6 +68,20 @@ const partMessage = partPicker.querySelector('[data-pc-message]');
 const cancelButton = partPicker.querySelector('[data-pc-cancel]');
 const powerButton = partPicker.querySelector('[data-pc-power]');
 const workbenchCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.02, 30);
+const assemblyOutline = new THREE.Group();
+assemblyOutline.visible = false;
+roomArea.add(assemblyOutline);
+const outlineMaterial = new THREE.LineBasicMaterial({
+  color: 0x7dd3fc,
+  depthFunc: THREE.GreaterDepth,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.72
+});
+const outlineGeometries = new WeakMap();
+const outlineWorldInverse = new THREE.Matrix4();
+let outlinedPart = null;
+let outlineMeshes = [];
 const markerPosition = new THREE.Vector3();
 const partRay = new THREE.Raycaster();
 const partPointer = new THREE.Vector2();
@@ -131,6 +151,41 @@ export function updatePcSelectionView() {
   return workbenchCamera;
 }
 
+export function updatePcAssemblyOutline() {
+  const { job } = buildState;
+  const usingTool = job?.tool && workElapsed >= job.tool.from && workElapsed < job.tool.to;
+  const part = buildState.phase === 'work' && job ? (usingTool ? job.tool.object : job.target) : null;
+  assemblyOutline.visible = Boolean(part);
+  if (part !== outlinedPart) {
+    outlinedPart = part;
+    outlineMeshes = [];
+    assemblyOutline.clear();
+    part?.traverseVisible((mesh) => {
+      if (!mesh.isMesh) return;
+      let geometry = outlineGeometries.get(mesh.geometry);
+      if (!geometry) {
+        geometry = new THREE.EdgesGeometry(mesh.geometry, 25);
+        outlineGeometries.set(mesh.geometry, geometry);
+      }
+      const outline = new THREE.LineSegments(geometry, outlineMaterial);
+      outline.matrixAutoUpdate = false;
+      outline.renderOrder = 20;
+      assemblyOutline.add(outline);
+      outlineMeshes.push({ mesh, outline });
+    });
+  }
+  if (!part) return;
+
+  // 通常の描画より奥にある線だけが表示される。カメラやパーツ本体は動かさない
+  part.updateWorldMatrix(true, true);
+  assemblyOutline.updateWorldMatrix(true, false);
+  outlineWorldInverse.copy(assemblyOutline.matrixWorld).invert();
+  for (const { mesh, outline } of outlineMeshes) {
+    outline.matrix.multiplyMatrices(outlineWorldInverse, mesh.matrixWorld);
+    outline.matrixWorldNeedsUpdate = true;
+  }
+}
+
 function usePart(part) {
   if (part.needs) {
     partMessage.textContent = `${part.label}の前に${part.needs}を取り付けてください。`;
@@ -196,58 +251,70 @@ export function startBuildStep() {
 
 function moveToBuildWork(id) {
   selectedPart = id;
-  // 1人称と座っているときは、歩いて近づく動きを省き、その場で始める
-  if (viewMode === VIEW.FIRST || sitState.active) {
+  seatedForWork = false;
+  if (sitState.phase === 'seated') {
+    workYaw = playerGroup.rotation.y;
     beginBuildWork();
     return;
   }
+  const pos = playerGroup.position;
+  const { pickup, fit } = pcBuild.workTargets(id);
+  workFocus.copy(pickup).lerp(fit, 0.5);
+  pcBuild.group.worldToLocal(localPlayer.copy(pos));
+  const side = Math.abs(workFocus.x) > 0.03 ? Math.sign(workFocus.x) : Math.sign(localPlayer.x) || 1;
+  const x = side * WORK_SIDE_X;
+  const z = THREE.MathUtils.clamp(workFocus.z + 0.04, 0.2, 0.51);
+  const alreadyInReach =
+    localPlayer.x * side >= MIN_SIDE_X &&
+    Math.hypot(localPlayer.x - x, localPlayer.z - z) <= 0.13;
+  pcWorkSpot.set(alreadyInReach ? localPlayer.x : x, 0, alreadyInReach ? localPlayer.z : z);
+  pcBuild.group.localToWorld(pcWorkSpot);
+  pcBuild.group.localToWorld(workFocus);
+  workYaw = Math.atan2(workFocus.x - pcWorkSpot.x, workFocus.z - pcWorkSpot.z);
+
   buildState.phase = 'walk';
 }
-// 右肩（または左肩）から、指定した位置への向き（アバター基準）
-const buildTmp = { shoulder: new THREE.Vector3(), target: new THREE.Vector3(), q: new THREE.Quaternion() };
-function reachDirTo(worldPos, side, sideOffset = 0) {
-  const rig = riggedBones || defaultAvatarParts;
-  const upper = rig && rig[`${side}UpperArm`];
-  if (!upper) return [0, -0.5, 1];
-  upper.bone.getWorldPosition(buildTmp.shoulder);
-  playerGroup.getWorldQuaternion(buildTmp.q).invert();
-  const d = buildTmp.target.copy(worldPos).sub(buildTmp.shoulder).applyQuaternion(buildTmp.q);
-  d.x += sideOffset;
-  return [d.x, d.y, d.z];
+
+function restoreWorkPosture() {
+  buildState.phase = 'none';
+  selectedPart = undefined;
+  if (seatedForWork && sitState.active) standUp();
+  seatedForWork = false;
 }
+
 function beginBuildWork() {
   const job = pcBuild.start(selectedPart);
   selectedPart = undefined;
   buildState.phase = 'none';
-  if (!job) return;
+  if (!job) {
+    restoreWorkPosture();
+    return;
+  }
   buildState.phase = 'work';
   buildState.job = job;
+  workElapsed = 0;
   setActionShown(null);
   const targetPos = new THREE.Vector3();
-  const stationPos = pcBuild.group.getWorldPosition(new THREE.Vector3());
-  // 手を伸ばしてパーツを掴み、運んで差し込むまで、手はパーツを追いかける。
-  // 床に近いほど深くしゃがむ。大きなパーツは両手で持つ
+  const right = new THREE.Vector3();
+  const left = new THREE.Vector3();
+  const side = new THREE.Vector3(Math.cos(workYaw), 0, -Math.sin(workYaw));
+  // 手首は動いているパーツやドライバーの位置を追いかける
   playEmote('build', {
     duration: job.duration,
-    face: { x: stationPos.x, z: stationPos.z },
     aim: (t) => {
-      // ドライバーを使う間は、右手で柄を握ってねじの上へ運ぶ
       if (job.tool && t > job.tool.from && t < job.tool.to) {
         job.tool.object.localToWorld(targetPos.set(0, 0, 0.12));
-        const dir = reachDirTo(targetPos, 'right', 0.02);
-        return { rightUpper: dir, rightLower: dir, rightPalm: [0, -1, 0.3] };
+        return { rightTarget: targetPos, rightPalm: [0, -1, 0.3] };
       }
       job.target.getWorldPosition(targetPos);
       const hold = job.kind === 'power' ? t < job.pressAt + 0.3 : t < job.releaseAt;
       if (!hold) return {};
-      const pose = {
-        rightUpper: reachDirTo(targetPos, 'right', 0.04),
-        rightLower: reachDirTo(targetPos, 'right', 0.04),
-        rightPalm: [0, -1, 0.3]
-      };
+      const pose = { rightTarget: targetPos, rightPalm: [0, -1, 0.3] };
       if (job.twoHands) {
-        pose.leftUpper = reachDirTo(targetPos, 'left', -0.04);
-        pose.leftLower = pose.leftUpper;
+        right.copy(targetPos).addScaledVector(side, 0.06);
+        left.copy(targetPos).addScaledVector(side, -0.06);
+        pose.rightTarget = right;
+        pose.leftTarget = left;
         pose.leftPalm = [0, -1, 0.3];
       }
       return pose;
@@ -255,7 +322,11 @@ function beginBuildWork() {
     body: () => {
       job.target.getWorldPosition(targetPos);
       const low = THREE.MathUtils.clamp((0.75 - targetPos.y) / 0.7, 0, 1);
-      return { lean: 12 + 28 * low, crouch: 0.6 * low };
+      const dx = targetPos.x - playerGroup.position.x;
+      const dz = targetPos.z - playerGroup.position.z;
+      const forward = dx * Math.sin(workYaw) + dz * Math.cos(workYaw);
+      const reachLean = THREE.MathUtils.clamp((forward - 0.26) * 24, -6, 8);
+      return { lean: 8 + 30 * low + reachLean };
     },
     grip: (t) =>
       (job.kind === 'part' && t > job.grabAt - 0.05 && t < job.releaseAt) ||
@@ -266,6 +337,16 @@ function beginBuildWork() {
   });
 }
 export function updateBuild(dt, wantsToMove) {
+  if (buildState.phase === 'seat') {
+    if (!sitState.active || wantsToMove || sitState.phase === 'rise') {
+      buildState.phase = 'none';
+      selectedPart = undefined;
+      seatedForWork = false;
+    } else if (sitState.phase === 'seated') {
+      beginBuildWork();
+    }
+    return false;
+  }
   if (buildState.phase === 'walk') {
     // 移動の入力があればやめる
     if (wantsToMove) {
@@ -273,11 +354,19 @@ export function updateBuild(dt, wantsToMove) {
       selectedPart = undefined;
       return false;
     }
+    if (sitState.active) return false;
     const dx = pcWorkSpot.x - playerGroup.position.x;
     const dz = pcWorkSpot.z - playerGroup.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.04) {
-      beginBuildWork();
+      playerGroup.position.x = pcWorkSpot.x;
+      playerGroup.position.z = pcWorkSpot.z;
+      const seat = sitOnFloor({ faceYaw: workYaw, back: 0 });
+      if (seat) {
+        seatedForWork = true;
+        buildState.phase = 'seat';
+      }
+      else restoreWorkPosture();
       return false;
     }
     const step = Math.min(dist, WALK_SPEED * 0.7 * dt);
@@ -287,10 +376,11 @@ export function updateBuild(dt, wantsToMove) {
     advanceGait(dt, WALK_SPEED * 0.7);
     return true;
   }
+  if (buildState.phase === 'work') workElapsed += dt;
   const result = pcBuild.update(dt, clock.elapsedTime);
   if (result) {
-    buildState.phase = 'none';
     buildState.job = null;
+    restoreWorkPosture();
     setActionShown(null);
     if (result.ready) showToast(`${result.done}を取り付けました。PCを起動できます`);
     else if (result.done) showToast(`${result.done}を取り付けました`);
@@ -305,8 +395,7 @@ export function resetPcBuild() {
   if (pcBuild.busy) return;
   if (pcSelectionOpen) closePcSelection();
   pcBuild.reset();
-  selectedPart = undefined;
-  buildState.phase = 'none';
+  if (buildState.phase !== 'none') restoreWorkPosture();
   buildState.celebrated = false;
   setActionShown(null);
   showToast('PCを分解して、パーツをマットに戻しました');

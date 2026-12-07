@@ -166,6 +166,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   // 背骨は脚と回転の向きが逆で、正の回転で前へ曲がる
   if (rig.spine) setJoint(rig.spine, lean * spineShare);
   if (rig.chest) setJoint(rig.chest, lean * 0.35);
+  if (rig.torsoPivot) rig.torsoPivot.rotation.x = emoteState.id === 'build' ? lean : 0;
   currentAvatarRoot.rotation.x = rig.spine ? runLean * 0.2 : runLean * 0.8;
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
   applyEmoteAim(rig);
@@ -316,18 +317,57 @@ function rotateBoneWorld(bone, q) {
   bone.quaternion.setFromRotationMatrix(boneTmp.local).normalize();
   bone.updateMatrixWorld(true);
 }
-function aimBone(bone, child, dir, weight) {
+function aimBoneWorld(bone, child, direction, weight) {
   if (!bone || !child || weight <= 0) return;
   bone.getWorldPosition(aimTmp.from);
   child.getWorldPosition(aimTmp.to);
   const current = aimTmp.to.sub(aimTmp.from);
-  if (current.lengthSq() < 1e-10) return;
+  if (current.lengthSq() < 1e-10 || direction.lengthSq() < 1e-10) return;
   current.normalize();
-  playerGroup.getWorldQuaternion(aimTmp.body);
-  aimTmp.dir.set(dir[0], dir[1], dir[2]).normalize().applyQuaternion(aimTmp.body);
-  aimTmp.q.setFromUnitVectors(current, aimTmp.dir);
+  aimTmp.q.setFromUnitVectors(current, direction.normalize());
   aimTmp.q.slerp(IDENTITY_QUAT, 1 - weight);
   rotateBoneWorld(bone, aimTmp.q);
+}
+function aimBone(bone, child, dir, weight) {
+  playerGroup.getWorldQuaternion(aimTmp.body);
+  aimTmp.dir.set(dir[0], dir[1], dir[2]).applyQuaternion(aimTmp.body);
+  aimBoneWorld(bone, child, aimTmp.dir, weight);
+}
+
+const handIk = {
+  shoulder: new THREE.Vector3(),
+  elbow: new THREE.Vector3(),
+  wrist: new THREE.Vector3(),
+  axis: new THREE.Vector3(),
+  bend: new THREE.Vector3(),
+  direction: new THREE.Vector3()
+};
+function reachHand(upper, lower, hand, target, weight) {
+  const { shoulder, elbow, wrist, axis, bend, direction } = handIk;
+  upper.getWorldPosition(shoulder);
+  lower.getWorldPosition(elbow);
+  hand.getWorldPosition(wrist);
+  const arm = shoulder.distanceTo(elbow);
+  const forearm = elbow.distanceTo(wrist);
+  axis.copy(target).sub(shoulder);
+  if (arm < 1e-5 || forearm < 1e-5 || axis.lengthSq() < 1e-10) return;
+  const reach = THREE.MathUtils.clamp(axis.length(), Math.abs(arm - forearm) + 1e-6, arm + forearm - 1e-6);
+  axis.normalize();
+  bend.copy(elbow).sub(shoulder);
+  bend.addScaledVector(axis, -bend.dot(axis));
+  if (bend.lengthSq() < 1e-8) {
+    if (Math.abs(axis.y) < 0.95) bend.set(0, -1, 0);
+    else bend.set(1, 0, 0);
+    bend.addScaledVector(axis, -bend.dot(axis));
+  }
+  // 上腕と前腕の長さを保つ三角形から、肘の位置を求める
+  const along = (arm * arm - forearm * forearm + reach * reach) / (2 * reach);
+  const offset = Math.sqrt(Math.max(0, arm * arm - along * along));
+  direction.copy(axis).multiplyScalar(along).addScaledVector(bend.normalize(), offset);
+  aimBoneWorld(upper, lower, direction, weight);
+  lower.getWorldPosition(elbow);
+  direction.copy(shoulder).addScaledVector(axis, reach).sub(elbow);
+  aimBoneWorld(lower, hand, direction, weight);
 }
 // 前腕をねじり、手のひらを指定した向き（アバター基準）へ近づける
 const twistTmp = {
@@ -361,7 +401,7 @@ function twistToPalm(lower, hand, palmLocal, dir, weight) {
 function applyEmoteAim(rig) {
   if (!emoteState.def || !emoteState.def.aim) return;
   const pose = emoteState.def.aim(emoteState.t);
-  const w = emoteState.blend;
+  const w = emoteState.blend * (pose.weight ?? 1);
   const firstChild = (entry) => entry && entry.bone.children.find((c) => c.isBone || c.type === 'Object3D' || c.isMesh);
   [
     ['right', rig.rightHand],
@@ -369,8 +409,13 @@ function applyEmoteAim(rig) {
   ].forEach(([side, hand]) => {
     const upper = rig[`${side}UpperArm`];
     const lower = rig[`${side}LowerArm`];
-    if (pose[`${side}Upper`] && upper && lower) aimBone(upper.bone, lower.bone, pose[`${side}Upper`], w);
-    if (pose[`${side}Lower`] && lower) aimBone(lower.bone, hand || firstChild(lower), pose[`${side}Lower`], w);
+    const wrist = hand || firstChild(lower);
+    if (pose[`${side}Target`] && upper && lower && wrist) {
+      reachHand(upper.bone, lower.bone, wrist, pose[`${side}Target`], w);
+    } else {
+      if (pose[`${side}Upper`] && upper && lower) aimBone(upper.bone, lower.bone, pose[`${side}Upper`], w);
+      if (pose[`${side}Lower`] && lower) aimBone(lower.bone, wrist, pose[`${side}Lower`], w);
+    }
     if (pose[`${side}Palm`] && lower) twistToPalm(lower.bone, hand, rig[`${side}Palm`], pose[`${side}Palm`], w);
   });
 }

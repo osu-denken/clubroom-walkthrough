@@ -340,7 +340,7 @@ entranceGroup.add(fixedDoor);
 addBox(fixedWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, 0, doorHeight / 2, 0, fixedDoor);
 addBox(leafWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, -leafWidth / 2, doorHeight / 2, 0, entranceDoor);
 addBox(0.11, 1.48, 0.06, 0xcbd5e1, 0.24 - leafWidth, 1.15, 0, entranceDoor);
-addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, entranceDoor);
+export const entranceHandle = addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, entranceDoor);
 addBox(0.07, 0.13, 0.05, 0x1e293b, 0.09 - leafWidth, 0.84, 0.045, entranceDoor);
 addBox(0.28, 0.07, 0.07, 0x475569, -0.18, 2.02, -0.05, entranceDoor);
 
@@ -389,7 +389,8 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
       x,
       z,
       seatY: 0.45,
-      faceYaw: rotY,
+      faceYaw: rotY + Math.PI, // 椅子の前は -Z、アバターの前は +Z
+      approachYaw: rotY, // 机側に入り込まないよう通路側から近づく
       label,
       hasMonitor: false
     });
@@ -635,7 +636,7 @@ for (const z of [-0.025, -0.675]) {
 for (const y of [-0.935, 0.935]) {
   addBox(0.045, 0.04, 0.69, rackFrameMat, 0, y, -0.35, rackDoor);
 }
-addBox(0.055, 0.22, 0.04, rackFrameMat, 0.035, -0.08, -0.615, rackDoor);
+export const rackHandle = addBox(0.055, 0.22, 0.04, rackFrameMat, 0.035, -0.08, -0.615, rackDoor);
 export const rackDoorTarget = { x: serverRack.position.x + 0.68, wz: serverRack.position.z };
 
 const rackPosterMesh = new THREE.Mesh(
@@ -750,9 +751,9 @@ roomGroup.add(entryRack);
 ].forEach(([px, pz]) => {
   addBox(0.03, 1.56, 0.03, steelMat, px, 0.78, pz, entryRack);
 });
-addBox(0.46, 0.38, 0.38, 0xc29563, -0.24, 1.72, 0, entryRack);
-addBox(0.42, 0.34, 0.36, 0xb88956, 0.22, 1.7, -0.02, entryRack);
-addBox(0.38, 0.28, 0.34, 0x2563eb, 0.24, 1.96, 0, entryRack);
+addBox(0.46, 0.38, 0.38, 0xc29563, -0.24, 1.725, 0, entryRack);
+addBox(0.42, 0.34, 0.36, 0xb88956, 0.22, 1.705, -0.02, entryRack);
+addBox(0.38, 0.28, 0.34, 0x2563eb, 0.22, 1.875 + 0.14, -0.02, entryRack);
 
 // 赤い収納ケース
 addBox(0.4, 0.39, 0.38, 0xb91c1c, 0.21, 0.29, 0, entryRack);
