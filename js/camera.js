@@ -1,7 +1,8 @@
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
 import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../structure/layout.js';
-import { isInCorridor, isUsingEntrance } from './movement.js';
+import { isInCorridor, isUsingEntrance, proneBlend } from './movement.js';
+import { currentHipY } from './sitting.js';
 import { entranceGroup, wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { VIEW, showToast } from './util.js';
 import { camera, playerGroup, renderer } from './scene.js';
@@ -193,7 +194,9 @@ export function updateCamera(dt) {
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
   // しゃがんで腰を落とした分だけ、目の高さも下げる
   const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;
-  const eyeY = avatarHeight * 0.9 + crouchDrop;
+  const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
+  const eyeY = THREE.MathUtils.lerp(avatarHeight * 0.9 + crouchDrop, 0.26, proneAmt);
+  const headForward = viewMode === VIEW.FIRST ? (avatarHeight * 0.9 - currentHipY()) * proneAmt : 0;
   // 写真モードでは Space で上、Shift で下へカメラを動かせる（床から天井の手前まで）
   if (photoMode) {
     const dir = (keys['Space'] ? 1 : 0) - (crouchKeyHeld() ? 1 : 0);
@@ -201,9 +204,9 @@ export function updateCamera(dt) {
     setPhotoLift(THREE.MathUtils.clamp(photoLift + dir * PHOTO_LIFT_SPEED * dt, 0.15 - baseEyeY, 2.6 - baseEyeY));
   }
   tmpHeadPos.set(
-    playerGroup.position.x + photoShift.x,
+    playerGroup.position.x + photoShift.x + Math.sin(playerGroup.rotation.y) * headForward,
     playerGroup.position.y + eyeY + photoLift,
-    playerGroup.position.z + photoShift.z
+    playerGroup.position.z + photoShift.z + Math.cos(playerGroup.rotation.y) * headForward
   );
   if (monitorOpen) return updateMonitorCamera(dt);
 

@@ -3,7 +3,7 @@ import { defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from '
 import { VIEW, showToast, wrapAngle } from './util.js';
 import { camera, playerGroup, scene } from './scene.js';
 import { viewMode } from './camera.js';
-import { crouchBlend, deepCrouchBlend, jumpTuck } from './movement.js';
+import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from './movement.js';
 import { playFootstep } from './audio.js';
 import { currentHipY, sitState } from './sitting.js';
 import { inspecting } from './interact.js';
@@ -127,10 +127,13 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   const tuck = jumpTuck();
   const tuckHip = 55 * DEG * tuck;
   const tuckKnee = 80 * DEG * tuck;
-  setJoint(rig.leftUpperLeg, -(mix(l.hip, sit.hip) + crouchHip + tuckHip));
-  setJoint(rig.rightUpperLeg, -(mix(r.hip, sit.hip) + crouchHip + tuckHip * 0.8));
-  setJoint(rig.leftLowerLeg, mix(l.knee, sit.knee) + crouchKnee + tuckKnee);
-  setJoint(rig.rightLowerLeg, mix(r.knee, sit.knee) + crouchKnee + tuckKnee);
+  const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
+  const crawlSwing = Math.sin(phase) * walkAmt;
+  const proneMix = (normal, degrees) => THREE.MathUtils.lerp(normal, degrees * DEG, proneAmt);
+  setJoint(rig.leftUpperLeg, proneMix(-(mix(l.hip, sit.hip) + crouchHip + tuckHip), 4 * crawlSwing));
+  setJoint(rig.rightUpperLeg, proneMix(-(mix(r.hip, sit.hip) + crouchHip + tuckHip * 0.8), -4 * crawlSwing));
+  setJoint(rig.leftLowerLeg, proneMix(mix(l.knee, sit.knee) + crouchKnee + tuckKnee, 12 + 13 * Math.max(0, crawlSwing)));
+  setJoint(rig.rightLowerLeg, proneMix(mix(r.knee, sit.knee) + crouchKnee + tuckKnee, 12 + 13 * Math.max(0, -crawlSwing)));
   // 肘は歩行中も軽く曲げ、座ると手を膝に置く程度に曲げる
   const arms = {
     leftUpper: mix(armL, sit.upperArm) + jumpArm,
@@ -138,10 +141,10 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
     leftLower: mix(elbow + Math.max(0, armL) * 0.5, sit.lowerArm) + rest,
     rightLower: mix(elbow + Math.max(0, armR) * 0.5, sit.lowerArm) + rest
   };
-  setJoint(rig.leftUpperArm, -arms.leftUpper);
-  setJoint(rig.rightUpperArm, -arms.rightUpper);
-  setJoint(rig.leftLowerArm, -arms.leftLower);
-  setJoint(rig.rightLowerArm, -arms.rightLower);
+  setJoint(rig.leftUpperArm, proneMix(-arms.leftUpper, -108 + 15 * crawlSwing));
+  setJoint(rig.rightUpperArm, proneMix(-arms.rightUpper, -108 - 15 * crawlSwing));
+  setJoint(rig.leftLowerArm, proneMix(-arms.leftLower, -45 - 10 * crawlSwing));
+  setJoint(rig.rightLowerArm, proneMix(-arms.rightLower, -45 + 10 * crawlSwing));
   // 指を曲げて握る（親指は浅く曲げる）。指さしでは人差し指だけ伸ばす
   const grip = Math.max(emoteGrip(), debugPose.grip ? 1 : 0);
   const pointing = emoteState.def && emoteState.def.hand === 'point';
@@ -155,21 +158,28 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   const amp = THREE.MathUtils.lerp(0.015, THREE.MathUtils.lerp(0.035, 0.05, sprintAmt), runAmt);
   const dip = (1 + Math.cos(Math.PI * 4 * (u - low))) / 2;
   // しゃがむ量に応じて、脚が縮んだ分だけ体を下げる（太もも・すねを脚の長さの半分ずつとみなす）
-  const legDrop = currentHipY() * (1 - (Math.cos(crouchHip) + Math.cos(crouchHip - crouchKnee)) / 2);
-  currentAvatarRoot.position.y = -amp * walkAmt * (1 - sitAmt) * dip - legDrop;
+  const hipY = currentHipY();
+  const legDrop = hipY * (1 - (Math.cos(crouchHip) + Math.cos(crouchHip - crouchKnee)) / 2);
+  const standingY = -amp * walkAmt * (1 - sitAmt) * dip - legDrop;
   // 走るときは上体を前へ傾ける（小走り約5°、全力約20°）。
   // 背骨と胸のボーンに分けて背中を丸め、体全体は少しだけ傾ける。ボーンがなければ体全体を傾ける
   const runLean = THREE.MathUtils.lerp(5, 20, sprintAmt) * DEG * runAmt * walkAmt * (1 - sitAmt);
   // 床に座ったときは、手を膝に置くように上体を少し前へ傾ける
-  const lean = runLean + (sit.lean || 0) * sitAmt + body.lean;
+  const lean = (runLean + (sit.lean || 0) * sitAmt + body.lean) * (1 - proneAmt);
   const spineShare = rig.chest ? 0.45 : 0.8;
   // 背骨は脚と回転の向きが逆で、正の回転で前へ曲がる
   if (rig.spine) setJoint(rig.spine, lean * spineShare);
   if (rig.chest) setJoint(rig.chest, lean * 0.35);
   if (rig.torsoPivot) rig.torsoPivot.rotation.x = emoteState.id === 'build' ? lean : 0;
-  currentAvatarRoot.rotation.x = rig.spine ? runLean * 0.2 : runLean * 0.8;
+  const standingTilt = rig.spine ? runLean * 0.2 : runLean * 0.8;
+  const tilt = proneMix(standingTilt, 88);
+  currentAvatarRoot.rotation.x = tilt;
+  // 腰を支点にして体を倒し、頭と足を前後に伸ばす
+  currentAvatarRoot.position.y = THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, 0.18, proneAmt)
+    - hipY * Math.cos(tilt);
+  currentAvatarRoot.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
-  applyEmoteAim(rig);
+  if (!proneAmt) applyEmoteAim(rig);
 }
 
 // エモート（腕の動き）。角度は前へ振る向きを正とし、時間 t（秒）で動かす
@@ -446,10 +456,11 @@ export function updateHeadLook(dt) {
   if (!rig || !rig.head) return;
   const parts = [rig.neck, rig.head].filter(Boolean);
   parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
+  if (proneBlend > 0) setJoint(rig.head, -25 * DEG * proneBlend);
   // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
   const target =
-    viewMode === VIEW.FIRST
+    viewMode === VIEW.FIRST || proneBlend > 0
       ? null
       : inspecting
         ? headTmp.target.set(inspecting.x, INSPECT_LOOK_Y, inspecting.wz)

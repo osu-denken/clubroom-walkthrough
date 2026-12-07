@@ -13,7 +13,7 @@ import {
   toggleBrowOverlay,
   viewMode
 } from './camera.js';
-import { startJump, toggleDeepCrouch } from './movement.js';
+import { startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
 import { hideInspect, runAction } from './interact.js';
 import { closeMonitor, fullscreenByPage, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
@@ -243,6 +243,12 @@ window.addEventListener('blur', resetJoystick);
 
 document.getElementById('btn-touch-jump').addEventListener('click', startJump);
 document.getElementById('btn-touch-sit').addEventListener('click', toggleSitKey);
+const touchProne = document.getElementById('btn-touch-prone');
+touchProne.addEventListener('click', toggleProne);
+export function showTouchProne(active) {
+  touchProne.setAttribute('aria-pressed', String(active));
+  touchProne.textContent = active ? '起きる' : '横になる';
+}
 const touchCrouch = document.getElementById('btn-touch-crouch');
 touchCrouch.addEventListener('click', toggleDeepCrouch);
 export function showTouchCrouch(active) {
@@ -274,6 +280,7 @@ const KEY_ACTIONS = {
   KeyE: runAction,
   KeyC: toggleSitKey,
   KeyX: toggleFloorSit,
+  KeyZ: toggleProne,
   Space: startJump,
   ControlLeft: toggleDeepCrouch,
   ControlRight: toggleDeepCrouch,

@@ -5,7 +5,7 @@ import { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
-import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, showTouchCrouch, sprintHeld } from './input.js';
+import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, showTouchCrouch, showTouchProne, sprintHeld } from './input.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playFootstep } from './audio.js';
 import { sitState } from './sitting.js';
@@ -45,12 +45,12 @@ function doorHandleDistance(handle) {
 
 export const rackHandleDistance = () => doorHandleDistance(rackHandle);
 export function canUseRack() {
-  return !isUsingDoor() && !jump.active && !sitState.active && playerGroup.position.y === 0 &&
+  return !isUsingDoor() && !isProne() && !jump.active && !sitState.active && playerGroup.position.y === 0 &&
     rackHandleDistance() <= HANDLE_REACH;
 }
 
 export function canUseEntrance() {
-  return !isUsingDoor() && !jump.active && playerGroup.position.y === 0 &&
+  return !isUsingDoor() && !isProne() && !jump.active && playerGroup.position.y === 0 &&
     doorHandleDistance(entranceHandle) <= HANDLE_REACH;
 }
 
@@ -226,13 +226,52 @@ export function readMoveInput() {
 }
 
 // ------------------------------------------
-// しゃがむ（Shift）・ジャンプ（Space）
+// しゃがむ（Shift）・ジャンプ（Space）・うつ伏せ（Z）
 // ------------------------------------------
 let crouching = false;
 export let crouchBlend = 0;
 // Ctrl で深くしゃがむ（VRChat の屈む操作に近い）。Ctrl+W でタブが閉じないよう、押すたびに切り替える
 let deepCrouch = false;
 export let deepCrouchBlend = 0;
+let prone = false;
+export let proneBlend = 0;
+export const isProne = () => prone || proneBlend > 0;
+const CRAWL_SPEED = 0.62;
+const proneProbe = new THREE.Vector3();
+const proneCandidate = new THREE.Vector3();
+
+function hasProneSpace(pos, yaw) {
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  // 腰だけでなく頭と脚の先まで、立位と同じ壁・家具の判定を使う
+  for (const part of [-0.49, -0.25, 0, 0.25, 0.49]) {
+    const x = pos.x + sin * avatarHeight * part;
+    const z = pos.z + cos * avatarHeight * part;
+    proneProbe.set(x, 0, z);
+    resolveCollisions(proneProbe);
+    if (Math.abs(proneProbe.x - x) > 1e-6 || Math.abs(proneProbe.z - z) > 1e-6) return false;
+  }
+  return true;
+}
+
+export function toggleProne() {
+  if (prone) {
+    prone = false;
+    showTouchProne(false);
+    return;
+  }
+  if ((uiModal && !photoMode) || isUsingDoor() || sitState.active || jump.active || buildState.phase !== 'none') return;
+  if (playerGroup.position.y !== 0 || !hasProneSpace(playerGroup.position, playerGroup.rotation.y)) {
+    showToast('床の空いているところで横になれます');
+    return;
+  }
+  prone = true;
+  deepCrouch = false;
+  setSprintHeld(false);
+  showTouchCrouch(false);
+  showTouchProne(true);
+}
+
 export function toggleDeepCrouch() {
   if (!deepCrouch && !canJumpOrCrouch()) return;
   deepCrouch = !deepCrouch;
@@ -253,9 +292,13 @@ function supportHeight({ x, y, z }) {
   return top;
 }
 function canJumpOrCrouch() {
-  return !isUsingDoor() && !photoMode && !uiModal && !sitState.active && buildState.phase === 'none';
+  return !isProne() && !isUsingDoor() && !photoMode && !uiModal && !sitState.active && buildState.phase === 'none';
 }
 export function startJump() {
+  if (isProne() && !photoMode) {
+    if (prone) toggleProne();
+    return;
+  }
   if (jump.active || !canJumpOrCrouch()) return;
   deepCrouch = false;
   showTouchCrouch(false);
@@ -265,6 +308,8 @@ export function startJump() {
   playFootstep(1, 1);
 }
 export function updateCrouchJump(dt) {
+  const transition = dt / 0.48;
+  proneBlend += THREE.MathUtils.clamp(Number(prone) - proneBlend, -transition, transition);
   if (sitState.active && deepCrouch) {
     deepCrouch = false;
     showTouchCrouch(false);
@@ -320,6 +365,25 @@ function scootOnFloor(dt, moveLen) {
   sitState.front.set(sitState.seatPos.x, 0, sitState.seatPos.z);
 }
 
+function crawl(dt, moveLen) {
+  if (!prone || proneBlend < 0.95) return false;
+  const pos = playerGroup.position;
+  const moving = moveLen > 0.01;
+  const yaw = playerGroup.rotation.y;
+  const targetYaw = viewMode === VIEW.FIRST ? camYaw : moving ? Math.atan2(tmpMove.x, tmpMove.z) : yaw;
+  const nextYaw = yaw + wrapAngle(targetYaw - yaw) * Math.min(1, 8 * dt);
+  const turnYaw = hasProneSpace(pos, nextYaw) ? nextYaw : yaw;
+  playerGroup.rotation.y = turnYaw;
+  if (!moving) return false;
+
+  const speed = CRAWL_SPEED * Math.min(1, moveLen);
+  proneCandidate.copy(pos).addScaledVector(tmpMove, speed * dt / moveLen);
+  if (!hasProneSpace(proneCandidate, turnYaw)) return false;
+  pos.copy(proneCandidate);
+  advanceGait(dt, speed);
+  return true;
+}
+
 // プレイヤーを移動・回転させる。移動したかどうかを返す
 export function updatePlayerMovement(dt, input) {
   if (isUsingEntrance()) return moveThroughEntrance(dt);
@@ -334,6 +398,7 @@ export function updatePlayerMovement(dt, input) {
   tmpMove.set(0, 0, 0).addScaledVector(tmpForward, input.forward).addScaledVector(tmpRight, -input.right);
 
   const moveLen = tmpMove.length();
+  if (isProne()) return crawl(dt, moveLen);
   const isMoving = moveLen > 0.01;
   if (sitState.active) {
     if (!(sitState.seat.floor && sitState.phase === 'seated')) return isMoving;

@@ -3,7 +3,7 @@ import { seats } from '../structure/room.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
 import { wrapAngle } from './util.js';
 import { distToPlayer, playerGroup } from './scene.js';
-import { WALK_SPEED, isInCorridor, isUsingDoor, jump, resolveCollisions } from './movement.js';
+import { WALK_SPEED, isInCorridor, isProne, isUsingDoor, jump, resolveCollisions } from './movement.js';
 import { SIT_POSE, advanceGait } from './pose.js';
 import { uiModal, updateInteraction } from './interact.js';
 import { photoMode } from './photo.js';
@@ -54,7 +54,7 @@ function floorSitHipHeight() {
 // 床に座る（近くに椅子がないとき）。その場で、今の向きのまま腰を下ろす
 export function sitOnFloor({ faceYaw = playerGroup.rotation.y, back = 0.08 } = {}) {
   // 空中では座らない（着地までジャンプの処理が高さを動かすため）
-  if (jump.active || isUsingDoor() || playerGroup.position.y > 0) return;
+  if (jump.active || isProne() || isUsingDoor() || playerGroup.position.y > 0) return;
   sitState.active = true;
   sitState.phase = 'turn';
   sitState.seat = { floor: true, faceYaw, hasMonitor: false };
@@ -69,7 +69,7 @@ export function sitOnFloor({ faceYaw = playerGroup.rotation.y, back = 0.08 } = {
   return sitState.seat;
 }
 export function sitDown(seat) {
-  if (jump.active || isUsingDoor() || isInCorridor() || playerGroup.position.y > 0) return;
+  if (jump.active || isProne() || isUsingDoor() || isInCorridor() || playerGroup.position.y > 0) return;
   sitState.active = true;
   sitState.phase = 'approach';
   sitState.seat = seat;
