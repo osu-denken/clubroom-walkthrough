@@ -7,9 +7,9 @@ export const doorCenterX = -0.38;
 export const doorWidth = 1.46;
 export const doorHeight = 2.12;
 export const CORRIDOR_WALL_THICKNESS = 0.14;
-// 廊下側から見て左が可動扉、右が固定扉
-export const doorSeamX = doorCenterX + 0.24;
-export const doorHingeX = doorCenterX - doorWidth / 2 + 0.032;
+// 廊下側から見て右が可動扉、左が固定扉
+export const doorSeamX = doorCenterX - 0.24;
+export const doorHingeX = doorCenterX + doorWidth / 2 - 0.032;
 export const doorPivotZ = halfD + CORRIDOR_WALL_THICKNESS / 2;
 export const doorPassageX = (doorHingeX + doorSeamX) / 2;
 export const CORRIDOR_WIDTH_Z = 2.35;

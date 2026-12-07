@@ -144,7 +144,8 @@ export function handlePcSelectionKey(e) {
 }
 
 export function startBuildStep() {
-  if (pcBuild.busy || buildState.phase !== 'none' || pcSelectionOpen || playerGroup.position.y > 0) return;
+  if (pcBuild.busy || buildState.phase !== 'none' || pcSelectionOpen) return;
+  if (!sitState.active && playerGroup.position.y > 0) return;
   const remaining = pcBuild.remainingParts;
   if (remaining.length === 0) {
     moveToBuildWork();

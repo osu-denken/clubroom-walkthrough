@@ -468,10 +468,8 @@ body.monitor-open > #action-buttons {
   max-width: calc(100vw - 24px);
 }
 /* タッチ操作ではスティックの上に置く */
-@media not ((hover: hover) and (pointer: fine)) {
-  #photo-bar {
-    bottom: 160px;
-  }
+.has-touch #photo-bar {
+  bottom: max(160px, calc(env(safe-area-inset-bottom) + 136px));
 }
 #photo-bar button {
   white-space: nowrap;

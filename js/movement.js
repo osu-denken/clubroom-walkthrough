@@ -23,7 +23,7 @@ const tmpMove = new THREE.Vector3();
 const PLAYER_RADIUS = 0.26;
 const PASSAGE_SPEED = 1.6;
 const DOOR_SPEED = 3.8;
-const insideDoorStopZ = doorPivotZ - (doorSeamX - doorHingeX) - PLAYER_RADIUS - 0.05;
+const insideDoorStopZ = doorPivotZ - (doorHingeX - doorSeamX) - PLAYER_RADIUS - 0.05;
 let inCorridor = false;
 let entrancePhase = 'closed';
 
@@ -51,11 +51,11 @@ export function updateDoors(dt) {
   rackDoor.rotation.y += THREE.MathUtils.clamp(rackAngle - rackDoor.rotation.y, -DOOR_SPEED * dt, DOOR_SPEED * dt);
 
   if (entrancePhase === 'opening') {
-    entranceDoor.rotation.y = Math.min(Math.PI / 2, entranceDoor.rotation.y + DOOR_SPEED * dt);
-    if (entranceDoor.rotation.y === Math.PI / 2) entrancePhase = 'crossing';
+    entranceDoor.rotation.y = Math.max(-Math.PI / 2, entranceDoor.rotation.y - DOOR_SPEED * dt);
+    if (entranceDoor.rotation.y === -Math.PI / 2) entrancePhase = 'crossing';
   }
   if (entrancePhase === 'closing') {
-    entranceDoor.rotation.y = Math.max(0, entranceDoor.rotation.y - DOOR_SPEED * dt);
+    entranceDoor.rotation.y = Math.min(0, entranceDoor.rotation.y + DOOR_SPEED * dt);
     if (entranceDoor.rotation.y === 0) entrancePhase = 'closed';
   }
 }

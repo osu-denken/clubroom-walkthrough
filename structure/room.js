@@ -331,18 +331,18 @@ entranceGroup.add(entranceDoor);
 addBox(doorWidth, 0.018, CORRIDOR_WALL_THICKNESS, 0x64748b, doorCenterX, -0.007, doorPivotZ, entranceGroup);
 
 const doorGap = 0.012;
-const leafWidth = doorSeamX - doorHingeX - doorGap / 2;
-const fixedWidth = doorCenterX + doorWidth / 2 - 0.032 - doorSeamX - doorGap / 2;
+const leafWidth = doorHingeX - doorSeamX - doorGap / 2;
+const fixedWidth = doorSeamX - (doorCenterX - doorWidth / 2 + 0.032) - doorGap / 2;
 const fixedDoor = new THREE.Group();
-fixedDoor.position.set(doorSeamX + doorGap / 2 + fixedWidth / 2, 0, doorPivotZ);
+fixedDoor.position.set(doorSeamX - doorGap / 2 - fixedWidth / 2, 0, doorPivotZ);
 entranceGroup.add(fixedDoor);
 
 addBox(fixedWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, 0, doorHeight / 2, 0, fixedDoor);
-addBox(leafWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, leafWidth / 2, doorHeight / 2, 0, entranceDoor);
-addBox(0.11, 1.48, 0.06, 0xcbd5e1, leafWidth - 0.24, 1.15, 0, entranceDoor);
-addBox(0.04, 0.14, 0.12, 0x334155, leafWidth - 0.09, 0.98, 0, entranceDoor);
-addBox(0.07, 0.13, 0.05, 0x1e293b, leafWidth - 0.09, 0.84, 0.045, entranceDoor);
-addBox(0.28, 0.07, 0.07, 0x475569, 0.18, 2.02, -0.05, entranceDoor);
+addBox(leafWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, -leafWidth / 2, doorHeight / 2, 0, entranceDoor);
+addBox(0.11, 1.48, 0.06, 0xcbd5e1, 0.24 - leafWidth, 1.15, 0, entranceDoor);
+addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, entranceDoor);
+addBox(0.07, 0.13, 0.05, 0x1e293b, 0.09 - leafWidth, 0.84, 0.045, entranceDoor);
+addBox(0.28, 0.07, 0.07, 0x475569, -0.18, 2.02, -0.05, entranceDoor);
 
 const subDoorPoster = new THREE.Mesh(
   new THREE.PlaneGeometry(0.24, 0.32),
@@ -355,7 +355,7 @@ const mainDoorYellowPoster = new THREE.Mesh(
   new THREE.PlaneGeometry(0.32, 0.44),
   new THREE.MeshLambertMaterial({ map: corridorDoorNoticeTex })
 );
-mainDoorYellowPoster.position.set(0.36, 1.32, 0.03);
+mainDoorYellowPoster.position.set(-0.36, 1.32, 0.03);
 entranceDoor.add(mainDoorYellowPoster);
 
 const innerNotice = new THREE.Mesh(
@@ -420,8 +420,8 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
 }
 
 // ドア右横（南側壁沿い）：水色座面の白椅子（壁背もたれで室内向き・上にノートPC）
-addWhiteBlueChair(0.55, 3.88, 'north', '入口横の白い椅子', true);
-addBox(0.32, 0.03, 0.24, 0x1e293b, 0.55, 0.47, 3.88);
+addWhiteBlueChair(0.58, 3.88, 'north', '入口横の白い椅子', true);
+addBox(0.32, 0.03, 0.24, 0x1e293b, 0.58, 0.47, 3.88);
 addBox(0.38, 0.88, 0.44, 0xe2e8f0, 1.05, 0.44, 3.88);
 // 入口左の小物入れと青いゴミ箱
 const drawerGroup = new THREE.Group();

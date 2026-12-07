@@ -1152,6 +1152,16 @@ const EXPRESSION_PRESETS = [
 ];
 const SIDED_MORPH = /([_.\s-](l|r|left|right)$)|左|右/i;
 const EXPRESSION_FADE = 12;
+const NEMESIS_NAME = /nemesis|ネメシス/i;
+const NEMESIS_PRESET_NAMES = {
+  joy: ['笑い', 'にこり'],
+  angry: ['怒り'],
+  sad: ['困る'],
+  surprised: ['びっくり'],
+  wink: ['ウィンク'],
+  blink: ['まばたき'],
+  jito: ['じと目']
+};
 function isExpressionMorph(name) {
   return EXPRESSION_PRESETS.some((p) => p.pattern.test(name));
 }
@@ -1162,7 +1172,7 @@ let expressionVrm = null;
 let activeExpression = null;
 const expressionWeights = new Map();
 
-function collectExpressions(root, vrmInstance) {
+function collectExpressions(root, vrmInstance, fileName = '') {
   expressionTargets = new Map();
   expressionWeights.clear();
   activeExpression = null;
@@ -1173,11 +1183,21 @@ function collectExpressions(root, vrmInstance) {
       if (vrmInstance.expressionManager.getExpression(p.vrm)) expressionTargets.set(p.id, p.vrm);
     });
   } else {
+    let isNemesis = NEMESIS_NAME.test(fileName);
     root.traverse((obj) => {
-      if (!obj.isMesh || !obj.morphTargetDictionary) return;
+      isNemesis ||= NEMESIS_NAME.test(obj.name);
+    });
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.morphTargetDictionary || obj.userData.isBrowOverlay) return;
       const entries = Object.entries(obj.morphTargetDictionary);
+      const nemesisEntries = isNemesis ? new Map(entries.map((entry) => [entry[0].split('|').at(-1), entry])) : null;
       EXPRESSION_PRESETS.forEach((p) => {
         let hits = entries.filter(([name]) => p.pattern.test(name));
+        if (nemesisEntries) {
+          // 完成済みの表情を使い、まぶた・口などの別バリエーションが同時に動くのを防ぐ
+          const preset = NEMESIS_PRESET_NAMES[p.id].map((name) => nemesisEntries.get(name)).find(Boolean);
+          if (preset) hits = [preset];
+        }
         // 左右で分かれたものと両目用があれば両目用を使う。ウィンクは片目だけ使う
         const both = hits.filter(([name]) => !SIDED_MORPH.test(name));
         if (p.single) hits = hits.slice(0, 1);
@@ -1306,13 +1326,13 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
       const go = (block.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)/) || [])[1];
       const meshGuid = ((block.match(/m_Mesh:\s*\{[^}]*guid:\s*([a-f0-9]{32})/) || [])[1] || '').toLowerCase();
       if (modelGuid && meshGuid && meshGuid !== modelGuid) continue;
-      const list = block.match(/m_BlendShapeWeights:\s*\r?\n((?:\s*-\s*[-\d.eE]+\s*\r?\n)+)/);
+      const list = block.match(/m_BlendShapeWeights:[ \t]*\r?\n((?:[ \t]*-[ \t]+[+\d.eE-]+[ \t]*\r?\n)+)/);
       const name = goNames.get(go);
       if (!list || !name) continue;
       list[1]
         .trim()
         .split(/\r?\n/)
-        .forEach((line, i) => weights.push([name, i, Number(line.replace(/[-\s]*/, ''))]));
+        .forEach((line, i) => weights.push([name, i, Number(line.replace(/^\s*-\s+/, ''))]));
     }
     const nonZero = weights.filter((w) => w[2] !== 0).length;
     if (nonZero > 0 && (!bestPrefab || nonZero > bestPrefab.nonZero)) bestPrefab = { name: f.name, weights, nonZero };
@@ -1348,18 +1368,27 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
   return result.sources.length ? result : null;
 }
 // 読み取った既定値をモデルのシェイプキーへ反映する（メッシュ名で対応付け）
-function applyBlendShapeDefaults(model, defaults) {
+function applyBlendShapeDefaults(model, defaults, fileName = '') {
   let applied = 0;
+  let skippedFaceIndices = 0;
+  const usesNemesisFbx = NEMESIS_NAME.test(fileName) && /\.fbx$/i.test(fileName);
   model.traverse((obj) => {
     if (!obj.isMesh || !obj.morphTargetInfluences) return;
     const byIdx = defaults.byIndex.get(obj.name);
+    const targets = obj.morphTargetDictionary || {};
+    const hasFaceExpressions = usesNemesisFbx && Object.keys(targets).some(isExpressionMorph);
     if (byIdx) {
-      byIdx.forEach((v, i) => {
-        if (i < obj.morphTargetInfluences.length) {
-          obj.morphTargetInfluences[i] = v;
-          applied++;
-        }
-      });
+      if (hasFaceExpressions) {
+        // Unity の番号と FBX の顔モーフの順序は一致を確認できないため、名前付きの既定値だけ使う
+        skippedFaceIndices += byIdx.size;
+      } else {
+        byIdx.forEach((v, i) => {
+          if (i < obj.morphTargetInfluences.length) {
+            obj.morphTargetInfluences[i] = v;
+            applied++;
+          }
+        });
+      }
     }
     const byName = defaults.byName.get(obj.name);
     if (byName && obj.morphTargetDictionary) {
@@ -1372,7 +1401,7 @@ function applyBlendShapeDefaults(model, defaults) {
       });
     }
   });
-  debugLog('blendShapesApplied', { applied });
+  debugLog('blendShapesApplied', { applied, skippedFaceIndices });
 }
 
 // 描画しない材質（重ね描き用メッシュで眉毛以外の部分に使う）
@@ -1552,10 +1581,10 @@ function createAvatarMaterial(oldMat, tex, matInfo, renderMode) {
         : matInfo && matInfo.cull === 1
           ? THREE.BackSide
           : THREE.DoubleSide,
-    // 切り抜き値が極端に小さいと半端な透明部分が残るため、0.1 以上にする
+    // Unity の切り抜き値を使う。0 でも完全に透明な画素は描かない
     alphaTest:
       renderMode === 'cutout'
-        ? Math.max(0.1, matInfo && matInfo.cutoff != null ? matInfo.cutoff : 0.5)
+        ? THREE.MathUtils.clamp(matInfo?.cutoff ?? 0.5, 1e-6, 1)
         : renderMode === 'transparent'
           ? 0.01
           : 0,
@@ -1663,6 +1692,8 @@ function createBrowOverlay(obj) {
     return c;
   };
   const overlay = obj.clone();
+  // 複製した眉のモーフも、表情を駆動する元メッシュと同じ重みを使う
+  overlay.morphTargetInfluences = obj.morphTargetInfluences;
   overlay.material = isMulti ? obj.material.map(overlayMat) : overlayMat(obj.material);
   // 眉の材質に含まれる表情用の記号（「＊」など）は Unity では表情設定で隠れているため、
   // 左右で対になっている部分（眉毛）だけを重ね描きする
@@ -1788,7 +1819,7 @@ async function mountLoadedAvatar(
   // VRM は表情をモーフで動かすため対象外
   if (!vrmInstance) {
     // Unity の既定値を先に反映し、重みが入ったシェイプキーを残す
-    if (pendingBlendShapeDefaults) applyBlendShapeDefaults(model, pendingBlendShapeDefaults);
+    if (pendingBlendShapeDefaults) applyBlendShapeDefaults(model, pendingBlendShapeDefaults, fileName);
     pendingBlendShapeDefaults = null;
     debugLog('morphPruned', { removed: pruneMorphTargets(model) });
   }
@@ -1824,7 +1855,7 @@ async function mountLoadedAvatar(
 
   currentAvatarRoot = wrapper;
   playerGroup.add(currentAvatarRoot);
-  collectExpressions(wrapper, vrmInstance);
+  collectExpressions(wrapper, vrmInstance, fileName);
   avatarHeight = AVATAR_HEIGHT;
   avatarNameLabel.textContent = fileName;
   btnResetAvatar.classList.remove('hidden');

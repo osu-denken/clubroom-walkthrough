@@ -75,7 +75,7 @@ function animate() {
   updateCamera(dt);
   const workbenchCamera = updatePcSelectionView();
   const renderCamera = workbenchCamera || camera;
-  const doorOpen = entranceDoor.rotation.y > 0;
+  const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
   roomArea.visible = !corridor || doorOpen;
   corridorGroup.visible = corridor || doorOpen;

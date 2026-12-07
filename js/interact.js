@@ -209,7 +209,7 @@ const PC_ACTION = {
   },
   name: '',
   run: () => startBuildStep(),
-  available: () => !pcBuild.busy && buildState.phase === 'none'
+  available: () => !pcBuild.busy && buildState.phase === 'none' && (sitState.active || playerGroup.position.y <= 0)
 };
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
@@ -225,7 +225,14 @@ const actionTargets = [
     run: () => collectItem(c),
     available: () => c.group.visible
   })),
-  ...seats.map((seat) => ({ target: seat, margin: 0.1, verb: '座る', name: seat.label, run: () => sitDown(seat) })),
+  ...seats.map((seat) => ({
+    target: seat,
+    margin: 0.1,
+    verb: '座る',
+    name: seat.label,
+    available: () => playerGroup.position.y <= 0,
+    run: () => sitDown(seat)
+  })),
   ...inspectables.map((it) => ({
     target: it,
     margin: 0.15,
