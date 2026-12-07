@@ -1368,27 +1368,18 @@ async function readUnityBlendShapeDefaults(fileEntries, targetModel) {
   return result.sources.length ? result : null;
 }
 // 読み取った既定値をモデルのシェイプキーへ反映する（メッシュ名で対応付け）
-function applyBlendShapeDefaults(model, defaults, fileName = '') {
+function applyBlendShapeDefaults(model, defaults) {
   let applied = 0;
-  let skippedFaceIndices = 0;
-  const usesNemesisFbx = NEMESIS_NAME.test(fileName) && /\.fbx$/i.test(fileName);
   model.traverse((obj) => {
     if (!obj.isMesh || !obj.morphTargetInfluences) return;
     const byIdx = defaults.byIndex.get(obj.name);
-    const targets = obj.morphTargetDictionary || {};
-    const hasFaceExpressions = usesNemesisFbx && Object.keys(targets).some(isExpressionMorph);
     if (byIdx) {
-      if (hasFaceExpressions) {
-        // Unity の番号と FBX の顔モーフの順序は一致を確認できないため、名前付きの既定値だけ使う
-        skippedFaceIndices += byIdx.size;
-      } else {
-        byIdx.forEach((v, i) => {
-          if (i < obj.morphTargetInfluences.length) {
-            obj.morphTargetInfluences[i] = v;
-            applied++;
-          }
-        });
-      }
+      byIdx.forEach((v, i) => {
+        if (i < obj.morphTargetInfluences.length) {
+          obj.morphTargetInfluences[i] = v;
+          applied++;
+        }
+      });
     }
     const byName = defaults.byName.get(obj.name);
     if (byName && obj.morphTargetDictionary) {
@@ -1401,7 +1392,7 @@ function applyBlendShapeDefaults(model, defaults, fileName = '') {
       });
     }
   });
-  debugLog('blendShapesApplied', { applied, skippedFaceIndices });
+  debugLog('blendShapesApplied', { applied });
 }
 
 // 描画しない材質（重ね描き用メッシュで眉毛以外の部分に使う）
@@ -1798,6 +1789,30 @@ async function preuploadAvatar(wrapper, sw) {
   wrapper.visible = true;
 }
 
+function centerVrmHairSprings(vrm) {
+  const manager = vrm?.springBoneManager;
+  const head = vrm?.humanoid?.getRawBoneNode('head');
+  if (!manager || !head) return;
+
+  const hairName = /hair|bangs?|fringe|髪/i;
+  const updated = [];
+  for (const joint of manager.joints) {
+    if (joint.center) continue;
+    let bone = joint.bone;
+    let isHair = false;
+    for (; bone && bone !== head; bone = bone.parent) {
+      if (hairName.test(bone.name)) isHair = true;
+    }
+    if (bone === head && isHair) {
+      // 基準が未指定の髪は頭を基準にして、移動の慣性で顔に向かって流れ込むのを抑える
+      joint.center = head;
+      updated.push(joint.bone.name);
+    }
+  }
+  if (updated.length) manager.reset();
+  debugLog('hairSpringCenter', { updated });
+}
+
 async function mountLoadedAvatar(
   model,
   fileName,
@@ -1819,7 +1834,7 @@ async function mountLoadedAvatar(
   // VRM は表情をモーフで動かすため対象外
   if (!vrmInstance) {
     // Unity の既定値を先に反映し、重みが入ったシェイプキーを残す
-    if (pendingBlendShapeDefaults) applyBlendShapeDefaults(model, pendingBlendShapeDefaults, fileName);
+    if (pendingBlendShapeDefaults) applyBlendShapeDefaults(model, pendingBlendShapeDefaults);
     pendingBlendShapeDefaults = null;
     debugLog('morphPruned', { removed: pruneMorphTargets(model) });
   }
@@ -1855,6 +1870,7 @@ async function mountLoadedAvatar(
 
   currentAvatarRoot = wrapper;
   playerGroup.add(currentAvatarRoot);
+  centerVrmHairSprings(vrmInstance);
   collectExpressions(wrapper, vrmInstance, fileName);
   avatarHeight = AVATAR_HEIGHT;
   avatarNameLabel.textContent = fileName;

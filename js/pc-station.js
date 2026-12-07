@@ -1,4 +1,5 @@
 import { createPcBuild } from '../pc-build.js';
+import COLLECTIBLES from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones } from '../avatar-loader.js';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
@@ -9,13 +10,17 @@ import { WALK_SPEED } from './movement.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playSfx } from './audio.js';
 import { sitState } from './sitting.js';
-import { setActionShown, setUiModal, uiModal } from './interact.js';
+import { hasCollected, setActionShown, setUiModal, uiModal } from './interact.js';
 import { clock } from '../script.js';
 
 // ==========================================
 // 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。[E] でパーツを1つずつ取り付け、最後に電源を入れる）
 // ==========================================
-export const pcBuild = createPcBuild({ sfx: playSfx });
+const partItems = new Map(COLLECTIBLES.filter((item) => item.pcPart).map((item) => [item.pcPart, item.id]));
+export const pcBuild = createPcBuild({
+  sfx: playSfx,
+  hasPart: (id) => !partItems.has(id) || hasCollected(partItems.get(id))
+});
 // 部屋の中央の通路に、ケースを奥、マットを入口側へ向けて置く。3連モニターの席に座ったままでも手が届く
 pcBuild.group.position.set(0.1, 0, toWorldZ(-0.95));
 pcBuild.group.rotation.y = 0;
@@ -48,12 +53,14 @@ partPicker.innerHTML = `
   <div class="pc-part-markers"></div>
   <div class="pc-part-controls">
     <p data-pc-message role="status"></p>
+    <button type="button" data-pc-power hidden>電源を入れる</button>
     <button type="button" data-pc-cancel>戻る</button>
   </div>`;
 document.body.appendChild(partPicker);
 const markerLayer = partPicker.querySelector('.pc-part-markers');
 const partMessage = partPicker.querySelector('[data-pc-message]');
 const cancelButton = partPicker.querySelector('[data-pc-cancel]');
+const powerButton = partPicker.querySelector('[data-pc-power]');
 const workbenchCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.02, 30);
 const markerPosition = new THREE.Vector3();
 const partRay = new THREE.Raycaster();
@@ -72,6 +79,10 @@ export function closePcSelection() {
   previousFocus = null;
 }
 cancelButton.addEventListener('click', closePcSelection);
+powerButton.addEventListener('click', () => {
+  closePcSelection();
+  moveToBuildWork();
+});
 partPicker.addEventListener('click', (e) => {
   if (e.target !== partPicker && e.target !== markerLayer) return;
   partPointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
@@ -147,8 +158,14 @@ export function startBuildStep() {
   if (pcBuild.busy || buildState.phase !== 'none' || pcSelectionOpen) return;
   if (!sitState.active && playerGroup.position.y > 0) return;
   const remaining = pcBuild.remainingParts;
-  if (remaining.length === 0) {
+  const ready = pcBuild.canPower();
+  if (pcBuild.powered || (ready && remaining.length === 0)) {
     moveToBuildWork();
+    return;
+  }
+  const unfound = pcBuild.unfoundParts;
+  if (!remaining.some((part) => !part.needs) && unfound.length) {
+    showToast(`部室で探すパーツ：${unfound.join('、')}`);
     return;
   }
   markers = remaining.map((part, index) => {
@@ -171,7 +188,8 @@ export function startBuildStep() {
   setUiModal(true);
   pcSelectionOpen = true;
   document.body.classList.add('pc-selection-open');
-  partMessage.textContent = '';
+  powerButton.hidden = !ready;
+  partMessage.textContent = unfound.length ? `部室で探すパーツ：${unfound.join('、')}` : '';
   partPicker.hidden = false;
   markers[0].button.focus();
 }
@@ -274,8 +292,8 @@ export function updateBuild(dt, wantsToMove) {
     buildState.phase = 'none';
     buildState.job = null;
     setActionShown(null);
-    if (result.done) showToast(`${result.done}を取り付けました（${result.index}/${result.total}）`);
-    if (result.done && result.index === result.total) showToast('組み立て完了。電源ボタンを押して起動しましょう');
+    if (result.ready) showToast(`${result.done}を取り付けました。PCを起動できます`);
+    else if (result.done) showToast(`${result.done}を取り付けました`);
     if (result.power && !buildState.celebrated) {
       buildState.celebrated = true;
       showAchievement('computer', '自作PC、無事に起動！', '組み立て完了');

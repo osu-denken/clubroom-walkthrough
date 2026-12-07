@@ -33,6 +33,7 @@ let collected = new Set();
 try {
   collected = new Set(JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]'));
 } catch (e) {}
+export const hasCollected = (id) => collected.has(id);
 const saveCollected = () => {
   try {
     localStorage.setItem(COLLECT_KEY, JSON.stringify([...collected]));
@@ -142,16 +143,22 @@ export function updatePickups(dt) {
 }
 // 集めた記録を消し、すべてのアイテムを元の場所に戻す
 export function resetCollectibles() {
-  if (collected.size === 0) return showToast('まだアイテムを拾っていません');
-  if (!window.confirm(`拾ったアイテム（${collected.size}個）を元に戻しますか？`)) return;
+  if (pcBuild.busy || pcSelectionOpen || buildState.phase !== 'none') {
+    return showToast('PC の作業が終わってから元に戻せます');
+  }
+  const returnable = COLLECTIBLES.filter((c) => collected.has(c.id) && !pcBuild.isInstalled(c.pcPart));
+  if (!returnable.length) {
+    return showToast(collected.size ? '取り付け済みのパーツを戻すには、先にPCを分解してください' : 'まだアイテムを拾っていません');
+  }
+  if (!window.confirm(`取り付け済みのパーツを除く ${returnable.length} 個のアイテムを元に戻しますか？`)) return;
   pickups.length = 0;
-  collected.clear();
-  saveCollected();
-  COLLECTIBLES.forEach((c) => {
+  returnable.forEach((c) => {
+    collected.delete(c.id);
     c.group.visible = true;
     c.group.scale.setScalar(1);
     c.group.position.set(c.x, c.baseY, c.wz);
   });
+  saveCollected();
   showToast('アイテムを元に戻しました');
 }
 function announceCollected(c) {
@@ -223,7 +230,7 @@ const actionTargets = [
     name: c.name,
     seatedOk: true,
     run: () => collectItem(c),
-    available: () => c.group.visible
+    available: () => c.group.visible && !collected.has(c.id)
   })),
   ...seats.map((seat) => ({
     target: seat,

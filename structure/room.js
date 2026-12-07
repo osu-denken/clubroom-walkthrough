@@ -422,7 +422,7 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
 // ドア右横（南側壁沿い）：水色座面の白椅子（壁背もたれで室内向き・上にノートPC）
 addWhiteBlueChair(0.58, 3.88, 'north', '入口横の白い椅子', true);
 addBox(0.32, 0.03, 0.24, 0x1e293b, 0.58, 0.47, 3.88);
-addBox(0.38, 0.88, 0.44, 0xe2e8f0, 1.05, 0.44, 3.88);
+// addBox(0.38, 0.88, 0.44, 0xe2e8f0, 1.05, 0.44, 3.88);
 // 入口左の小物入れと青いゴミ箱
 const drawerGroup = new THREE.Group();
 drawerGroup.position.set(-1.55, 0, 3.9);
@@ -765,6 +765,7 @@ const whiteTable = new THREE.Group();
 whiteTable.position.set(1.52, 0, 1.95);
 roomGroup.add(whiteTable);
 addBox(0.66, 0.035, 1.54, 0xf8fafc, 0, 0.71, 0, whiteTable);
+const tabletopY = 0.71 + 0.035 / 2;
 [
   [-0.28, -0.68],
   [0.28, -0.68],
@@ -774,6 +775,20 @@ addBox(0.66, 0.035, 1.54, 0xf8fafc, 0, 0.71, 0, whiteTable);
   addBox(0.035, 0.69, 0.035, 0x94a3b8, lx, 0.345, lz, whiteTable);
 });
 addBox(0.24, 0.16, 0.56, 0x334155, -0.05, 0.08, -0.05, whiteTable);
+
+// 手前に閉じたノートPC、奥に巻いた緑のLANケーブル
+addBox(0.24, 0.013, 0.34, 0x1e293b, -0.05, tabletopY + 0.0065, 0.32, whiteTable);
+addBox(0.236, 0.008, 0.334, 0x475569, -0.05, tabletopY + 0.017, 0.32, whiteTable);
+const cableMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+const cableCoil = new THREE.TorusGeometry(0.108, 0.014, 8, 36);
+for (let turn = 0; turn < 3; turn++) {
+  const coil = new THREE.Mesh(cableCoil, cableMat);
+  coil.rotation.x = -Math.PI / 2;
+  coil.position.set(0.05, tabletopY + 0.014 + turn * 0.027, -0.35);
+  whiteTable.add(coil);
+}
+addBox(0.026, 0.015, 0.017, 0xcbd5e1, 0.155, tabletopY + 0.0075, -0.21, whiteTable);
+addBox(0.016, 0.013, 0.045, cableMat, 0.155, tabletopY + 0.0065, -0.24, whiteTable);
 
 addWhiteBlueChair(1.12, 2.32, 'east', '白テーブル手前席', false);
 addWhiteBlueChair(1.12, 1.58, 'east', '白テーブル奥席', false);

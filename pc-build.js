@@ -88,7 +88,7 @@ function makeFan(size, rgb = null) {
 // 組み立て台
 // ==========================================
 // sfx(name): 効果音を鳴らす（click / screw / thunk / beep / power）
-export function createPcBuild({ sfx = () => {} } = {}) {
+export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   const group = new THREE.Group();
   const fans = []; // { rotor, speed, max }
   const rgbMats = [];
@@ -238,13 +238,29 @@ export function createPcBuild({ sfx = () => {} } = {}) {
   // M.2 SSD（原点はコネクタ側の端。差し込んでから倒してねじで留める）
   const ssd = new THREE.Group();
   ssd.add(box(0.08, 0.022, 0.0015, mat(0x0b0f17), 0.04, 0, 0), box(0.03, 0.016, 0.001, mat(0xe2e8f0), 0.05, 0, 0.0012));
-  addPart('ssd', ssd, pose(0.22, 0.0012, 0.29, -90 * DEG), {
+  addPart('ssd', ssd, pose(0.22, 0.00475, 0.29, -90 * DEG), {
     pos: onBoard(-0.042, -0.015, 0.005),
     quat: new THREE.Quaternion()
   });
   const ssdScrew = cylZ(0.003, 0.004, mat(C.silver), 0.038, -0.015, 0.008, 10);
   ssdScrew.visible = false;
   board.add(ssdScrew);
+
+  // 3.5インチ HDD と、ケース前面下側の取り付けレール
+  const hdd = new THREE.Group();
+  hdd.add(
+    box(0.102, 0.026, 0.147, mat(0x334155)),
+    box(0.098, 0.002, 0.14, mat(C.silver), 0, 0.014, 0),
+    box(0.067, 0.001, 0.085, mat(0xf8fafc), 0, 0.0155, -0.01),
+    box(0.045, 0.007, 0.003, mat(C.gold), 0.017, -0.007, 0.074)
+  );
+  addPart('hdd', hdd, pose(-0.31, 0.017, 0.70, 0, 90 * DEG), {
+    pos: new THREE.Vector3(-0.12, 0.058, 0.008),
+    quat: new THREE.Quaternion()
+  });
+  for (const x of [-0.173, -0.067]) {
+    pcCase.add(box(0.009, 0.009, 0.155, inner, x, 0.0405, 0.008));
+  }
 
   // CPU クーラー（原点は CPU に触れる底面。フィンは +Z 方向へ積み重なる）
   const cooler = new THREE.Group();
@@ -379,6 +395,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     {
       id: 'ssd',
       label: 'M.2 SSD',
+      storage: true,
       requires: 'board',
       // 斜めに差し込んでから倒し、ねじで留める
       insert: new THREE.Vector3(-0.03, 0, 0.012),
@@ -395,6 +412,12 @@ export function createPcBuild({ sfx = () => {} } = {}) {
           spinScrew(ssdScrew, phase(t, 0.55, 0.45));
         }
       }
+    },
+    {
+      id: 'hdd',
+      label: 'HDD',
+      storage: true,
+      insert: new THREE.Vector3(0, 0, 0.17)
     },
     {
       id: 'cooler',
@@ -473,6 +496,9 @@ export function createPcBuild({ sfx = () => {} } = {}) {
   const durationOf = (s) => (s.before ? s.before.dur : 0) + holdEnd(s) + (s.after ? s.after.dur : 0);
 
   const installed = new Set();
+  const canPower = () =>
+    steps.every((s) => s.storage || installed.has(s.id)) && steps.some((s) => s.storage && installed.has(s.id));
+  const remaining = () => steps.filter((s) => !installed.has(s.id) && hasPart(s.id));
   let current = null; // { step, t, path, played }
   let powered = false;
   let power = 0; // 0〜1（ファンの回転と光の強さ）
@@ -541,14 +567,15 @@ export function createPcBuild({ sfx = () => {} } = {}) {
 
   // 次に行う操作の名前（[E] の案内に出す）
   function nextVerb() {
-    if (installed.size < steps.length) return '取り付けるパーツを選ぶ';
-    return powered ? '電源を切る' : '電源を入れる';
+    if (powered) return '電源を切る';
+    if (canPower()) return remaining().length ? '電源・パーツを選ぶ' : '電源を入れる';
+    return remaining().some((s) => !missingPart(s)) ? '取り付けるパーツを選ぶ' : '足りないパーツを確認';
   }
 
   // 次の手順を始める。アバターの動きに使う情報を返す
   function start(id) {
     if (current || powerAnim >= 0) return null;
-    if (id === undefined && installed.size === steps.length) {
+    if (id === undefined && (powered || canPower())) {
       powerAnim = 0;
       powered = !powered;
       sfx('click');
@@ -559,7 +586,7 @@ export function createPcBuild({ sfx = () => {} } = {}) {
       return { kind: 'power', target: powerButton, duration: 1.2, pressAt: 0.45, label: powered ? '起動' : '停止' };
     }
     const step = steps.find((s) => s.id === id);
-    if (!step || installed.has(id) || missingPart(step)) return null;
+    if (powered || !step || installed.has(id) || !hasPart(id) || missingPart(step)) return null;
     current = { step, t: 0, path: startCarry(step) };
     const pre = step.before ? step.before.dur : 0;
     return {
@@ -582,14 +609,18 @@ export function createPcBuild({ sfx = () => {} } = {}) {
   // 戻り値: 手順が終わったときは { done: label }
   function update(dt, time) {
     let result = null;
+    Object.values(parts).forEach((p) => {
+      p.object.visible = installed.has(p.id) || hasPart(p.id);
+    });
     if (current) {
       const prev = current.t;
       current.t += dt;
       animate(current.step, current.t, current.path);
       playSounds(current.step, prev, current.t);
       if (current.t >= durationOf(current.step)) {
+        const wasReady = canPower();
         installed.add(current.step.id);
-        result = { done: current.step.label, index: installed.size, total: steps.length };
+        result = { done: current.step.label, ready: !wasReady && canPower() };
         current = null;
       }
     }
@@ -643,10 +674,16 @@ export function createPcBuild({ sfx = () => {} } = {}) {
     start,
     update,
     reset,
+    canPower,
+    isInstalled: (id) => installed.has(id),
+    get powered() {
+      return powered;
+    },
+    get unfoundParts() {
+      return steps.filter((s) => !installed.has(s.id) && !hasPart(s.id)).map((s) => s.label);
+    },
     get remainingParts() {
-      return steps
-        .filter((s) => !installed.has(s.id))
-        .map((s) => ({ id: s.id, label: s.label, needs: missingPart(s), object: s.part.object }));
+      return remaining().map((s) => ({ id: s.id, label: s.label, needs: missingPart(s), object: s.part.object }));
     },
     get busy() {
       return Boolean(current) || powerAnim >= 0;
