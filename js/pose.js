@@ -119,8 +119,8 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   // 座っている間は脚を座った姿勢に保ち、エモートのしゃがむ量は上体の前傾だけにする
   body.lean += body.crouch * 25 * DEG * sitAmt;
   body.crouch *= 1 - sitAmt;
-  body.crouch = Math.max(body.crouch, 0.45 * crouchBlend, 0.9 * deepCrouchBlend);
-  body.lean += (18 + 12 * deepCrouchBlend) * DEG * crouchBlend;
+  body.crouch = Math.max(body.crouch, Math.max(0.45 * crouchBlend, 0.9 * deepCrouchBlend) * (1 - sitAmt));
+  body.lean += (18 + 12 * deepCrouchBlend) * DEG * crouchBlend * (1 - sitAmt);
   const crouchHip = 70 * DEG * body.crouch;
   const crouchKnee = 120 * DEG * body.crouch;
   // ジャンプ中は膝を胸へ引き寄せる（腰は下げない）
@@ -175,11 +175,73 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   const tilt = proneMix(standingTilt, 88);
   currentAvatarRoot.rotation.x = tilt;
   // 腰を支点にして体を倒し、頭と足を前後に伸ばす
-  currentAvatarRoot.position.y = THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, 0.18, proneAmt)
+  const proneHipY = 0.18 - playerGroup.position.y;
+  currentAvatarRoot.position.y = THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, proneHipY, proneAmt)
     - hipY * Math.cos(tilt);
   currentAvatarRoot.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
   if (!proneAmt) applyEmoteAim(rig);
+}
+
+const floorSampleCache = new WeakMap();
+const floorSample = new THREE.Vector3();
+export let proneFloorLift = 0;
+
+function getFloorSamples(root) {
+  const cached = floorSampleCache.get(root);
+  if (cached) return cached;
+
+  const meshes = [];
+  root.traverse((mesh) => {
+    if (mesh.isMesh && mesh.geometry.attributes.position?.count && !mesh.userData.isBrowOverlay) meshes.push(mesh);
+  });
+  // 頂点を毎フレーム全走査せず、各メッシュの描画対象から代表点を選ぶ
+  const samplesPerMesh = Math.max(16, Math.floor(1200 / Math.max(1, meshes.length)));
+  const samples = meshes.map((mesh) => {
+    const { index, groups, attributes } = mesh.geometry;
+    const ranges = Array.isArray(mesh.material) ? groups.filter(({ materialIndex }) => {
+      const material = mesh.material[materialIndex];
+      return material && material.visible && material.opacity > 0;
+    }) : [{ start: 0, count: index?.count ?? attributes.position.count }];
+    const vertices = new Set();
+    const count = Math.max(4, Math.floor(samplesPerMesh / Math.max(1, ranges.length)));
+    for (const range of ranges) {
+      const size = Math.min(count, range.count);
+      for (let i = 0; i < size; i++) {
+        const offset = Math.floor(i * (range.count - 1) / Math.max(1, size - 1));
+        const vertex = range.start + offset;
+        vertices.add(index ? index.getX(vertex) : vertex);
+      }
+    }
+    return { mesh, vertices };
+  });
+  floorSampleCache.set(root, samples);
+  return samples;
+}
+
+export function keepProneAboveFloor() {
+  proneFloorLift = 0;
+  if (!proneBlend || !currentAvatarRoot) return;
+
+  // スキンと VRM のボーンが今の姿勢を反映したあとで、床に近い点を測る
+  playerGroup.updateMatrixWorld(true);
+  let lowestY = Infinity;
+  for (const { mesh, vertices } of getFloorSamples(currentAvatarRoot)) {
+    let visible = true;
+    for (let node = mesh; node && node !== currentAvatarRoot; node = node.parent) {
+      if (!node.visible) {
+        visible = false;
+        break;
+      }
+    }
+    if (!visible || (!Array.isArray(mesh.material) && (!mesh.material.visible || mesh.material.opacity === 0))) continue;
+    for (const vertex of vertices) {
+      mesh.getVertexPosition(vertex, floorSample).applyMatrix4(mesh.matrixWorld);
+      if (Number.isFinite(floorSample.y)) lowestY = Math.min(lowestY, floorSample.y);
+    }
+  }
+  proneFloorLift = Math.max(0, 0.012 - lowestY);
+  currentAvatarRoot.position.y += proneFloorLift;
 }
 
 // エモート（腕の動き）。角度は前へ振る向きを正とし、時間 t（秒）で動かす
@@ -456,7 +518,18 @@ export function updateHeadLook(dt) {
   if (!rig || !rig.head) return;
   const parts = [rig.neck, rig.head].filter(Boolean);
   parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
-  if (proneBlend > 0) setJoint(rig.head, -25 * DEG * proneBlend);
+  if (proneBlend > 0) {
+    const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
+    const torsoTilt = currentAvatarRoot?.rotation.x ?? 0;
+    const correction = (8 * DEG - torsoTilt) * proneAmt;
+    playerGroup.getWorldQuaternion(headTmp.body);
+    headTmp.axis.set(1, 0, 0).applyQuaternion(headTmp.body);
+    for (const part of parts) {
+      const share = parts.length === 1 ? 1 : part === rig.neck ? 0.45 : 0.55;
+      headTmp.q.setFromAxisAngle(headTmp.axis, correction * share);
+      rotateBoneWorld(part.bone, headTmp.q);
+    }
+  }
   // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
   const target =

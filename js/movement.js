@@ -8,7 +8,7 @@ import { camYaw, viewMode } from './camera.js';
 import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, showTouchCrouch, showTouchProne, sprintHeld } from './input.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playFootstep } from './audio.js';
-import { sitState } from './sitting.js';
+import { sitState, standUp } from './sitting.js';
 import { uiModal } from './interact.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
 import { buildState } from './pc-station.js';
@@ -229,6 +229,7 @@ export function readMoveInput() {
 // しゃがむ（Shift）・ジャンプ（Space）・うつ伏せ（Z）
 // ------------------------------------------
 let crouching = false;
+let wasCrouchKeyHeld = false;
 export let crouchBlend = 0;
 // Ctrl で深くしゃがむ（VRChat の屈む操作に近い）。Ctrl+W でタブが閉じないよう、押すたびに切り替える
 let deepCrouch = false;
@@ -254,10 +255,14 @@ function hasProneSpace(pos, yaw) {
   return true;
 }
 
+export function leaveProne() {
+  prone = false;
+  showTouchProne(false);
+}
+
 export function toggleProne() {
   if (prone) {
-    prone = false;
-    showTouchProne(false);
+    leaveProne();
     return;
   }
   if ((uiModal && !photoMode) || isUsingDoor() || sitState.active || jump.active || buildState.phase !== 'none') return;
@@ -273,7 +278,13 @@ export function toggleProne() {
 }
 
 export function toggleDeepCrouch() {
-  if (!deepCrouch && !canJumpOrCrouch()) return;
+  if (!canChangePosture()) return;
+  if (sitState.phase === 'seated') {
+    standUp();
+  } else if (sitState.active && sitState.phase !== 'rise') {
+    return;
+  }
+  if (prone) toggleProne();
   deepCrouch = !deepCrouch;
   showTouchCrouch(deepCrouch);
 }
@@ -291,15 +302,15 @@ function supportHeight({ x, y, z }) {
   }
   return top;
 }
-function canJumpOrCrouch() {
-  return !isProne() && !isUsingDoor() && !photoMode && !uiModal && !sitState.active && buildState.phase === 'none';
+function canChangePosture() {
+  return !jump.active && !isUsingDoor() && !photoMode && !uiModal && buildState.phase === 'none';
 }
 export function startJump() {
   if (isProne() && !photoMode) {
     if (prone) toggleProne();
     return;
   }
-  if (jump.active || !canJumpOrCrouch()) return;
+  if (!canChangePosture() || sitState.active) return;
   deepCrouch = false;
   showTouchCrouch(false);
   jump.active = true;
@@ -310,14 +321,25 @@ export function startJump() {
 export function updateCrouchJump(dt) {
   const transition = dt / 0.48;
   proneBlend += THREE.MathUtils.clamp(Number(prone) - proneBlend, -transition, transition);
-  if (sitState.active && deepCrouch) {
+
+  const crouchHeld = crouchKeyHeld();
+  const canAdjust = canChangePosture();
+  if (crouchHeld && !wasCrouchKeyHeld && canAdjust && sitState.phase === 'seated') standUp();
+  wasCrouchKeyHeld = crouchHeld;
+
+  // 腰を下ろす間は元のしゃがみ量を保ち、着座の進み具合でポーズを補間する
+  const lowering = sitState.active && sitState.phase !== 'seated' && sitState.phase !== 'rise';
+  crouching = !prone && (crouchHeld || deepCrouch) && canAdjust && (!sitState.active || sitState.phase === 'rise');
+  if (sitState.phase === 'seated' || (prone && proneBlend === 1)) {
+    if (deepCrouch) showTouchCrouch(false);
     deepCrouch = false;
-    showTouchCrouch(false);
+    crouchBlend = 0;
+    deepCrouchBlend = 0;
+  } else if (!lowering && !prone) {
+    deepCrouchBlend = THREE.MathUtils.damp(deepCrouchBlend, deepCrouch && crouching ? 1 : 0, 10, dt);
+    crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching ? 1 : 0, 12, dt);
   }
-  crouching = (crouchKeyHeld() || deepCrouch) && canJumpOrCrouch() && !jump.active;
-  deepCrouchBlend = THREE.MathUtils.damp(deepCrouchBlend, deepCrouch && !jump.active ? 1 : 0, 10, dt);
-  if (crouching) setSprintHeld(false);
-  crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching ? 1 : 0, 12, dt);
+  if (crouching || isProne()) setSprintHeld(false);
   if (sitState.active || isUsingEntrance()) return;
   const pos = playerGroup.position;
   const floorY = supportHeight(pos);

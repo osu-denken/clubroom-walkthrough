@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { isInCorridor, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
+import { proneFloorLift } from './pose.js';
 import { entranceGroup, wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { VIEW, showToast } from './util.js';
 import { camera, playerGroup, renderer } from './scene.js';
@@ -193,9 +194,9 @@ export function updateCamera(dt) {
   cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
   // しゃがんで腰を落とした分だけ、目の高さも下げる
-  const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;
+  const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y - proneFloorLift) : 0;
   const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
-  const eyeY = THREE.MathUtils.lerp(avatarHeight * 0.9 + crouchDrop, 0.26, proneAmt);
+  const eyeY = THREE.MathUtils.lerp(avatarHeight * 0.9 + crouchDrop, 0.26, proneAmt) + proneFloorLift;
   const headForward = viewMode === VIEW.FIRST ? (avatarHeight * 0.9 - currentHipY()) * proneAmt : 0;
   // 写真モードでは Space で上、Shift で下へカメラを動かせる（床から天井の手前まで）
   if (photoMode) {

@@ -25,6 +25,7 @@ import { isInCorridor, jump, readMoveInput, updateDoors, updateCrouchJump, updat
 import {
   applyBodyPose,
   gaitSpeed,
+  keepProneAboveFloor,
   runBlend,
   setRunBlend,
   setSprintBlend,
@@ -71,6 +72,7 @@ function animate() {
   updateExpression(dt);
   updateEmote(dt);
   if (currentVrm) currentVrm.update(dt);
+  keepProneAboveFloor();
 
   updateCamera(dt);
   const workbenchCamera = updatePcSelectionView();
