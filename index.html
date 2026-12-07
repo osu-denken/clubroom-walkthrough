@@ -67,7 +67,7 @@
         <h2>操作方法</h2>
         <ul>
           <li>・<b>移動</b>：WASD / 矢印キー / 左下スティック</li>
-          <li>・<b>走る</b>：移動キーを2回続けて押す（1人称は W のみ）　<b>しゃがむ</b>：Shift（押している間）/ Ctrl（深くしゃがむ・押すたびに切り替え）　<b>ジャンプ</b>：Space</li>
+          <li>・<b>走る</b>：移動キーを2回続けて押す（1人称は W のみ）　<b>しゃがむ</b>：Shift / Ctrl / タッチボタン　<b>ジャンプ</b>：Space / タッチボタン</li>
           <li>・<b>視点回転</b>：ドラッグ、または画面クリックでマウス操作（ESC で解除）</li>
           <li>・<b>ズーム</b>：ホイール / ピンチ</li>
           <li>・<b>調べる・拾う</b>：近くで [E] または画面下寄りの案内をタップ</li>
@@ -94,6 +94,12 @@
     <button id="btn-action-menu" title="アクションメニュー [R]">メニュー<span class="key-hint"> [R]</span></button>
     <button id="btn-photo" title="写真モード [P]">写真<span class="key-hint"> [P]</span></button>
     <button id="btn-view" title="視点切替 [V]">視点：3人称</button>
+  </div>
+
+  <div id="touch-actions" class="touch-controls" aria-label="タッチ操作">
+    <button id="btn-touch-sit" class="btn" type="button">座る／立つ</button>
+    <button id="btn-touch-crouch" class="btn" type="button" aria-pressed="false">しゃがむ</button>
+    <button id="btn-touch-jump" class="btn" type="button">ジャンプ</button>
   </div>
 
   <!-- 左下：タッチ用バーチャルスティック -->

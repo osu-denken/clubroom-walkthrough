@@ -1,6 +1,8 @@
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
 import * as THREE from 'three';
-import { wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../room.js';
+import { corrSouthZ, halfCorrL } from '../structure/layout.js';
+import { isInCorridor, isUsingEntrance } from './movement.js';
+import { entranceGroup, wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { VIEW, showToast } from './util.js';
 import { camera, playerGroup, renderer } from './scene.js';
 import { crouchKeyHeld, keys } from './input.js';
@@ -114,19 +116,22 @@ const roomCenterZ = ROOM_Z_OFFSET;
 export function updateWallCutaway(camPos) {
   wallSides.left.visible = camPos.x > -halfW;
   wallSides.right.visible = camPos.x < halfW;
-  wallSides.front.visible = camPos.z < worldMaxZ;
+  wallSides.front.visible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
+  entranceGroup.visible = wallSides.front.visible;
   wallSides.back.visible = camPos.z > worldMinZ;
 }
 function clampCamera(camPos) {
+  const corridor = isInCorridor() || isUsingEntrance();
+  const halfWidth = corridor ? halfCorrL : halfW;
   camPos.x = THREE.MathUtils.clamp(
     camPos.x,
-    roomCenterX - halfW - CAM_OUTSIDE_MARGIN,
-    roomCenterX + halfW + CAM_OUTSIDE_MARGIN
+    roomCenterX - halfWidth - CAM_OUTSIDE_MARGIN,
+    roomCenterX + halfWidth + CAM_OUTSIDE_MARGIN
   );
   camPos.z = THREE.MathUtils.clamp(
     camPos.z,
     roomCenterZ - halfD - CAM_OUTSIDE_MARGIN,
-    roomCenterZ + halfD + CAM_OUTSIDE_MARGIN
+    (corridor ? corrSouthZ : roomCenterZ + halfD) + CAM_OUTSIDE_MARGIN
   );
 }
 
@@ -181,13 +186,15 @@ function updateThirdPersonCamera(headPos) {
 }
 
 export function updateCamera(dt) {
+  if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
   // しゃがんで腰を落とした分だけ、目の高さも下げる
   const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;
   const eyeY = avatarHeight * 0.9 + crouchDrop;
   // 写真モードでは Space で上、Shift で下へカメラを動かせる（床から天井の手前まで）
   if (photoMode) {
     const dir = (keys['Space'] ? 1 : 0) - (crouchKeyHeld() ? 1 : 0);
-    setPhotoLift(THREE.MathUtils.clamp(photoLift + dir * PHOTO_LIFT_SPEED * dt, 0.15 - eyeY, 2.6 - eyeY));
+    const baseEyeY = playerGroup.position.y + eyeY;
+    setPhotoLift(THREE.MathUtils.clamp(photoLift + dir * PHOTO_LIFT_SPEED * dt, 0.15 - baseEyeY, 2.6 - baseEyeY));
   }
   tmpHeadPos.set(
     playerGroup.position.x + photoShift.x,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { roomGroup, ROOM_Z_OFFSET } from '../room.js';
+import { entranceGroup, roomGroup, ROOM_Z_OFFSET } from '../structure/room.js';
+import { corridorGroup } from '../structure/corridor.js';
 import { initAvatarLoader } from '../avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
 import { debugLog } from './debug-log.js';
@@ -35,7 +36,10 @@ const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
 dirLight.position.set(1.6, 4.8, 2.4);
 scene.add(dirLight);
 
-scene.add(roomGroup);
+export const roomArea = new THREE.Group();
+roomArea.add(roomGroup);
+corridorGroup.visible = false;
+scene.add(roomArea, entranceGroup, corridorGroup);
 
 // ==========================================
 // 2. プレイヤー（標準アバター＆VRM/MMD/FBX対応）

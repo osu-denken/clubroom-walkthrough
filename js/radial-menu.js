@@ -2,7 +2,7 @@ import { availableExpressions, getActiveExpression, setExpression } from '../ava
 import { VIEW, createElement } from './util.js';
 import { renderer } from './scene.js';
 import { VIEW_LABELS, browOverlayEnabled, setViewMode, toggleBrowOverlay, viewMode } from './camera.js';
-import { helpCard } from './input.js';
+import { helpCard, requestLookLock } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
@@ -164,14 +164,13 @@ function openRadialMenu() {
   radialCursor.style.transform = 'translate(-50%, -50%)';
   renderRadial();
   radialEl.classList.remove('hidden');
+  document.body.classList.add('radial-open');
 }
 function closeRadialMenu() {
   radial.open = false;
   radialEl.classList.add('hidden');
-  if (radial.relock && renderer.domElement.requestPointerLock) {
-    const req = renderer.domElement.requestPointerLock();
-    if (req && req.catch) req.catch(() => {});
-  }
+  document.body.classList.remove('radial-open');
+  if (radial.relock) void requestLookLock();
   radial.relock = false;
 }
 export function toggleRadialMenu() {

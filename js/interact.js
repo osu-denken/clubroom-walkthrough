@@ -2,10 +2,11 @@ import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { seats } from '../room.js';
+import { rackDoor, rackDoorTarget, seats } from '../structure/room.js';
 import { createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
-import { distToPlayer, playerGroup, scene } from './scene.js';
+import { distToPlayer, playerGroup, roomArea } from './scene.js';
+import { canUseEntrance, isInCorridor, isUsingEntrance, setRackOpen, useEntrance } from './movement.js';
 import { playEmote } from './pose.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
@@ -39,7 +40,7 @@ const saveCollected = () => {
 };
 // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く
 const collectibleGroup = new THREE.Group();
-scene.add(collectibleGroup);
+roomArea.add(collectibleGroup);
 const sparkleMat = new THREE.MeshBasicMaterial({
   color: 0xfff7cc,
   transparent: true,
@@ -210,6 +211,9 @@ const PC_ACTION = {
   run: () => startBuildStep(),
   available: () => !pcBuild.busy && buildState.phase === 'none'
 };
+const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
+const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
+const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
 const actionTargets = [
   PC_ACTION,
   ...COLLECTIBLES.map((c) => ({
@@ -233,6 +237,9 @@ const actionTargets = [
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
+  if (isUsingEntrance()) return null;
+  if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
+  if (isInCorridor()) return null;
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
   if (sitState.active && sitState.phase !== 'seated') return null;
   const reach = sitState.active ? SEATED_REACH : ACTION_RANGE;
@@ -251,6 +258,9 @@ function findAction() {
       bestD = d;
       best = action;
     }
+  }
+  if (!sitState.active && !photoMode && distToPlayer(rackDoorTarget) + 0.35 < bestD) {
+    return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;
   }
   return best;
 }
@@ -288,7 +298,7 @@ export function updateInteraction() {
 }
 export function runAction() {
   if (pcSelectionOpen || (uiModal && !photoMode)) return;
-  const action = photoMode ? findAction() : currentAction;
+  const action = findAction();
   if (action && (!photoMode || !action.opensUi)) action.run();
 }
 renderActionPrompt(btnSitSub, 'C', '立つ');

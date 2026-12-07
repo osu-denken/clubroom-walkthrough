@@ -90,6 +90,37 @@ svg {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   pointer-events: none;
 }
+.touch-controls {
+  display: none;
+}
+.has-touch #photo-bar button.touch-controls {
+  display: inline-block;
+  min-height: 44px;
+}
+.has-touch #touch-actions {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(76px, calc(env(safe-area-inset-bottom) + 58px));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+#touch-actions button {
+  min-height: 44px;
+  background: var(--panel-bg);
+}
+#touch-actions button[aria-pressed="true"] {
+  background: #2563eb;
+}
+body.look-cursor-hidden #canvas-container canvas {
+  cursor: none;
+}
+body.radial-open > #touch-actions,
+body.pc-selection-open > #touch-actions {
+  visibility: hidden;
+}
 
 /* 写真モード: 画面と撮影ボタン以外を隠す */
 body.photo-mode > *:not(#canvas-container):not(#photo-bar):not(#joystick-base):not(.pc-part-picker) {
@@ -335,6 +366,7 @@ body.photo-mode > .monitor-frame.is-live.is-offscreen {
 /* モニターの操作中は使わない操作を隠し、操作バーと重ならないようにする */
 body.monitor-open > #joystick-base,
 body.monitor-open > #view-bar,
+body.monitor-open > #touch-actions,
 body.monitor-open > #action-buttons {
   visibility: hidden;
 }

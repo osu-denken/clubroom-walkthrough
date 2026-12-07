@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones } from '../avatar-loader.js';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
 import { showAchievement } from './achievement.js';
-import { playerGroup, scene } from './scene.js';
+import { playerGroup, roomArea } from './scene.js';
 import { viewMode } from './camera.js';
 import { WALK_SPEED } from './movement.js';
 import { advanceGait, playEmote } from './pose.js';
@@ -19,7 +19,7 @@ export const pcBuild = createPcBuild({ sfx: playSfx });
 // 部屋の中央の通路に、ケースを奥、マットを入口側へ向けて置く。3連モニターの席に座ったままでも手が届く
 pcBuild.group.position.set(0.1, 0, toWorldZ(-0.95));
 pcBuild.group.rotation.y = 0;
-scene.add(pcBuild.group);
+roomArea.add(pcBuild.group);
 pcBuild.group.updateMatrixWorld(true);
 {
   const { minX, maxX, minZ, maxZ } = pcBuild.footprint;
@@ -63,6 +63,7 @@ let previousFocus = null;
 
 export function closePcSelection() {
   pcSelectionOpen = false;
+  document.body.classList.remove('pc-selection-open');
   partPicker.hidden = true;
   markers = [];
   markerLayer.replaceChildren();
@@ -143,7 +144,7 @@ export function handlePcSelectionKey(e) {
 }
 
 export function startBuildStep() {
-  if (pcBuild.busy || buildState.phase !== 'none' || pcSelectionOpen) return;
+  if (pcBuild.busy || buildState.phase !== 'none' || pcSelectionOpen || playerGroup.position.y > 0) return;
   const remaining = pcBuild.remainingParts;
   if (remaining.length === 0) {
     moveToBuildWork();
@@ -168,6 +169,7 @@ export function startBuildStep() {
   previousFocus = document.activeElement;
   setUiModal(true);
   pcSelectionOpen = true;
+  document.body.classList.add('pc-selection-open');
   partMessage.textContent = '';
   partPicker.hidden = false;
   markers[0].button.focus();

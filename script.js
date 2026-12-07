@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm, updateExpression } from './avatar-loader.js';
-import { roomGroup } from './room.js';
+import { entranceDoor, entranceGroup, rackDoor, roomGroup } from './structure/room.js';
+import { corridorGroup } from './structure/corridor.js';
 import './js/util.js';
 import './js/achievement.js';
 import './js/debug-log.js';
@@ -18,9 +19,9 @@ import './js/photo.js';
 import './js/radial-menu.js';
 import './js/pc-station.js';
 import { setupDebugPanel } from './js/debug.js';
-import { camera, playerGroup, renderer, scene } from './js/scene.js';
+import { camera, playerGroup, renderer, roomArea, scene } from './js/scene.js';
 import { updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
-import { jump, readMoveInput, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
+import { isInCorridor, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
 import {
   applyBodyPose,
   gaitSpeed,
@@ -50,6 +51,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   setFrameDt(dt);
 
+  updateDoors(dt);
   updateCrouchJump(dt);
   const isMoving = updatePlayerMovement(dt, readMoveInput());
   const walkingToSeat = updateSitting(dt, isMoving);
@@ -73,6 +75,10 @@ function animate() {
   updateCamera(dt);
   const workbenchCamera = updatePcSelectionView();
   const renderCamera = workbenchCamera || camera;
+  const doorOpen = entranceDoor.rotation.y > 0;
+  const corridor = isInCorridor();
+  roomArea.visible = !corridor || doorOpen;
+  corridorGroup.visible = corridor || doorOpen;
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
   const playerVisible = playerGroup.visible;
@@ -84,10 +90,12 @@ function animate() {
 }
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
-roomGroup.updateMatrixWorld(true);
-roomGroup.traverse((obj) => {
-  obj.matrixAutoUpdate = false;
-});
+for (const group of [roomGroup, entranceGroup, corridorGroup]) {
+  group.updateMatrixWorld(true);
+  group.traverse((obj) => {
+    obj.matrixAutoUpdate = obj === entranceDoor || obj === rackDoor;
+  });
+}
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
 setupDebugPanel();

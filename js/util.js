@@ -1,4 +1,4 @@
-import { seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../room.js';
+import { seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../structure/room.js';
 import * as THREE from 'three';
 
 // ==========================================
@@ -23,23 +23,21 @@ export const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
 export const DEBUG = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
 // 視点モード。視点ボタンと [V] で 1人称 → 2人称 → 3人称 → 1人称 の順に切り替える
 export const VIEW = { FIRST: 1, SECOND: 2, THIRD: 3 };
-// 簡易当たり判定ボックス（壁＆大型什器）
+// 部室内の大型什器の設置範囲
 export const colliders = [
-  // 左壁沿いデスク・サーバーラック
-  { minX: -1.9, maxX: -1.05, minZ: 1.5, maxZ: 3.0 }, // 入口側PCデスク
-  { minX: -1.9, maxX: -1.05, minZ: -0.9, maxZ: 1.0 }, // 奥側PCデスク
-  { minX: -1.8, maxX: -1.16, minZ: 1.29, maxZ: 1.54 }, // 低いネットワーク機器テーブル
-  { minX: -1.9, maxX: -1.2, minZ: -2.25, maxZ: -1.25 }, // サーバーラック
-  // 右壁沿いテーブル・冷蔵庫・ラック・本棚
-  { minX: 1.12, maxX: 1.9, minZ: 1.65, maxZ: 3.25 }, // 白テーブル
-  { minX: 1.22, maxX: 1.9, minZ: 0.25, maxZ: 0.85 }, // 冷蔵庫
-  { minX: 1.25, maxX: 1.9, minZ: -2.6, maxZ: -0.4 } // 機材ラック＋本棚
+  { minX: -1.76, maxX: -1.34, minZ: 3.66, maxZ: 4.14 }, // 小物入れ
+  { minX: -1.89, maxX: -1.15, minZ: 1.24, maxZ: 2.76, topY: 0.7375 }, // 手前PCデスク
+  { minX: -1.9, maxX: -1.14, minZ: -1.24, maxZ: 0.54, topY: 0.7375 }, // 奥PCデスク
+  { minX: -1.855, maxX: -1.305, minZ: 0.575, maxZ: 1.205, topY: 0.454 }, // ネットワーク台
+  { minX: -1.83, maxX: -1.41, minZ: -1.76, maxZ: -1.28, topY: 0.455 }, // プリンター台
+  { minX: -1.86, maxX: -0.85, minZ: -2.795, maxZ: -2.045 }, // サーバーラック
+  { minX: 1.19, maxX: 1.85, minZ: 1.18, maxZ: 2.72, topY: 0.7275 }, // 白テーブル
+  { minX: 1.32, maxX: 1.8, minZ: 2.87, maxZ: 3.83 }, // 入口のスチールラック
+  { minX: 1.3, maxX: 1.86, minZ: -0.04, maxZ: 0.48 }, // 冷蔵庫
+  { minX: 1.34, maxX: 1.86, minZ: -1.39, maxZ: -0.37 }, // 機材ラック
+  { minX: 1.35, maxX: 1.77, minZ: -1.92, maxZ: -1.44, topY: 0.3 }, // 緑コンテナ
+  { minX: 1.44, maxX: 1.84, minZ: -2.88, maxZ: -1.96 } // 本棚
 ];
-// 家具自体は縮めず、部屋と同じ量だけ当たり判定を奥行き方向へ移動
-colliders.forEach((c) => {
-  c.minZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
-  c.maxZ += ROOM_Z_OFFSET + FURNITURE_SHIFT_Z;
-});
 // 椅子の座標は家具のずらし込みが済んだ部屋のローカル座標のため、部屋の位置だけを足す
 seats.forEach((seat) => {
   seat.wz = seat.z + ROOM_Z_OFFSET;

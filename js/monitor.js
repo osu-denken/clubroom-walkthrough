@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { monitorScreens } from '../room.js';
+import { monitorScreens } from '../structure/room.js';
 import { currentAvatarRoot } from '../avatar-loader.js';
 import { VIEW, createElement, showToast } from './util.js';
-import { camera } from './scene.js';
+import { camera, roomArea } from './scene.js';
 import { viewMode } from './camera.js';
 import { sitState } from './sitting.js';
 import { hideInspect, setUiModal } from './interact.js';
@@ -557,6 +557,10 @@ const liveTmp = {
 export function projectLiveScreen(viewCamera = camera) {
   const scr = live.screen;
   if (!scr) return;
+  if (!roomArea.visible) {
+    screenFrame.classList.add('is-offscreen');
+    return;
+  }
   const [sw, sh] = live.size;
   scr.getWorldPosition(liveTmp.center);
   scr.getWorldQuaternion(liveTmp.q);

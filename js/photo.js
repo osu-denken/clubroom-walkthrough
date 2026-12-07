@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { halfW, worldMinZ, worldMaxZ } from '../room.js';
+import { halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { VIEW, createElement, showToast } from './util.js';
 import { camera, playerGroup, renderer, scene } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
@@ -38,6 +38,8 @@ const shutterBtn = createElement('button', 'is-primary', { textContent: '撮影'
 const photoExitBtn = createElement('button', '', { innerHTML: '終了<span class="key-hint">（P）</span>' });
 // 移動キーで動かす対象（カメラ／本人）の切り替え
 const photoMoveBtn = createElement('button');
+const photoDownBtn = createElement('button', 'touch-controls', { type: 'button', textContent: '下へ' });
+const photoUpBtn = createElement('button', 'touch-controls', { type: 'button', textContent: '上へ' });
 export let photoMovesAvatar = false;
 function renderPhotoMoveBtn() {
   photoMoveBtn.innerHTML = photoMovesAvatar ? '移動: 本人' : '移動: カメラ<span class="key-hint">（Alt で本人）</span>';
@@ -49,7 +51,9 @@ function togglePhotoMoveTarget() {
 }
 renderPhotoMoveBtn();
 photoMoveBtn.addEventListener('click', togglePhotoMoveTarget);
-photoBar.append(shutterBtn, photoMoveBtn, photoExitBtn);
+photoDownBtn.addEventListener('click', () => setPhotoLift(photoLift - 0.2));
+photoUpBtn.addEventListener('click', () => setPhotoLift(photoLift + 0.2));
+photoBar.append(shutterBtn, photoMoveBtn, photoDownBtn, photoUpBtn, photoExitBtn);
 document.body.appendChild(photoBar);
 ['pointerdown', 'touchstart'].forEach((ev) => photoBar.addEventListener(ev, (e) => e.stopPropagation()));
 export function togglePhotoMode() {

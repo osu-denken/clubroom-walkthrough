@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { halfW, worldMinZ, worldMaxZ } from '../room.js';
+import { entranceDoor, rackDoor, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
+import { avatarHeight } from '../avatar-loader.js';
+import { doorCenterX, doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
-import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, sprintHeld } from './input.js';
+import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, showTouchCrouch, sprintHeld } from './input.js';
 import { advanceGait } from './pose.js';
 import { playFootstep } from './audio.js';
 import { sitState } from './sitting.js';
@@ -19,6 +21,80 @@ const tmpRight = new THREE.Vector3();
 const tmpMove = new THREE.Vector3();
 
 const PLAYER_RADIUS = 0.26;
+const PASSAGE_SPEED = 1.6;
+const DOOR_SPEED = 3.8;
+const insideDoorStopZ = doorPivotZ - (doorSeamX - doorHingeX) - PLAYER_RADIUS - 0.05;
+let inCorridor = false;
+let entrancePhase = 'closed';
+
+export const isInCorridor = () => inCorridor;
+export const isUsingEntrance = () => entrancePhase !== 'closed';
+
+export function canUseEntrance() {
+  const { x, y, z } = playerGroup.position;
+  const wallZ = inCorridor ? corrNorthZ : worldMaxZ;
+  const reach = inCorridor ? 1.05 : worldMaxZ - insideDoorStopZ + 0.05;
+  return !isUsingEntrance() && !jump.active && y === 0 && Math.abs(x - doorCenterX) <= 0.42 && Math.abs(z - wallZ) <= reach;
+}
+
+export function useEntrance() {
+  if (!canUseEntrance()) return;
+  entrancePhase = !inCorridor && playerGroup.position.z > insideDoorStopZ ? 'stepBack' : 'opening';
+}
+
+export function setRackOpen(open) {
+  rackDoor.userData.open = open;
+}
+
+export function updateDoors(dt) {
+  const rackAngle = rackDoor.userData.open ? -Math.PI / 2 : 0;
+  rackDoor.rotation.y += THREE.MathUtils.clamp(rackAngle - rackDoor.rotation.y, -DOOR_SPEED * dt, DOOR_SPEED * dt);
+
+  if (entrancePhase === 'opening') {
+    entranceDoor.rotation.y = Math.min(Math.PI / 2, entranceDoor.rotation.y + DOOR_SPEED * dt);
+    if (entranceDoor.rotation.y === Math.PI / 2) entrancePhase = 'crossing';
+  }
+  if (entrancePhase === 'closing') {
+    entranceDoor.rotation.y = Math.max(0, entranceDoor.rotation.y - DOOR_SPEED * dt);
+    if (entranceDoor.rotation.y === 0) entrancePhase = 'closed';
+  }
+}
+
+function walkAtEntrance(dt, dx, dz) {
+  const pos = playerGroup.position;
+  const distance = Math.hypot(dx, dz);
+  const step = Math.min(distance, PASSAGE_SPEED * dt);
+  if (distance > 0) {
+    pos.x += dx * step / distance;
+    pos.z += dz * step / distance;
+    const yaw = viewMode === VIEW.FIRST ? camYaw : Math.atan2(dx, dz);
+    playerGroup.rotation.y += wrapAngle(yaw - playerGroup.rotation.y) * Math.min(1, dt * 12);
+    advanceGait(dt, PASSAGE_SPEED);
+  }
+  return step > 0;
+}
+
+function moveThroughEntrance(dt) {
+  const pos = playerGroup.position;
+  if (entrancePhase === 'stepBack') {
+    const walking = walkAtEntrance(dt, 0, insideDoorStopZ - pos.z);
+    if (Math.abs(pos.z - insideDoorStopZ) < 0.001) entrancePhase = 'opening';
+    return walking;
+  }
+  if (entrancePhase !== 'crossing') return false;
+
+  const destinationZ = inCorridor ? insideDoorStopZ : corrNorthZ + 0.75;
+  const dx = doorPassageX - pos.x;
+  // 可動扉の開口部に寄せてから、敷居をまたぐ
+  const dz = Math.abs(dx) > 0.01 ? 0 : destinationZ - pos.z;
+  const walking = walkAtEntrance(dt, dx, dz);
+  if (Math.abs(pos.z - destinationZ) < 0.001) {
+    inCorridor = !inCorridor;
+    entrancePhase = 'closing';
+  }
+  return walking;
+}
+
 // 移動速度（m/s）。アクションメニューの「速度」で選ぶ。
 // W の二度押しで走る（通常は「小走り」、小走り以上を選んでいるときは「走る」）。Shift でしゃがむ間は遅くする
 export const SPEED_LEVELS = [
@@ -40,11 +116,17 @@ function currentMoveSpeed() {
   return SPEED_LEVELS[level].speed;
 }
 // 壁と什器にめり込んだ位置を、めり込みの最も浅い方向へ押し戻す
-export function resolveCollisions(pos) {
+export function resolveCollisions(pos, footY = 0) {
   const r = PLAYER_RADIUS;
+  if (inCorridor) {
+    pos.x = THREE.MathUtils.clamp(pos.x, -halfCorrL + r, halfCorrL - r);
+    pos.z = THREE.MathUtils.clamp(pos.z, corrNorthZ + r, corrSouthZ - r);
+    return;
+  }
   pos.x = THREE.MathUtils.clamp(pos.x, -halfW + r, halfW - r);
   pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
   for (const c of colliders) {
+    if (c.topY !== undefined && footY >= c.topY - 1e-6) continue;
     if (pos.x + r > c.minX && pos.x - r < c.maxX && pos.z + r > c.minZ && pos.z - r < c.maxZ) {
       // 4方向それぞれへ押し出す場合のめり込み量と、押し出し後の座標
       const pushes = [
@@ -93,38 +175,67 @@ export let deepCrouchBlend = 0;
 export function toggleDeepCrouch() {
   if (!deepCrouch && !canJumpOrCrouch()) return;
   deepCrouch = !deepCrouch;
+  showTouchCrouch(deepCrouch);
 }
-export const jump = { active: false, y: 0, vy: 0, t: 0 };
-const JUMP_SPEED = 3.2; // 跳ぶ瞬間の上向きの速さ（m/s）。約0.5 m 上がる
+export const jump = { active: false, vy: 0, t: 0 };
+const JUMP_SPEED = 4.4;
 const GRAVITY = 9.8;
+
+function supportHeight({ x, y, z }) {
+  if (inCorridor) return 0;
+  let top = 0;
+  for (const c of colliders) {
+    if (c.topY <= y + 1e-6 && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) {
+      top = Math.max(top, c.topY);
+    }
+  }
+  return top;
+}
 function canJumpOrCrouch() {
-  return !photoMode && !uiModal && !sitState.active && buildState.phase !== 'work';
+  return !isUsingEntrance() && !photoMode && !uiModal && !sitState.active && buildState.phase === 'none';
 }
 export function startJump() {
   if (jump.active || !canJumpOrCrouch()) return;
   deepCrouch = false;
+  showTouchCrouch(false);
   jump.active = true;
   jump.vy = JUMP_SPEED;
   jump.t = 0;
   playFootstep(1, 1);
 }
 export function updateCrouchJump(dt) {
-  if (sitState.active) deepCrouch = false;
+  if (sitState.active && deepCrouch) {
+    deepCrouch = false;
+    showTouchCrouch(false);
+  }
   crouching = (crouchKeyHeld() || deepCrouch) && canJumpOrCrouch() && !jump.active;
   deepCrouchBlend = THREE.MathUtils.damp(deepCrouchBlend, deepCrouch && !jump.active ? 1 : 0, 10, dt);
   if (crouching) setSprintHeld(false);
   crouchBlend = THREE.MathUtils.damp(crouchBlend, crouching ? 1 : 0, 12, dt);
-  if (!jump.active) return;
+  if (sitState.active || isUsingEntrance()) return;
+  const pos = playerGroup.position;
+  const floorY = supportHeight(pos);
+  if (!jump.active) {
+    if (pos.y <= floorY + 1e-6) return;
+    jump.active = true;
+    jump.vy = 0;
+    jump.t = 0;
+  }
   jump.t += dt;
+  const nextY = pos.y + jump.vy * dt - 0.5 * GRAVITY * dt * dt;
   jump.vy -= GRAVITY * dt;
-  jump.y += jump.vy * dt;
-  if (jump.y <= 0) {
+  const ceilingY = Math.max(floorY, ROOM_H - avatarHeight - 0.05);
+  if (nextY > ceilingY && jump.vy > 0) {
+    pos.y = ceilingY;
+    jump.vy = 0;
+  } else if (nextY <= floorY && jump.vy <= 0) {
     jump.active = false;
-    jump.y = 0;
+    pos.y = floorY;
     playFootstep(1, -1);
     playFootstep(1, 1);
+  } else {
+    pos.y = nextY;
   }
-  playerGroup.position.y = jump.y;
 }
 // ジャンプ中の脚の曲げ（0〜1）。踏み切り直後は伸ばし、頂点付近で膝を引き寄せ、着地に向けて伸ばす
 export function jumpTuck() {
@@ -150,6 +261,7 @@ function scootOnFloor(dt, moveLen) {
 
 // プレイヤーを移動・回転させる。移動したかどうかを返す
 export function updatePlayerMovement(dt, input) {
+  if (isUsingEntrance()) return moveThroughEntrance(dt);
   // 移動は画面基準。2人称はカメラがアバターの正面側から見ているため、前後左右を反転する
   const viewSign = viewMode === VIEW.SECOND ? -1 : 1;
   tmpForward.set(Math.sin(camYaw) * viewSign, 0, Math.cos(camYaw) * viewSign);
@@ -172,7 +284,7 @@ export function updatePlayerMovement(dt, input) {
   tmpMove.divideScalar(Math.max(moveLen, 1));
   const speed = currentMoveSpeed() * Math.min(moveLen, 1);
   playerGroup.position.addScaledVector(tmpMove, speed * dt);
-  resolveCollisions(playerGroup.position);
+  resolveCollisions(playerGroup.position, playerGroup.position.y);
 
   // アバターの向きを移動方向へスムーズに回転（1人称時はカメラ向きに追従）
   const targetRot = viewMode === VIEW.FIRST ? camYaw : Math.atan2(tmpMove.x, tmpMove.z);

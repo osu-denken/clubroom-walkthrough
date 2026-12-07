@@ -78,64 +78,90 @@ function rotateLook(dx, dy, sensitivity) {
   setCamYaw(camYaw - dx * sensitivity);
   setCamPitch(THREE.MathUtils.clamp(camPitch + dy * sensitivity, PITCH_MIN, PITCH_MAX));
 }
-let isDraggingLook = false;
+const canvas = renderer.domElement;
+const hasTouch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+const prefersDragLook = navigator.maxTouchPoints > 1 && /iPad|Mac/i.test(navigator.platform);
+document.body.classList.toggle('has-touch', hasTouch);
+let lookPointer = null;
+let fallbackCursorHidden = false;
+
+function setFallbackCursor(hidden) {
+  fallbackCursorHidden = hidden;
+  document.body.classList.toggle('look-cursor-hidden', hidden);
+}
+export async function requestLookLock() {
+  if (prefersDragLook || !canvas.requestPointerLock) {
+    setFallbackCursor(true);
+    return;
+  }
+  try {
+    await canvas.requestPointerLock();
+  } catch {
+    setFallbackCursor(true);
+  }
+}
+document.addEventListener('pointerlockerror', () => setFallbackCursor(true));
 let lastPointerX = 0;
 let lastPointerY = 0;
 
 let pointerDownX = 0;
 let pointerDownY = 0;
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (monitorOpen || pcSelectionOpen) return;
-  isDraggingLook = true;
+canvas.addEventListener('pointerdown', (e) => {
+  if (monitorOpen || pcSelectionOpen || radial.open || lookPointer !== null || e.button !== 0) return;
+  lookPointer = e.pointerId;
   lastPointerX = pointerDownX = e.clientX;
   lastPointerY = pointerDownY = e.clientY;
+  if (document.pointerLockElement !== canvas) canvas.setPointerCapture(e.pointerId);
 });
 
-// マウス操作モード: 画面をクリック（ドラッグせずに離す）するとカーソルを隠して視点を動かせる。
-// ESC キーで解除される（ブラウザ標準の動作）
+// マウスでクリックするとポインターロック。タッチや対応しない端末ではドラッグで視点を動かす
 const crosshair = createElement('div', 'crosshair');
 document.body.appendChild(crosshair);
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (monitorOpen || pcSelectionOpen) return;
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== lookPointer) return;
+  lookPointer = null;
+  if (monitorOpen || pcSelectionOpen || radial.open) return;
   if (DEBUG && e.altKey) {
     debugPickAvatar(e);
     return;
   }
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 5) return;
-  if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
-    const req = renderer.domElement.requestPointerLock();
-    if (req && req.catch) req.catch(() => {});
-  }
+  if (document.pointerLockElement !== canvas) void requestLookLock();
 });
 document.addEventListener('pointerlockchange', () => {
-  const locked = document.pointerLockElement === renderer.domElement;
-  const allowLook = !monitorOpen && !pcSelectionOpen;
+  const locked = document.pointerLockElement === canvas;
+  const allowLook = !monitorOpen && !pcSelectionOpen && !radial.open;
   if (locked && !allowLook) document.exitPointerLock();
   crosshair.style.display = locked && allowLook && viewMode === VIEW.FIRST ? 'block' : 'none';
-  isDraggingLook = false;
+  lookPointer = null;
+  setFallbackCursor(false);
 });
 window.addEventListener('pointermove', (e) => {
-  if (monitorOpen || pcSelectionOpen) {
-    isDraggingLook = false;
+  if (monitorOpen || pcSelectionOpen || radial.open) {
+    lookPointer = null;
+    if (fallbackCursorHidden) setFallbackCursor(false);
+    if (radial.open) moveRadialCursor(e);
     return;
   }
-  // 円形メニューを開いている間は、マウスの動きで項目を選ぶ
-  if (radial.open) {
-    moveRadialCursor(e);
-    return;
-  }
-  if (document.pointerLockElement === renderer.domElement) {
+  if (document.pointerLockElement === canvas && e.pointerType === 'mouse') {
     rotateLook(e.movementX, e.movementY, LOOK_SENSITIVITY_LOCKED);
     return;
   }
-  if (!isDraggingLook) return;
+  if (lookPointer !== e.pointerId || pinchStartDist > 0) return;
+  if (e.pointerType === 'mouse' && prefersDragLook) setFallbackCursor(true);
   rotateLook(e.clientX - lastPointerX, e.clientY - lastPointerY, LOOK_SENSITIVITY_DRAG);
   lastPointerX = e.clientX;
   lastPointerY = e.clientY;
 });
-window.addEventListener('pointerup', () => {
-  isDraggingLook = false;
+for (const event of ['pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(event, (e) => {
+    if (e.pointerId === lookPointer) lookPointer = null;
+  });
+}
+window.addEventListener('blur', () => {
+  lookPointer = null;
+  setFallbackCursor(false);
 });
 
 // 2本指ピンチでズーム
@@ -145,9 +171,8 @@ const touchDistance = (touches) =>
 renderer.domElement.addEventListener(
   'touchstart',
   (e) => {
-    if (e.touches.length === 2) {
-      pinchStartDist = touchDistance(e.touches);
-      isDraggingLook = false;
+    if (e.targetTouches.length === 2) {
+      pinchStartDist = touchDistance(e.targetTouches);
     }
   },
   { passive: true }
@@ -155,27 +180,28 @@ renderer.domElement.addEventListener(
 renderer.domElement.addEventListener(
   'touchmove',
   (e) => {
-    if (e.touches.length !== 2 || pinchStartDist <= 0) return;
-    const d = touchDistance(e.touches);
+    if (e.targetTouches.length !== 2 || pinchStartDist <= 0) return;
+    const d = touchDistance(e.targetTouches);
+    if (d <= 0) return;
     applyZoom(pinchStartDist / d);
     pinchStartDist = d;
-    isDraggingLook = false;
   },
   { passive: true }
 );
-renderer.domElement.addEventListener(
-  'touchend',
-  () => {
-    pinchStartDist = 0;
-  },
-  { passive: true }
-);
+for (const event of ['touchend', 'touchcancel']) {
+  canvas.addEventListener(event, (e) => {
+    if (e.targetTouches.length < 2) {
+      pinchStartDist = 0;
+      lookPointer = null;
+    }
+  });
+}
 
 // バーチャルスティック（スマホ・タブレット用）
 const joyBase = document.getElementById('joystick-base');
 const joyKnob = document.getElementById('joystick-knob');
 export let joyVec = { x: 0, y: 0 };
-let joyTouchId = null;
+let joyPointer = null;
 
 function updateJoystick(clientX, clientY) {
   const rect = joyBase.getBoundingClientRect();
@@ -194,41 +220,35 @@ function updateJoystick(clientX, clientY) {
   joyVec.y = dy / maxR;
 }
 
-joyBase.addEventListener(
-  'touchstart',
-  (e) => {
-    e.stopPropagation();
-    const t = e.changedTouches[0];
-    joyTouchId = t.identifier;
-    updateJoystick(t.clientX, t.clientY);
-  },
-  { passive: true }
-);
+joyBase.addEventListener('pointerdown', (e) => {
+  if (joyPointer !== null || e.button !== 0) return;
+  joyPointer = e.pointerId;
+  joyBase.setPointerCapture(e.pointerId);
+  updateJoystick(e.clientX, e.clientY);
+});
+joyBase.addEventListener('pointermove', (e) => {
+  if (e.pointerId === joyPointer) updateJoystick(e.clientX, e.clientY);
+});
+function resetJoystick() {
+  joyPointer = null;
+  joyVec = { x: 0, y: 0 };
+  joyKnob.style.transform = 'translate(0px, 0px)';
+}
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  joyBase.addEventListener(event, (e) => {
+    if (e.pointerId === joyPointer) resetJoystick();
+  });
+}
+window.addEventListener('blur', resetJoystick);
 
-joyBase.addEventListener(
-  'touchmove',
-  (e) => {
-    e.stopPropagation();
-    for (const t of e.changedTouches) {
-      if (t.identifier === joyTouchId) {
-        updateJoystick(t.clientX, t.clientY);
-      }
-    }
-  },
-  { passive: true }
-);
-
-const resetJoystick = (e) => {
-  for (const t of e.changedTouches) {
-    if (t.identifier === joyTouchId) {
-      joyTouchId = null;
-      joyVec = { x: 0, y: 0 };
-      joyKnob.style.transform = 'translate(0px, 0px)';
-    }
-  }
-};
-joyBase.addEventListener('touchend', resetJoystick);
-joyBase.addEventListener('touchcancel', resetJoystick);
+document.getElementById('btn-touch-jump').addEventListener('click', startJump);
+document.getElementById('btn-touch-sit').addEventListener('click', toggleSitKey);
+const touchCrouch = document.getElementById('btn-touch-crouch');
+touchCrouch.addEventListener('click', toggleDeepCrouch);
+export function showTouchCrouch(active) {
+  const value = String(active);
+  if (touchCrouch.getAttribute('aria-pressed') !== value) touchCrouch.setAttribute('aria-pressed', value);
+}
 
 // 操作ガイドトグル
 export const helpCard = document.getElementById('help-card');
@@ -260,7 +280,10 @@ const KEY_ACTIONS = {
   KeyP: togglePhotoMode,
   KeyR: toggleRadialMenu,
   KeyB: toggleBrowOverlay,
-  Escape: onEscape
+  Escape: () => {
+    setFallbackCursor(false);
+    onEscape();
+  }
 };
 window.addEventListener('keydown', (e) => {
   if (pcSelectionOpen) {
@@ -273,6 +296,7 @@ window.addEventListener('keydown', (e) => {
   if (isTyping(e)) return;
   // Space でフォーカス中のボタンが押されたり、ページがスクロールしたりしないようにする
   if (e.code === 'Space') e.preventDefault();
+  if (prefersDragLook && MOVE_KEYS.includes(e.code) && !monitorOpen && !radial.open) setFallbackCursor(true);
   const action = KEY_ACTIONS[e.code];
   if (action) action();
 });
