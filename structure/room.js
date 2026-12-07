@@ -637,7 +637,6 @@ for (const y of [-0.935, 0.935]) {
   addBox(0.045, 0.04, 0.69, rackFrameMat, 0, y, -0.35, rackDoor);
 }
 export const rackHandle = addBox(0.055, 0.22, 0.04, rackFrameMat, 0.035, -0.08, -0.615, rackDoor);
-export const rackDoorTarget = { x: serverRack.position.x + 0.68, wz: serverRack.position.z };
 
 const rackPosterMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(0.42, 0.58),

@@ -113,6 +113,8 @@ const closeUpAmount = () => THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
 const CAM_OUTSIDE_MARGIN = 1.6;
 const roomCenterX = 0;
 const roomCenterZ = ROOM_Z_OFFSET;
+let cameraHalfWidth = halfW;
+let cameraFrontLimitZ = roomCenterZ + halfD;
 export function updateWallCutaway(camPos) {
   wallSides.left.visible = camPos.x > -halfW;
   wallSides.right.visible = camPos.x < halfW;
@@ -121,17 +123,15 @@ export function updateWallCutaway(camPos) {
   wallSides.back.visible = camPos.z > worldMinZ;
 }
 function clampCamera(camPos) {
-  const corridor = isInCorridor() || isUsingEntrance();
-  const halfWidth = corridor ? halfCorrL : halfW;
   camPos.x = THREE.MathUtils.clamp(
     camPos.x,
-    roomCenterX - halfWidth - CAM_OUTSIDE_MARGIN,
-    roomCenterX + halfWidth + CAM_OUTSIDE_MARGIN
+    roomCenterX - cameraHalfWidth - CAM_OUTSIDE_MARGIN,
+    roomCenterX + cameraHalfWidth + CAM_OUTSIDE_MARGIN
   );
   camPos.z = THREE.MathUtils.clamp(
     camPos.z,
     roomCenterZ - halfD - CAM_OUTSIDE_MARGIN,
-    (corridor ? corrSouthZ : roomCenterZ + halfD) + CAM_OUTSIDE_MARGIN
+    cameraFrontLimitZ + CAM_OUTSIDE_MARGIN
   );
 }
 
@@ -186,6 +186,10 @@ function updateThirdPersonCamera(headPos) {
 }
 
 export function updateCamera(dt) {
+  // 扉の通過中は、部室と廊下で異なるカメラの可動範囲も滑らかに切り替える
+  const corridor = isInCorridor() || isUsingEntrance();
+  cameraHalfWidth = THREE.MathUtils.damp(cameraHalfWidth, corridor ? halfCorrL : halfW, 6, dt);
+  cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
   // しゃがんで腰を落とした分だけ、目の高さも下げる
   const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y) : 0;

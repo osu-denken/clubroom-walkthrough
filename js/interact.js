@@ -2,11 +2,11 @@ import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { rackDoor, rackDoorTarget, seats } from '../structure/room.js';
+import { rackDoor, seats } from '../structure/room.js';
 import { createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea } from './scene.js';
-import { canUseEntrance, isInCorridor, isUsingDoor, setRackOpen, useEntrance } from './movement.js';
+import { canUseEntrance, canUseRack, isInCorridor, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
 import { playEmote } from './pose.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
@@ -273,7 +273,7 @@ function findAction() {
       best = action;
     }
   }
-  if (!sitState.active && !photoMode && distToPlayer(rackDoorTarget) + 0.35 < bestD) {
+  if (!photoMode && canUseRack() && rackHandleDistance() + 0.3 < bestD) {
     return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;
   }
   return best;
