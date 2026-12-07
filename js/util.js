@@ -1,4 +1,4 @@
-import { seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../structure/room.js';
+import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../structure/room.js';
 import * as THREE from 'three';
 
 // ==========================================
@@ -36,7 +36,13 @@ export const colliders = [
   { minX: 1.3, maxX: 1.86, minZ: -0.04, maxZ: 0.48 }, // 冷蔵庫
   { minX: 1.34, maxX: 1.86, minZ: -1.39, maxZ: -0.37 }, // 機材ラック
   { minX: 1.35, maxX: 1.77, minZ: -1.92, maxZ: -1.44, topY: 0.3 }, // 緑コンテナ
-  { minX: 1.44, maxX: 1.84, minZ: -2.88, maxZ: -1.96 } // 本棚
+  { minX: 1.44, maxX: 1.84, minZ: -2.88, maxZ: -1.96 }, // 本棚
+  {
+    minX: backRackBounds.min.x,
+    maxX: backRackBounds.max.x,
+    minZ: backRackBounds.min.z,
+    maxZ: backRackBounds.max.z
+  } // 窓際のスチールラック
 ];
 // 椅子の座標は家具のずらし込みが済んだ部屋のローカル座標のため、部屋の位置だけを足す
 seats.forEach((seat) => {

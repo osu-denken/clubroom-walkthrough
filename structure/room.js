@@ -376,6 +376,8 @@ export const seats = [];
 
 // 白フレーム・水色座面のパイプ/シェル椅子（faceDir: 座った人が向く方向 'east' | 'west' | 'north' | 'south'）
 function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasItem = false) {
+  const seatCenterY = 0.44;
+  const seatThickness = 0.035;
   const yawMap = {
     east: -Math.PI / 2,
     west: Math.PI / 2,
@@ -388,7 +390,7 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
     seats.push({
       x,
       z,
-      seatY: 0.45,
+      seatY: seatCenterY + seatThickness / 2,
       faceYaw: rotY + Math.PI, // 椅子の前は -Z、アバターの前は +Z
       approachYaw: rotY, // 机側に入り込まないよう通路側から近づく
       label,
@@ -412,7 +414,7 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
   });
 
   // 水色の座面（ローカル -Z が前向き）
-  addBox(0.42, 0.035, 0.4, 0x38bdf8, 0, 0.44, 0, cg);
+  addBox(0.42, seatThickness, 0.4, 0x38bdf8, 0, seatCenterY, 0, cg);
   // 白い背もたれ（ローカル +Z 側 = 後ろ側）
   addBox(0.025, 0.36, 0.025, legMat, -0.17, 0.62, 0.18, cg);
   addBox(0.025, 0.36, 0.025, legMat, 0.17, 0.62, 0.18, cg);
@@ -790,8 +792,9 @@ for (let turn = 0; turn < 3; turn++) {
 addBox(0.026, 0.015, 0.017, 0xcbd5e1, 0.155, tabletopY + 0.0075, -0.21, whiteTable);
 addBox(0.016, 0.013, 0.045, cableMat, 0.155, tabletopY + 0.0065, -0.24, whiteTable);
 
-addWhiteBlueChair(1.12, 2.32, 'east', '白テーブル手前席', false);
-addWhiteBlueChair(1.12, 1.58, 'east', '白テーブル奥席', false);
+const tableChairX = whiteTable.position.x - 0.33 - 0.25;
+addWhiteBlueChair(tableChairX, 2.32, 'east', '白テーブル手前席', false);
+addWhiteBlueChair(tableChairX, 1.58, 'east', '白テーブル奥席', false);
 
 // 黒PCケース2台＆上の緑LANケーブル束
 addBox(0.44, 0.48, 0.22, 0x111827, 1.58, 0.24, 0.96);
@@ -879,6 +882,7 @@ roomGroup.add(backRack);
   addBox(0.03, 1.42, 0.03, steelMat, px, 0.71, pz, backRack);
 });
 addBox(0.76, 0.42, 0.04, 0x111827, 0.05, 0.76, 0.05, backRack);
+export const backRackBounds = new THREE.Box3().setFromObject(backRack);
 addWhiteBlueChair(1.06, -halfD + 0.78, 'north', '奥ラック前の白い椅子', false);
 
 // ==========================================

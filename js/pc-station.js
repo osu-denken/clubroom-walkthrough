@@ -25,14 +25,15 @@ pcBuild.group.rotation.y = 0;
 roomArea.add(pcBuild.group);
 pcBuild.group.updateMatrixWorld(true);
 {
-  const { minX, maxX, minZ, maxZ } = pcBuild.footprint;
+  const { minX, maxX, minZ, maxZ, topY } = pcBuild.footprint;
   const a = pcBuild.group.localToWorld(new THREE.Vector3(minX, 0, minZ));
   const b = pcBuild.group.localToWorld(new THREE.Vector3(maxX, 0, maxZ));
   colliders.push({
     minX: Math.min(a.x, b.x),
     maxX: Math.max(a.x, b.x),
     minZ: Math.min(a.z, b.z),
-    maxZ: Math.max(a.z, b.z)
+    maxZ: Math.max(a.z, b.z),
+    topY: pcBuild.group.localToWorld(new THREE.Vector3(0, topY, 0)).y
   });
 }
 // 作業する位置（マットの手前）と、操作できる範囲の中心

@@ -1,5 +1,5 @@
 // PC の組み立て台。床に置いたケースへ、マットの上のパーツを1つずつ取り付ける。
-// 座標は組み立て台のローカル座標（m）。+Z がケースの開いた側面（プレイヤー側）、+X がケースの背面、+Y が上
+// 座標は組み立て台のローカル座標（m）。+Z がケースの開いた側面、-X がケースの背面、+Y が上
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
@@ -101,38 +101,71 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   const caseMat = mat(C.case);
   const inner = mat(C.caseInner);
   const pcCase = new THREE.Group();
+  const caseTopY = 0.48;
   pcCase.add(
     box(0.44, 0.012, 0.22, caseMat, 0, 0.016, 0),
-    box(0.44, 0.012, 0.22, caseMat, 0, 0.474, 0),
+    box(0.44, 0.012, 0.22, caseMat, 0, caseTopY - 0.006, 0),
     box(0.44, 0.47, 0.006, inner, 0, 0.245, -0.107),
-    box(0.012, 0.47, 0.22, caseMat, -0.214, 0.245, 0),
-    box(0.012, 0.47, 0.22, caseMat, 0.214, 0.245, 0)
+    box(0.012, 0.12, 0.22, caseMat, -0.214, 0.082, 0),
+    box(0.012, 0.022, 0.22, caseMat, -0.214, 0.457, 0),
+    box(0.012, 0.304, 0.034, caseMat, -0.214, 0.294, 0.093),
+    box(0.012, 0.304, 0.017, caseMat, -0.214, 0.294, -0.1015),
+    box(0.012, 0.47, 0.026, caseMat, 0.214, 0.245, -0.097),
+    box(0.012, 0.47, 0.026, caseMat, 0.214, 0.245, 0.097)
   );
   // 脚
   [-0.18, 0.18].forEach((x) =>
     [-0.08, 0.08].forEach((z) => pcCase.add(box(0.04, 0.01, 0.03, mat(0x0b0f17), x, 0.005, z)))
   );
-  // 背面の拡張スロットの目隠し板
-  for (let i = 0; i < 6; i++) pcCase.add(box(0.004, 0.012, 0.12, mat(0x374151), 0.207, 0.235 - i * 0.02, 0.0));
+  // 背面の開口を I/O、排気ファン、拡張スロットに分ける
+  pcCase.add(
+    box(0.012, 0.033, 0.169, caseMat, -0.214, 0.2785, -0.0085),
+    box(0.012, 0.151, 0.019, caseMat, -0.214, 0.3705, -0.0425),
+    box(0.012, 0.04, 0.109, caseMat, -0.214, 0.315, 0.0215),
+    box(0.012, 0.12, 0.039, caseMat, -0.214, 0.202, 0.0565)
+  );
+  // 背面スロットの下3段はブランクプレート、上2段は GPU 用
+  for (let i = 0; i < 3; i++) {
+    const y = 0.149 + i * 0.014;
+    pcCase.add(box(0.004, 0.013, 0.13, mat(0x374151), -0.213, y, -0.028));
+    for (const z of [-0.064, -0.04, -0.016, 0.008]) {
+      pcCase.add(box(0.001, 0.003, 0.016, mat(C.slot), -0.2155, y, z));
+    }
+  }
+  // ファンのフレームを受ける前面レールと、背面排気口のガード
+  for (const z of [-0.061, 0.061]) {
+    pcCase.add(box(0.012, 0.446, 0.013, caseMat, 0.214, 0.245, z));
+    for (const y of [0.066, 0.174, 0.196, 0.304, 0.326, 0.434]) {
+      const screw = cylZ(0.003, 0.002, mat(C.silver), 0.221, y, z, 8);
+      screw.rotation.set(0, Math.PI / 2, 0);
+      pcCase.add(screw);
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    pcCase.add(box(0.004, 0.003, 0.108, mat(0x374151), -0.214, 0.341 + i * 0.019, 0.021));
+  }
+  for (const z of [-0.03, 0.074]) {
+    pcCase.add(box(0.013, 0.111, 0.006, caseMat, -0.2115, 0.39, z));
+  }
   // 前面ファン3基と背面ファン
   [0.12, 0.25, 0.38].forEach((y) => {
     const rgb = rgbMaterial();
     rgbMats.push(rgb);
     const f = makeFan(0.12, rgb);
-    f.group.rotation.y = Math.PI / 2;
-    f.group.position.set(-0.195, y, 0);
+    f.group.rotation.y = -Math.PI / 2;
+    f.group.position.set(0.1955, y, 0);
     pcCase.add(f.group);
     fans.push({ rotor: f.rotor, speed: 0, max: 26 });
   });
   const rearFan = makeFan(0.11);
-  rearFan.group.rotation.y = -Math.PI / 2;
-  rearFan.group.position.set(0.195, 0.39, 0);
+  rearFan.group.rotation.y = Math.PI / 2;
+  rearFan.group.position.set(-0.198, 0.39, 0.022);
   pcCase.add(rearFan.group);
   fans.push({ rotor: rearFan.rotor, speed: 0, max: 24 });
   // 天面の電源ボタン（押すと沈む）
   const powerLed = new THREE.MeshLambertMaterial({ color: 0x334155, emissive: 0x000000 });
   const powerButton = new THREE.Group();
-  powerButton.position.set(-0.17, 0.48, 0.03);
+  powerButton.position.set(0.17, caseTopY, 0.03);
   const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.006, 20), mat(0x0b0f17));
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0015, 6, 20), powerLed);
   ring.rotation.x = Math.PI / 2;
@@ -157,16 +190,25 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   });
 
   // マザーボード（ボードの中心を原点とし、部品は +Z 側）
-  const BOARD = new THREE.Vector3(0.07, 0.3, -0.085);
+  const BOARD = new THREE.Vector3(-0.083, 0.302, -0.095);
   const board = new THREE.Group();
   board.add(box(0.244, 0.305, 0.003, mat(C.pcb)));
   board.add(
-    box(0.12, 0.022, 0.02, mat(C.heatsink), 0.0, 0.135, 0.012),
-    box(0.022, 0.1, 0.02, mat(C.heatsink), 0.09, 0.06, 0.012),
-    box(0.032, 0.075, 0.03, mat(0x334155), 0.104, 0.105, 0.017),
-    box(0.05, 0.05, 0.03, mat(C.heatsink), -0.06, -0.1, 0.006)
+    box(0.12, 0.022, 0.02, mat(C.heatsink), -0.026, 0.135, 0.011),
+    box(0.022, 0.1, 0.018, mat(C.heatsink), -0.078, 0.066, 0.0105),
+    box(0.012, 0.055, 0.013, mat(C.slot), 0.111, 0.064, 0.008),
+    box(0.048, 0.048, 0.012, mat(C.heatsink), 0.077, -0.103, 0.0075)
   );
-  const SOCKET = new THREE.Vector3(0.005, 0.06, 0);
+  // 背面 I/O と基板右端の SATA 端子
+  for (const z of [0.003, 0.037]) {
+    board.add(box(0.002, 0.15, 0.004, mat(C.metal), -0.134, 0.068, z));
+  }
+  for (const [i, y] of [0.107, 0.069, 0.036, 0.01].entries()) {
+    board.add(box(0.034, 0.02, 0.032, mat(C.silver), -0.115, y, 0.018));
+    board.add(box(0.002, 0.01, 0.019, mat(i < 2 ? 0x2563eb : C.slot), -0.133, y, 0.018));
+  }
+  for (const y of [-0.02, -0.037]) board.add(box(0.016, 0.011, 0.013, mat(C.slot), 0.111, y, 0.008));
+  const SOCKET = new THREE.Vector3(-0.024, 0.058, 0);
   board.add(box(0.05, 0.05, 0.004, mat(C.metal), SOCKET.x, SOCKET.y, 0.003));
   // CPU ソケットのレバー（付け根を軸に起こす）
   const lever = new THREE.Group();
@@ -176,7 +218,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   lever.add(leverBar);
   board.add(lever);
   // メモリスロット4本（2本目と4本目に挿す）と、両端のツメ
-  const RAM_X = [-0.07, -0.0795, -0.089, -0.0985];
+  const RAM_X = [0.037, 0.052, 0.067, 0.082];
   const latches = RAM_X.map((x) => {
     board.add(box(0.006, 0.14, 0.008, mat(C.slot), x, 0.05, 0.004));
     const make = (y, sign) => {
@@ -191,7 +233,8 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   });
   // M.2 スロットと PCIe x16 スロット
   board.add(box(0.006, 0.024, 0.006, mat(C.slot), -0.045, -0.015, 0.003));
-  board.add(box(0.09, 0.007, 0.011, mat(C.slot), 0.06, -0.065, 0.0055));
+  board.add(box(0.09, 0.007, 0.011, mat(C.slot), -0.042, -0.065, 0.0055));
+  board.add(box(0.075, 0.007, 0.008, mat(C.slot), -0.052, -0.109, 0.0055));
   // ねじ（取り付け後に締める）
   const boardScrews = [
     [-0.112, 0.142],
@@ -201,6 +244,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     [-0.112, -0.142],
     [0.112, -0.142]
   ].map(([x, y]) => {
+    pcCase.add(cylZ(0.0035, 0.0075, mat(C.gold), BOARD.x + x, BOARD.y + y, -0.10025, 10));
     const s = cylZ(0.0035, 0.004, mat(C.silver), x, y, 0.004, 10);
     s.visible = false;
     board.add(s);
@@ -246,21 +290,56 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   ssdScrew.visible = false;
   board.add(ssdScrew);
 
-  // 3.5インチ HDD と、ケース前面下側の取り付けレール
+  // ケース前面下部の 3.5 インチベイ。側面開口からトレイごと差し込む
+  const bayX = 0.113;
+  const driveZ = 0.008;
+  const trayRailY = 0.045;
+  const bay = new THREE.Group();
+  bay.position.set(bayX, 0, driveZ);
+  for (const x of [-0.058, 0.058]) {
+    bay.add(box(0.004, 0.086, 0.17, mat(0x64748b), x, 0.065, 0));
+    bay.add(box(0.012, 0.006, 0.164, mat(C.heatsink), x * 0.88, trayRailY - 0.003, 0));
+    bay.add(box(0.008, 0.01, 0.009, mat(C.silver), x, 0.052, 0.087));
+    for (const z of [-0.061, 0.061]) {
+      const screw = cylZ(0.003, 0.002, mat(C.silver), x + Math.sign(x) * 0.0025, 0.086, z, 8);
+      screw.rotation.set(0, Math.PI / 2, 0);
+      bay.add(screw);
+    }
+  }
+  bay.add(box(0.112, 0.004, 0.17, mat(C.heatsink), 0, 0.108, 0));
+  bay.add(box(0.112, 0.026, 0.004, mat(C.metal), 0, 0.077, -0.083));
+  pcCase.add(bay);
+
+  // HDD、SATA コネクタ、緩衝マウント付きのトレイ
   const hdd = new THREE.Group();
   hdd.add(
     box(0.102, 0.026, 0.147, mat(0x334155)),
     box(0.098, 0.002, 0.14, mat(C.silver), 0, 0.014, 0),
     box(0.067, 0.001, 0.085, mat(0xf8fafc), 0, 0.0155, -0.01),
-    box(0.045, 0.007, 0.003, mat(C.gold), 0.017, -0.007, 0.074)
+    box(0.019, 0.006, 0.003, mat(C.gold), -0.026, -0.007, -0.0745),
+    box(0.029, 0.006, 0.003, mat(C.gold), 0.002, -0.007, -0.0745),
+    box(0.106, 0.003, 0.159, mat(C.heatsink), 0, -0.0175, 0)
   );
-  addPart('hdd', hdd, pose(-0.31, 0.017, 0.70, 0, 90 * DEG), {
-    pos: new THREE.Vector3(-0.12, 0.058, 0.008),
+  for (const x of [-0.053, 0.053]) {
+    hdd.add(box(0.004, 0.013, 0.154, mat(C.heatsink), x, -0.01, 0));
+    for (const z of [-0.05, 0.05]) {
+      const pin = cylZ(0.004, 0.002, mat(C.slot), x + Math.sign(x) * 0.002, -0.006, z, 10);
+      pin.rotation.set(0, Math.PI / 2, 0);
+      hdd.add(pin);
+    }
+  }
+  const hddLatch = new THREE.Group();
+  hddLatch.position.set(0, -0.015, 0.079);
+  for (const x of [-0.024, 0.024]) {
+    hddLatch.add(box(0.009, 0.025, 0.008, mat(C.slot), x, 0.0125, 0.004));
+  }
+  hddLatch.add(box(0.048, 0.008, 0.008, mat(C.slot), 0, 0.025, 0.004));
+  hddLatch.rotation.x = Math.PI / 2;
+  hdd.add(hddLatch);
+  addPart('hdd', hdd, pose(-0.31, 0.019, 0.70, 0, 90 * DEG), {
+    pos: new THREE.Vector3(bayX, trayRailY + 0.019, driveZ),
     quat: new THREE.Quaternion()
   });
-  for (const x of [-0.173, -0.067]) {
-    pcCase.add(box(0.009, 0.009, 0.155, inner, x, 0.0405, 0.008));
-  }
 
   // CPU クーラー（原点は CPU に触れる底面。フィンは +Z 方向へ積み重なる）
   const cooler = new THREE.Group();
@@ -268,13 +347,16 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   [-0.012, -0.004, 0.004, 0.012].forEach((y) => cooler.add(cylZ(0.003, 0.15, mat(0xc2410c), 0, y, 0.08, 8)));
   for (let i = 0; i < 30; i++) cooler.add(box(0.05, 0.12, 0.0012, mat(0xd1d5db), 0, 0, 0.035 + i * 0.004));
   cooler.add(box(0.052, 0.122, 0.004, mat(0x111827), 0, 0, 0.157));
-  const coolerRgb = rgbMaterial();
-  rgbMats.push(coolerRgb);
-  const coolerFan = makeFan(0.12, coolerRgb);
-  coolerFan.group.rotation.y = -Math.PI / 2;
-  coolerFan.group.position.set(-0.04, 0, 0.095);
-  cooler.add(coolerFan.group);
-  fans.push({ rotor: coolerFan.rotor, speed: 0, max: 30 });
+  // フィンの両側にファンを付け、ケース前面 (+X) から背面 (-X) へ流す
+  for (const x of [-0.0375, 0.0375]) {
+    const rgb = rgbMaterial();
+    rgbMats.push(rgb);
+    const fan = makeFan(0.12, rgb);
+    fan.group.rotation.y = Math.PI / 2;
+    fan.group.position.set(x, 0, 0.095);
+    cooler.add(fan.group);
+    fans.push({ rotor: fan.rotor, speed: 0, max: 30 });
+  }
   // クーラーを留める4本のねじと、締めるときだけ出すドライバー（先端を原点、柄を +Z 側に置く）
   const COOLER_SCREWS = [
     [-0.034, 0.034],
@@ -299,13 +381,17 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     quat: new THREE.Quaternion()
   });
 
-  // グラフィックボード（ファンは下向き、+X 側の端に金属のブラケット）
+  // グラフィックボード（ファンは下向き、背面 I/O 側の端に金属のブラケット）
   const gpu = new THREE.Group();
   gpu.add(box(0.28, 0.04, 0.11, mat(0x27272a)), box(0.28, 0.003, 0.11, mat(0x52525b), 0, 0.0215, 0));
   gpu.add(
-    box(0.002, 0.04, 0.12, mat(C.silver), 0.141, 0, 0.004),
-    box(0.07, 0.002, 0.012, mat(C.gold), 0.055, 0.02, -0.06)
+    box(0.002, 0.04, 0.12, mat(C.silver), -0.141, 0, 0.004),
+    box(0.012, 0.004, 0.028, mat(C.silver), -0.147, 0.02, 0.067),
+    box(0.07, 0.002, 0.012, mat(C.gold), -0.055, 0.02, -0.06)
   );
+  for (const z of [-0.037, -0.009, 0.019, 0.045]) {
+    gpu.add(box(0.002, 0.005, 0.014, mat(C.slot), -0.143, -0.007, z));
+  }
   const gpuLogo = new THREE.MeshLambertMaterial({ color: 0x3f3f46, emissive: 0x000000 });
   glow.push(gpuLogo);
   gpu.add(box(0.12, 0.008, 0.002, gpuLogo, -0.03, 0, 0.056));
@@ -316,9 +402,9 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     gpu.add(f.group);
     fans.push({ rotor: f.rotor, speed: 0, max: 22 });
   });
-  addPart('gpu', gpu, pose(0.06, 0.034, 0.64), { pos: onBoard(0.005, -0.087, 0.066), quat: new THREE.Quaternion() });
-  const gpuScrew = cylZ(0.003, 0.004, mat(C.silver), 0.214, 0.215, 0.058, 10);
-  gpuScrew.rotation.set(0, 0, Math.PI / 2);
+  addPart('gpu', gpu, pose(0.06, 0.034, 0.64), { pos: onBoard(0.013, -0.085, 0.0655), quat: new THREE.Quaternion() });
+  const gpuScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.004, 10), mat(C.silver));
+  gpuScrew.position.set(-0.217, 0.241, 0.038);
   gpuScrew.visible = false;
   pcCase.add(gpuScrew);
 
@@ -326,7 +412,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   const psu = new THREE.Group();
   psu.add(box(0.15, 0.086, 0.14, mat(C.psu)), box(0.08, 0.04, 0.001, mat(0xe2e8f0), 0, 0, 0.0705));
   addPart('psu', psu, pose(0.38, 0.043, 0.38, 0, 20 * DEG, 0), {
-    pos: new THREE.Vector3(0.13, 0.065, 0.0),
+    pos: new THREE.Vector3(-0.13, 0.065, 0.0),
     quat: new THREE.Quaternion()
   });
 
@@ -357,7 +443,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       id: 'board',
       label: 'マザーボード',
       twoHands: true,
-      insert: new THREE.Vector3(-0.03, 0, 0.16),
+      insert: new THREE.Vector3(0.016, 0, 0.16),
       after: {
         dur: 1.3,
         sounds: [0.1, 0.3, 0.5, 0.7, 0.9, 1.1].map((at) => [at, 'screw']),
@@ -417,7 +503,14 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       id: 'hdd',
       label: 'HDD',
       storage: true,
-      insert: new THREE.Vector3(0, 0, 0.17)
+      insert: new THREE.Vector3(0, 0, 0.19),
+      after: {
+        dur: 0.5,
+        sounds: [[0.42, 'click']],
+        run: (t) => {
+          hddLatch.rotation.x = Math.PI / 2 * (1 - ease(phase(t, 0, 0.42)));
+        }
+      }
     },
     {
       id: 'cooler',
@@ -466,8 +559,8 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
         run: (t) => {
           const k = phase(t, 0.35, 0.45);
           gpuScrew.visible = k > 0;
-          gpuScrew.rotation.x = k * 14;
-          gpuScrew.position.x = 0.214 + (1 - k) * 0.008;
+          gpuScrew.rotation.y = k * 14;
+          gpuScrew.position.y = 0.241 + (1 - k) * 0.008;
         }
       }
     },
@@ -627,7 +720,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     if (powerAnim >= 0) {
       powerAnim += dt;
       // 押して戻るボタン
-      powerButton.position.y = 0.48 - 0.003 * Math.sin(phase(powerAnim, 0.4, 0.25) * Math.PI);
+      powerButton.position.y = caseTopY - 0.003 * Math.sin(phase(powerAnim, 0.4, 0.25) * Math.PI);
       if (powerAnim > 1.2) {
         powerAnim = -1;
         result = { power: powered };
@@ -656,6 +749,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       p.object.quaternion.copy(p.home.quat);
     });
     lever.rotation.x = 0;
+    hddLatch.rotation.x = Math.PI / 2;
     RAM_X.forEach((_, i) => setLatches(i, 0));
     driver.visible = false;
     [...boardScrews, ...coolerScrews, ssdScrew, gpuScrew].forEach((s) => {
@@ -697,6 +791,6 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       return installed.size;
     },
     // ケースの占める範囲（当たり判定用、ローカル座標）
-    footprint: { minX: -0.23, maxX: 0.23, minZ: -0.12, maxZ: 0.12 }
+    footprint: { minX: -0.23, maxX: 0.23, minZ: -0.12, maxZ: 0.12, topY: caseTopY }
   };
 }
