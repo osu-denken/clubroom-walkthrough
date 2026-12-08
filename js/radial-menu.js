@@ -1,4 +1,10 @@
-import { availableExpressions, getActiveExpression, setExpression } from '../avatar-loader.js';
+import {
+  availableAvatarParts,
+  availableExpressions,
+  getActiveExpression,
+  setExpression,
+  toggleAvatarPart
+} from '../avatar-loader.js';
 import { VIEW, createElement } from './util.js';
 import { renderer } from './scene.js';
 import {
@@ -38,13 +44,19 @@ document.body.appendChild(radialEl);
 // 階層ごとの項目。children は開くたびに作る（アバターや状態で中身が変わるため）
 const RADIAL_ROOT = {
   label: 'メニュー',
-  children: () => [
-    { label: '表情', icon: 'face-smile', children: expressionItems },
-    { label: 'エモート', icon: 'hand', children: emoteItems },
-    { label: '速度', icon: 'person-running', children: speedItems },
-    { label: '視点', icon: 'video', children: viewItems },
-    { label: 'その他', icon: 'gear', page: '1 / 2', children: otherItems }
-  ]
+  children: () => {
+    const items = [
+      { label: '表情', icon: 'face-smile', children: expressionItems },
+      { label: 'エモート', icon: 'hand', children: emoteItems },
+      { label: '速度', icon: 'person-running', children: speedItems },
+      { label: '視点', icon: 'video', children: viewItems }
+    ];
+    if (availableAvatarParts().length) {
+      items.push({ label: 'アバター', icon: 'user-gear', children: avatarItems });
+    }
+    items.push({ label: 'その他', icon: 'gear', page: '1 / 2', children: otherItems });
+    return items;
+  }
 };
 // メニューのアイコン（Font Awesome の名前から fa- を除いたもの）
 const EXPRESSION_ICONS = {
@@ -102,6 +114,45 @@ function viewItems() {
     })),
     { label: '写真モード', icon: 'camera', run: togglePhotoMode }
   ];
+}
+function avatarItems() {
+  const parts = availableAvatarParts();
+  const pageSize = 6;
+  const pageCount = Math.ceil(parts.length / pageSize);
+  return [
+    {
+      label: 'パーツ表示',
+      icon: 'hat-cowboy',
+      page: `1 / ${pageCount}`,
+      children: () => avatarPartPage(0, pageCount, pageSize)
+    }
+  ];
+}
+function avatarPartPage(page, pageCount, pageSize) {
+  const parts = availableAvatarParts();
+  const items = parts.slice(page * pageSize, (page + 1) * pageSize).map((part) => ({
+    label: part.label,
+    icon: part.visible ? 'eye' : 'eye-slash',
+    active: part.visible,
+    run: () => toggleAvatarPart(part.index)
+  }));
+  if (page > 0) {
+    items.push({
+      label: '前のページ',
+      icon: 'chevron-left',
+      page: `${page} / ${pageCount}`,
+      children: () => avatarPartPage(page - 1, pageCount, pageSize)
+    });
+  }
+  if (page + 1 < pageCount) {
+    items.push({
+      label: '次のページ',
+      icon: 'chevron-right',
+      page: `${page + 2} / ${pageCount}`,
+      children: () => avatarPartPage(page + 1, pageCount, pageSize)
+    });
+  }
+  return items;
 }
 function otherItems() {
   return [

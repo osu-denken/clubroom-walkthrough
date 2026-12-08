@@ -41,6 +41,9 @@ screenEl.innerHTML = `
       <div data-pane="desktop" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(135deg,#e0e7ff,#f8fafc);color:#1e3a8a;">
         <div style="font-size:44px;font-weight:700;color:#475569;">大阪産業大学</div>
         <div style="font-size:84px;font-weight:800;">電子計算研究部</div>
+      </div>
+      <div data-pane="capture" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;background:#020617;">
+        <video data-screen-capture autoplay playsinline style="width:100%;height:100%;object-fit:contain;"></video>
       </div>`;
 screenFrame.appendChild(screenEl);
 
@@ -50,6 +53,7 @@ monitorBar.innerHTML = `
       <button data-tab="site">部のサイト</button>
       <button data-tab="code">コード</button>
       <button data-tab="desktop">デスクトップ</button>
+      <button data-screen-share>画面共有</button>
       <button data-newtab>モニター内で新しいタブ</button>
       <button data-fullscreen>全画面</button>
       <button data-close>戻る<span class="key-hint"> [ESC]</span></button>`;
@@ -59,6 +63,8 @@ document.body.appendChild(monitorBar);
   screenEl.addEventListener(ev, (e) => e.stopPropagation());
 });
 function setMonitorTab(tab) {
+  if (tab !== 'capture' && screenCaptureStream) stopScreenCapture(false);
+  activeMonitorTab = tab;
   const pane = tab === 'code' ? 'site' : tab;
   screenEl.querySelectorAll('[data-pane]').forEach((el) => {
     el.style.display = el.dataset.pane === pane ? 'flex' : 'none';
@@ -75,11 +81,49 @@ function setMonitorTab(tab) {
   updateMonitorTabButtons();
 }
 
+async function startScreenCapture() {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    showToast('このブラウザーでは画面共有を利用できません');
+    return;
+  }
+  previousMonitorTab = activeMonitorTab;
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    if (!monitorOpen) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    screenCaptureStream = stream;
+    captureVideo.srcObject = stream;
+    await captureVideo.play();
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => stopScreenCapture(true), { once: true });
+    setMonitorTab('capture');
+  } catch (error) {
+    if (screenCaptureStream) stopScreenCapture(false);
+    console.warn('画面共有を開始できませんでした', error);
+    showToast('画面共有を開始できませんでした。許可とブラウザー設定を確認してください');
+  }
+}
+
+function stopScreenCapture(restoreTab) {
+  const stream = screenCaptureStream;
+  if (!stream) return;
+  screenCaptureStream = null;
+  captureVideo.pause();
+  captureVideo.srcObject = null;
+  stream.getTracks().forEach((track) => track.stop());
+  if (restoreTab && monitorOpen && activeMonitorTab === 'capture') setMonitorTab(previousMonitorTab);
+  else updateMonitorTabButtons();
+}
+
 // ------------------------------------------
 // モニター内の小さなブラウザ（タブ・アドレス欄）
 // ------------------------------------------
 const browserTabsEl = screenEl.querySelector('[data-browser-tabs]');
 const browserViewsEl = screenEl.querySelector('[data-browser-views]');
+const captureVideo = screenEl.querySelector('[data-screen-capture]');
+captureVideo.muted = true;
+const screenShareButton = monitorBar.querySelector('[data-screen-share]');
 const addressForm = screenEl.querySelector('[data-browser-address]');
 const zoomOutButton = addressForm.querySelector('[data-browser-zoom-out]');
 const zoomInButton = addressForm.querySelector('[data-browser-zoom-in]');
@@ -90,15 +134,21 @@ const MAX_ZOOM = 300;
 const ZOOM_STEP = 10;
 const browserTabs = [];
 let activeBrowserTab = null;
+let activeMonitorTab = 'site';
+let previousMonitorTab = 'site';
+let screenCaptureStream = null;
 
 function updateMonitorTabButtons() {
   const desktopVisible = screenEl.querySelector('[data-pane="desktop"]').style.display !== 'none';
   const editorActive = activeBrowserTab?.url === CODE_URL;
   openEditorLink.hidden = !editorActive;
-  const tab = desktopVisible ? 'desktop' : editorActive ? 'code' : 'site';
+  const captureVisible = screenEl.querySelector('[data-pane="capture"]').style.display !== 'none';
+  const tab = captureVisible ? 'capture' : desktopVisible ? 'desktop' : editorActive ? 'code' : 'site';
   monitorBar.querySelectorAll('[data-tab]').forEach((button) => {
     button.style.background = button.dataset.tab === tab ? '#2563eb' : '#334155';
   });
+  screenShareButton.textContent = captureVisible ? '共有を終了' : '画面共有';
+  screenShareButton.style.background = captureVisible ? '#2563eb' : '#334155';
 }
 
 function updateBrowserZoom() {
@@ -295,6 +345,10 @@ screenEl.addEventListener('keyup', (e) => e.stopPropagation());
 monitorBar
   .querySelectorAll('[data-tab]')
   .forEach((b) => b.addEventListener('click', () => setMonitorTab(b.dataset.tab)));
+screenShareButton.addEventListener('click', () => {
+  if (screenCaptureStream) stopScreenCapture(true);
+  else void startScreenCapture();
+});
 monitorBar.querySelector('[data-close]').addEventListener('click', () => closeMonitor());
 // 全画面: タブとアドレス欄を隠し、ページをモニター画面いっぱいに表示する
 export let monitorFullscreen = false;
@@ -491,6 +545,7 @@ export function closeMonitor() {
   // ページがモニター内だけで全画面になっているときは、離れてもそのまま映しておく
   if (monitorFullscreen && (shrunkTab || !fullscreenByPage)) setMonitorFullscreen(false);
   focusRoom();
+  stopScreenCapture(false);
   screenFrame.classList.remove('is-focused');
   pageFocused = false;
   monitorOpen = false;

@@ -99,9 +99,23 @@ export let currentVrm = null;
 export let riggedBones = null;
 export let browOverlays = [];
 export let avatarHeight = 1.56;
+let avatarParts = [];
 let loadedTexturePool = [];
 let clothTextureIndex = 0;
 let clothMaterialTargets = [];
+
+const AVATAR_PART_NAME_RE =
+  /hat|cap|helmet|headwear|hood|glasses|sunglasses|mask|earring|accessor|ribbon|bow|hairpin|crown|wing|tail|horn|halo|backpack|bag|scarf|coat|jacket|cape|skirt|dress|shoe|boot|glove|sock|outfit|clothing|帽子|眼鏡|メガネ|めがね|マスク|耳飾|ピアス|アクセ|リボン|髪飾|王冠|翼|羽|しっぽ|尻尾|角|バッグ|鞄|マフラー|コート|ジャケット|ケープ|スカート|ドレス|靴|ブーツ|手袋|靴下|衣装/i;
+
+export function availableAvatarParts() {
+  return avatarParts.map(({ node, label }, index) => ({ index, label, visible: node.visible }));
+}
+
+export function toggleAvatarPart(index) {
+  const part = avatarParts[index];
+  if (!part) return;
+  part.node.visible = !part.node.visible;
+}
 
 const avatarNameLabel = document.getElementById('avatar-name-label');
 const btnResetAvatar = document.getElementById('btn-reset-avatar');
@@ -138,6 +152,7 @@ function clearCustomModel() {
   staleObjectUrls = [];
   riggedBones = null;
   browOverlays = [];
+  avatarParts = [];
   loadedTexturePool = [];
   clothMaterialTargets = [];
   clothTextureIndex = 0;
@@ -1753,6 +1768,28 @@ function logAvatarMeshes(model) {
   debugLog('meshes', { list });
 }
 
+function collectAvatarParts(model) {
+  const candidates = [];
+  model.traverse((node) => {
+    if (!node.name || !AVATAR_PART_NAME_RE.test(node.name) || !node.visible) return;
+    let hasMesh = false;
+    node.traverse((child) => {
+      if (child.isMesh && child.visible && !child.userData.isBrowOverlay) hasMesh = true;
+    });
+    if (!hasMesh) return;
+    for (let parent = node.parent; parent && parent !== model; parent = parent.parent) {
+      if (candidates.some((candidate) => candidate.node === parent)) return;
+    }
+    candidates.push({ node, label: node.name });
+  });
+  const labelCounts = new Map();
+  avatarParts = candidates.map(({ node, label }) => {
+    const count = (labelCounts.get(label) || 0) + 1;
+    labelCounts.set(label, count);
+    return { node, label: count === 1 ? label : `${label} (${count})` };
+  });
+}
+
 // SkinnedMeshのボーン変形を含めた実際のワールド表示サイズから身長 AVATAR_HEIGHT・足元Y=0へ正規化
 const AVATAR_HEIGHT = 1.56;
 function normalizeAvatarSize(wrapper, model) {
@@ -1890,6 +1927,7 @@ async function mountLoadedAvatar(
   playerGroup.add(currentAvatarRoot);
   centerVrmHairSprings(vrmInstance);
   collectExpressions(wrapper, vrmInstance, fileName);
+  collectAvatarParts(model);
   avatarHeight = AVATAR_HEIGHT;
   avatarNameLabel.textContent = fileName;
   btnResetAvatar.classList.remove('hidden');
