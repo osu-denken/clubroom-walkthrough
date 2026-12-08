@@ -37,6 +37,9 @@ export function setSprintHeld(v) {
 }
 const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
 window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.code === 'KeyW') e.preventDefault();
+}, true);
+window.addEventListener('keydown', (e) => {
   if (pcSelectionOpen || (uiModal && !photoMode) || isTyping(e)) return;
   if (isMovementKey(e.code) || e.code === 'Space' || (!photoMode && matchesBinding(e.code, bindings.sprint))) {
     e.preventDefault();
@@ -128,11 +131,9 @@ export const sprintKeyHeld = () => bindingHeld('sprint');
 // マウスドラッグ＆ポインターロック視点操作
 const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）
 const LOOK_SENSITIVITY_DRAG = 0.0055; // ドラッグ・タッチ操作中
-const PITCH_MIN = -1.15; // 見上げる限度
-const PITCH_MAX = 1.25; // 見下ろす限度
 function rotateLook(dx, dy, sensitivity) {
   setCamYaw(camYaw - dx * sensitivity);
-  setCamPitch(THREE.MathUtils.clamp(camPitch + dy * sensitivity, PITCH_MIN, PITCH_MAX));
+  setCamPitch(camPitch + dy * sensitivity);
 }
 const canvas = renderer.domElement;
 const hasTouch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
@@ -229,6 +230,11 @@ window.addEventListener('pointermove', (e) => {
   rotateLook(e.clientX - lastPointerX, e.clientY - lastPointerY, LOOK_SENSITIVITY_DRAG);
   lastPointerX = e.clientX;
   lastPointerY = e.clientY;
+});
+window.addEventListener('pointerout', (e) => {
+  if (e.pointerType === 'mouse' && !e.relatedTarget) {
+    document.body.classList.remove('top-bar-visible');
+  }
 });
 for (const event of ['pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(event, (e) => {

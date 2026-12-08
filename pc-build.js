@@ -505,9 +505,9 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     ...[
       ['ram1', 1],
       ['ram2', 3]
-    ].map(([id, slot], i) => ({
+    ].map(([id, slot]) => ({
       id,
-      label: `メモリ（${i + 1}枚目）`,
+      label: 'メモリ',
       requires: 'board',
       insert: new THREE.Vector3(0, 0, 0.07),
       press: 0.003,
@@ -629,8 +629,10 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   const durationOf = (s) => (s.before ? s.before.dur : 0) + holdEnd(s) + (s.after ? s.after.dur : 0);
 
   const installed = new Set();
+  const memorySteps = steps.filter((s) => s.id === 'ram1' || s.id === 'ram2');
   const canPower = () =>
-    steps.every((s) => hasPart(s.id) && (s.storage || installed.has(s.id))) &&
+    steps.every((s) => memorySteps.includes(s) || (hasPart(s.id) && (s.storage || installed.has(s.id)))) &&
+    memorySteps.some((s) => installed.has(s.id)) &&
     steps.some((s) => s.storage && installed.has(s.id));
   const remaining = () => steps.filter((s) => !installed.has(s.id) && hasPart(s.id));
   let current = null; // { step, t, path, played }
@@ -833,7 +835,12 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       return powered;
     },
     get unfoundParts() {
-      return steps.filter((s) => !installed.has(s.id) && !hasPart(s.id)).map((s) => s.label);
+      const hasInstalledMemory = memorySteps.some((part) => installed.has(part.id));
+      return steps
+        .filter(
+          (s) => !installed.has(s.id) && !hasPart(s.id) && !(memorySteps.includes(s) && hasInstalledMemory)
+        )
+        .map((s) => s.label);
     },
     get remainingParts() {
       return remaining().map((s) => ({ id: s.id, label: s.label, needs: missingPart(s), object: s.part.object }));

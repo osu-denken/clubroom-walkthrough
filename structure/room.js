@@ -230,6 +230,7 @@ const ceilMesh = new THREE.Mesh(
 ceilMesh.rotation.x = Math.PI / 2;
 ceilMesh.position.y = ROOM_H;
 roomGroup.add(ceilMesh);
+export const roomSurfaces = { floor: floorMesh, ceiling: ceilMesh };
 
 export const wallSides = {
   left: new THREE.Group(),

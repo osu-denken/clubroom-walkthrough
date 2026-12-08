@@ -4,7 +4,18 @@ import { corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { isInCorridor, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
 import { firstPersonActionFocus, firstPersonActionFocusWeight, firstPersonHands, proneFloorLift } from './pose.js';
-import { entranceGroup, wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../structure/room.js';
+import { corridorSurfaces } from '../structure/corridor.js';
+import {
+  roomSurfaces,
+  entranceGroup,
+  wallSides,
+  ROOM_H,
+  ROOM_Z_OFFSET,
+  halfW,
+  halfD,
+  worldMinZ,
+  worldMaxZ
+} from '../structure/room.js';
 import { renderAvatarArms } from './first-person.js';
 import { VIEW, showToast } from './util.js';
 import { camera, playerGroup, renderer } from './scene.js';
@@ -72,9 +83,14 @@ export let camYaw = Math.PI;
 export function setCamYaw(v) {
   return (camYaw = v);
 } // 部屋の奥(-Z)を見る初期向き
+const FIRST_PERSON_PITCH_MIN = -1.15;
+const FIRST_PERSON_PITCH_MAX = 1.25;
+const THIRD_PERSON_PITCH_LIMIT = Math.PI / 2 - 0.02;
 export let camPitch = 0.08;
 export function setCamPitch(v) {
-  return (camPitch = v);
+  const min = viewMode === VIEW.THIRD ? -THIRD_PERSON_PITCH_LIMIT : FIRST_PERSON_PITCH_MIN;
+  const max = viewMode === VIEW.THIRD ? THIRD_PERSON_PITCH_LIMIT : FIRST_PERSON_PITCH_MAX;
+  return (camPitch = THREE.MathUtils.clamp(v, min, max));
 }
 let camDist = 2.45;
 
@@ -92,6 +108,7 @@ export function setViewMode(mode) {
   if (currentAvatarRoot) {
     currentAvatarRoot.visible = mode !== VIEW.FIRST;
   }
+  setCamPitch(camPitch);
 }
 export function cycleViewMode() {
   setViewMode((viewMode % 3) + 1);
@@ -137,6 +154,13 @@ export function updateWallCutaway(camPos) {
   wallSides.front.visible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
   entranceGroup.visible = wallSides.front.visible;
   wallSides.back.visible = camPos.z > worldMinZ;
+  const aboveCeiling = camPos.y > ROOM_H;
+  const belowFloor = camPos.y < 0;
+  // 視点に近い面だけを外し、反対側の床や天井は残す。
+  roomSurfaces.floor.visible = !belowFloor;
+  corridorSurfaces.floor.visible = !belowFloor;
+  roomSurfaces.ceiling.visible = !aboveCeiling;
+  corridorSurfaces.ceiling.visible = !aboveCeiling;
 }
 function clampCamera(camPos) {
   camPos.x = THREE.MathUtils.clamp(
@@ -208,7 +232,7 @@ function updateThirdPersonCamera(headPos) {
   const targetY = playerGroup.position.y + photoLift + avatarHeight * THREE.MathUtils.lerp(0.68, 0.9, near);
   tmpCamPos.set(
     headPos.x - Math.sin(camYaw) * horizDist,
-    THREE.MathUtils.clamp(targetY + 0.25 * (1 - near) + vertOffset, 0.2, ROOM_H - 0.22),
+    targetY + 0.25 * (1 - near) + vertOffset,
     headPos.z - Math.cos(camYaw) * horizDist
   );
   clampCamera(tmpCamPos);

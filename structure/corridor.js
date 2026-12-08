@@ -54,6 +54,7 @@ const corridorCeil = new THREE.Mesh(
 corridorCeil.rotation.x = Math.PI / 2;
 corridorCeil.position.set(0, ROOM_H, corrCenterZ);
 corridorGroup.add(corridorCeil);
+export const corridorSurfaces = { floor: corridorFloor, ceiling: corridorCeil };
 
 // 廊下北側壁（部室8ドア面）
 const corrLeftSpan = doorCenterX - doorWidth / 2 + halfCorrL;
