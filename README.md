@@ -89,7 +89,7 @@ Freesound の CC0 素材からゲーム内の動作に合わせて音を切り�
 | 足音 | [Walking on Tile Floor.wav](https://freesound.org/people/Flem0527/sounds/630020/)（Flem0527） |
 | ラッチ・スイッチ | [Mouse Click](https://freesound.org/people/HunteR4708/sounds/256455/)（HunteR4708） |
 | ねじ締め | [Tools Ratchet.wav](https://freesound.org/people/CapsLok/sounds/181634/)（CapsLok） |
-| パーツを置く | [drop.wav](https://freesound.org/people/Krokulator/sounds/651287/)（Krokulator） |
+| パーツを置く | [PotDownSmall.wav](https://freesound.org/people/wobesound/sounds/488395/)（wobesound） |
 | PC の起動ビープ | [Computer Beep](https://freesound.org/people/phatcorns/sounds/250104/)（phatcorns） |
 | PC の起動音 | [PC boot-up close recording.](https://freesound.org/people/Sadiquecat/sounds/723152/)（Sadiquecat） |
 | 実績チャイム | [Short Success Sound Glockenspiel Treasure Video Game.mp3](https://freesound.org/people/FunWithSound/sounds/456965/)（FunWithSound） |

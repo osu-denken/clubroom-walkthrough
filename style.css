@@ -1029,6 +1029,7 @@ body.monitor-open > #action-buttons {
   }
 }
 .radial-center {
+  white-space: pre-line;
   z-index: 3;
   width: var(--radial-center);
   height: var(--radial-center);

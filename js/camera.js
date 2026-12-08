@@ -25,6 +25,19 @@ export function toggleBrowOverlay() {
   browOverlayEnabled = !browOverlayEnabled;
   showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
 }
+const FIRST_PERSON_HANDS_KEY = 'clubroom-walkthrough:first-person-hands';
+export let firstPersonHandsEnabled = false;
+try {
+  firstPersonHandsEnabled = localStorage.getItem(FIRST_PERSON_HANDS_KEY) === 'true';
+} catch {}
+
+export function toggleFirstPersonHands() {
+  firstPersonHandsEnabled = !firstPersonHandsEnabled;
+  try {
+    localStorage.setItem(FIRST_PERSON_HANDS_KEY, String(firstPersonHandsEnabled));
+  } catch {}
+  showToast(firstPersonHandsEnabled ? '一人称の手表示: オン' : '一人称の手表示: オフ');
+}
 // 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
 export function updateBrowOverlays() {
   if (browOverlays.length === 0) return;
@@ -145,7 +158,7 @@ const actionDirection = new THREE.Vector3();
 
 export function renderRoom(scene, renderCamera) {
   const render = () => renderer.render(scene, renderCamera);
-  if (viewMode === VIEW.FIRST && renderCamera === camera && !monitorOpen) {
+  if (firstPersonHandsEnabled && viewMode === VIEW.FIRST && renderCamera === camera && !monitorOpen) {
     return renderAvatarArms(render, firstPersonHands);
   }
   return render();

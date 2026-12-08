@@ -195,8 +195,9 @@ window.addEventListener('pointerdown', (e) => {
   runAction();
 }, true);
 window.addEventListener('contextmenu', (e) => {
-  if (isRoomClick(e)) e.preventDefault();
-});
+  // 選択画面を開いた右クリックは、パーツ選択側に contextmenu が届くことがある。
+  if (pcSelectionOpen || isRoomClick(e)) e.preventDefault();
+}, true);
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   const allowLook = !monitorOpen && !pcSelectionOpen && !radial.open;

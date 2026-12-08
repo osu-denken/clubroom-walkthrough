@@ -109,7 +109,8 @@ export function initCollectibles() {
     missingPcParts.add(pcPart);
     addCollectible({ ...slot, id: 'pc-' + pcPart, pcPart, name }, model);
   });
-  actionTargets.splice(1, 0, ...COLLECTIBLES.map(collectibleAction));
+  collectibleActions.push(...COLLECTIBLES.map(collectibleAction));
+  actionTargets.splice(1, 0, ...collectibleActions);
 }
 export function updateCollectibles(t) {
   COLLECTIBLES.forEach((c, i) => {
@@ -134,23 +135,31 @@ function collectItem(c) {
   playEmote('pickup', {
     duration: PICKUP_DURATION,
     showHands: true,
+    allowProne: true,
     viewTarget: () => pickupPosition,
     viewWeight: (t) => 1 - THREE.MathUtils.smoothstep(t, PICKUP_GRAB, PICKUP_GRAB + 0.33),
     // 腕をアイテムへまっすぐ伸ばし、掴んだら肘を曲げて胸の前へ引き寄せる
     aim: (t) => {
       // 掴むまでは元の位置へ向ける（掴んだ後はアイテムが手元へ動くため）
-      const reach = pickupReachDir(c, t < PICKUP_GRAB);
       const pull = THREE.MathUtils.smoothstep(t, PICKUP_GRAB + 0.1, PICKUP_GRAB + 0.5);
+      const rightPalm = lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull);
+      if (isProne()) {
+        const hand = (riggedBones || defaultAvatarParts)?.rightHand;
+        if (!hand) return { rightTarget: pickupPosition, rightPalm };
+        hand.getWorldPosition(handTarget);
+        return { rightTarget: handTarget.lerp(pickupPosition, 1 - pull), rightPalm };
+      }
       if (viewMode === VIEW.FIRST) {
         const closeTarget = foregroundHandTarget(handTarget, 'right');
         const rightTarget = closeTarget.lerp(pickupPosition, 1 - pull);
-        return { rightTarget, rightPalm: lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull) };
+        return { rightTarget, rightPalm };
       }
+      const reach = pickupReachDir(c, t < PICKUP_GRAB);
       return {
         rightUpper: lerpDir(reach, [-0.25, -0.75, 0.35], pull),
         rightLower: lerpDir(reach, [0.45, 0.55, 0.7], pull),
         // 掴むときは手のひらを下（アイテム側）へ向ける
-        rightPalm: lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull)
+        rightPalm
       };
     },
     face: { x: c.group.position.x, z: c.group.position.z },
@@ -254,6 +263,30 @@ export function hideInspect() {
 // 近くで実行できる操作を1つ選ぶ（近いものを優先し、アイテムは少し優先する）
 const ACTION_RANGE = 1.0;
 const SEATED_REACH = 0.9; // 座ったまま手が届く距離（m）
+const pickupShoulder = new THREE.Vector3();
+const pickupWorldPosition = new THREE.Vector3();
+const collectibleActions = [];
+function findNearbyPickup(prone) {
+  const rig = riggedBones || defaultAvatarParts;
+  const shoulder = rig?.rightUpperArm?.bone;
+  if (prone) {
+    if (shoulder) shoulder.getWorldPosition(pickupShoulder);
+    else pickupShoulder.set(playerGroup.position.x, playerGroup.position.y + 0.24, playerGroup.position.z);
+  }
+  let best = null;
+  let bestDistance = prone ? avatarHeight * 0.47 : SEATED_REACH;
+  for (const action of collectibleActions) {
+    if (!action.available()) continue;
+    const distance = prone
+      ? pickupShoulder.distanceTo(action.target.group.getWorldPosition(pickupWorldPosition))
+      : distToPlayer(action.target) - action.margin;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = action;
+    }
+  }
+  return best;
+}
 // 右クリックで実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
 // margin は物の大きさの分だけ距離を縮める値で、同じ距離なら先に並んだ候補を優先する
 // PC の組み立て（案内の文言は進み具合で変わる）
@@ -310,17 +343,18 @@ const actionTargets = [
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
-  if (isProne() || isUsingDoor() || buildState.phase !== 'none') return null;
+  if (isUsingDoor() || buildState.phase !== 'none') return null;
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (isInCorridor()) return null;
+  if (isProne()) return findNearbyPickup(true);
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
   if (sitState.active && sitState.phase !== 'seated') return null;
   const reach = sitState.active ? SEATED_REACH : ACTION_RANGE;
   if (photoMode && distToPlayer(PC_ACTION.target) - PC_ACTION.margin < reach) {
     return PC_ACTION.available() ? PC_ACTION : null;
   }
-  // モニターのある席では、モニターを優先する
-  if (sitState.active && sitState.seat.hasMonitor) return MONITOR_ACTION;
+  // モニター席でも、近くのアイテムを拾ってからモニターを開ける。
+  if (sitState.active && sitState.seat.hasMonitor) return findNearbyPickup(false) || MONITOR_ACTION;
   let best = null;
   let bestD = reach;
   for (const action of actionTargets) {

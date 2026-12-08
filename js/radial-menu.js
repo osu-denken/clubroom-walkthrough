@@ -1,7 +1,15 @@
 import { availableExpressions, getActiveExpression, setExpression } from '../avatar-loader.js';
 import { VIEW, createElement } from './util.js';
 import { renderer } from './scene.js';
-import { VIEW_LABELS, browOverlayEnabled, setViewMode, toggleBrowOverlay, viewMode } from './camera.js';
+import {
+  VIEW_LABELS,
+  browOverlayEnabled,
+  firstPersonHandsEnabled,
+  setViewMode,
+  toggleBrowOverlay,
+  toggleFirstPersonHands,
+  viewMode
+} from './camera.js';
 import { confirmItemReset, helpCard, isMovementKey, openKeySettings, requestLookLock, toggleInventory } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';
@@ -35,7 +43,7 @@ const RADIAL_ROOT = {
     { label: 'エモート', icon: 'hand', children: emoteItems },
     { label: '速度', icon: 'person-running', children: speedItems },
     { label: '視点', icon: 'video', children: viewItems },
-    { label: 'その他', icon: 'gear', children: otherItems }
+    { label: 'その他', icon: 'gear', page: '1 / 2', children: otherItems }
   ]
 };
 // メニューのアイコン（Font Awesome の名前から fa- を除いたもの）
@@ -106,6 +114,12 @@ function otherItems() {
     { label: 'キー設定', icon: 'keyboard', run: openKeySettings, dialog: true },
     { label: 'インベントリ', icon: 'box', run: toggleInventory, dialog: true },
     { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
+    { label: '一人称の手表示', icon: 'hand', active: firstPersonHandsEnabled, run: toggleFirstPersonHands },
+    { label: '次のページ', icon: 'chevron-right', page: '2 / 2', children: otherPageTwoItems }
+  ];
+}
+function otherPageTwoItems() {
+  return [
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
     { label: 'アイテムをリセット', icon: 'box-open', run: () => resetCollectibles(confirmItemReset), dialog: true },
@@ -118,6 +132,8 @@ function radialLevel() {
 }
 function renderRadial() {
   const level = radialLevel();
+  radial.cursor = { x: 0, y: 0 };
+  radialCursor.style.transform = 'translate(-50%, -50%)';
   radial.items = level.children();
   radial.hover = -1;
   const span = 360 / radial.items.length;
@@ -140,8 +156,9 @@ function renderRadial() {
       return el;
     })
   );
-  radialCenter.textContent = radial.path.length > 1 ? '戻る' : '閉じる';
-  radialCenter.title = level.label;
+  const backLabel = radial.path.length > 1 ? '戻る' : '閉じる';
+  radialCenter.textContent = level.page ? backLabel + '\n' + level.page : backLabel;
+  radialCenter.title = level.page ? 'その他 ' + level.page : level.label;
   setRadialHover(-1);
 }
 function setRadialHover(i) {
@@ -162,8 +179,6 @@ function openRadialMenu() {
   if (radial.relock) document.exitPointerLock();
   radial.open = true;
   radial.path = [RADIAL_ROOT];
-  radial.cursor = { x: 0, y: 0 };
-  radialCursor.style.transform = 'translate(-50%, -50%)';
   renderRadial();
   radialEl.inert = false;
   radialEl.classList.add('is-open');
@@ -191,7 +206,6 @@ function chooseRadialItem(i) {
   if (!item || item.disabled) return;
   if (item.children) {
     radial.path.push(item);
-    radial.cursor = { x: 0, y: 0 };
     renderRadial();
     return;
   }

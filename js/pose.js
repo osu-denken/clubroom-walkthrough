@@ -181,7 +181,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
     - hipY * Math.cos(tilt);
   currentAvatarRoot.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
-  if (!proneAmt && !isFirstPersonSwing()) applyEmoteAim(rig);
+  if ((!proneAmt || emoteState.def?.allowProne) && !isFirstPersonSwing()) applyEmoteAim(rig);
 }
 
 const floorSampleCache = new WeakMap();
@@ -461,7 +461,7 @@ export function updateEmote(dt) {
   emoteState.t += dt;
   const { duration, face, blendTime = 0.25 } = emoteState.def;
   // face があれば、その位置の方へ体を向ける（座っているときと、歩いているときは向かない）
-  if (face && !sitState.active && walkBlend < 0.1) {
+  if (face && !sitState.active && proneBlend === 0 && walkBlend < 0.1) {
     const yaw = Math.atan2(face.x - playerGroup.position.x, face.z - playerGroup.position.z);
     playerGroup.rotation.y += wrapAngle(yaw - playerGroup.rotation.y) * Math.min(1, dt * 10);
   }
