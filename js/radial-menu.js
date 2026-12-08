@@ -1,9 +1,11 @@
 import {
   availableAvatarParts,
   availableExpressions,
+  autoBlinkEnabled,
   getActiveExpression,
   setExpression,
-  toggleAvatarPart
+  toggleAvatarPart,
+  toggleAutoBlink
 } from '../avatar-loader.js';
 import { VIEW, createElement } from './util.js';
 import { renderer } from './scene.js';
@@ -172,6 +174,7 @@ function otherItems() {
 function otherPageTwoItems() {
   return [
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
+    { label: '自動まばたき', icon: 'eye', active: autoBlinkEnabled, run: toggleAutoBlink },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
     {
       label: gameKeyboardLocked ? '全画面を終了' : '全画面（Ctrl対応）',

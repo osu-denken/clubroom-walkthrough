@@ -100,6 +100,7 @@ export let riggedBones = null;
 export let browOverlays = [];
 export let avatarHeight = 1.56;
 let avatarParts = [];
+let pendingAvatarPartSettings = null;
 let loadedTexturePool = [];
 let clothTextureIndex = 0;
 let clothMaterialTargets = [];
@@ -108,13 +109,14 @@ const AVATAR_PART_NAME_RE =
   /hat|cap|helmet|headwear|hood|glasses|sunglasses|mask|earring|accessor|ribbon|bow|hairpin|crown|wing|tail|horn|halo|backpack|bag|scarf|coat|jacket|cape|skirt|dress|shoe|boot|glove|sock|outfit|clothing|帽子|眼鏡|メガネ|めがね|マスク|耳飾|ピアス|アクセ|リボン|髪飾|王冠|翼|羽|しっぽ|尻尾|角|バッグ|鞄|マフラー|コート|ジャケット|ケープ|スカート|ドレス|靴|ブーツ|手袋|靴下|衣装/i;
 
 export function availableAvatarParts() {
-  return avatarParts.map(({ node, label }, index) => ({ index, label, visible: node.visible }));
+  return avatarParts.map(({ target, label }, index) => ({ index, label, visible: target.visible }));
 }
 
 export function toggleAvatarPart(index) {
   const part = avatarParts[index];
   if (!part) return;
-  part.node.visible = !part.node.visible;
+  part.target.visible = !part.target.visible;
+  persistAvatarPartSettings().catch((e) => console.warn('アバターパーツ設定の保管に失敗しました', e));
 }
 
 const avatarNameLabel = document.getElementById('avatar-name-label');
@@ -313,6 +315,7 @@ const AVATAR_DB = 'clubroom-walkthrough';
 const AVATAR_STORE = 'avatar';
 const AVATAR_COOKIE = 'clubroom_avatar_session';
 const AVATAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+let avatarSessionQueue = Promise.resolve();
 function openAvatarDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(AVATAR_DB, 1);
@@ -335,6 +338,13 @@ async function avatarDbRun(mode, fn) {
   }
 }
 const hasSessionCookie = () => document.cookie.split('; ').some((c) => c.startsWith(AVATAR_COOKIE + '='));
+function serializeAvatarPartSettings() {
+  return avatarParts.map(({ key, target }) => ({ key, visible: target.visible }));
+}
+function enqueueAvatarSessionWrite(write) {
+  avatarSessionQueue = avatarSessionQueue.catch(() => {}).then(write);
+  return avatarSessionQueue;
+}
 async function saveAvatarSession(fileEntries) {
   // 同じ名前・サイズ・GUID のファイルは1つにまとめる
   const seen = new Set();
@@ -346,9 +356,21 @@ async function saveAvatarSession(fileEntries) {
       return true;
     })
     .map((f) => ({ path: f.path, name: f.name, guid: f.guid, blob: f.blob }));
-  await avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries }, 'current'));
+  const parts = serializeAvatarPartSettings();
   // Expires を付けないセッション Cookie（ブラウザを閉じると消える）
   document.cookie = `${AVATAR_COOKIE}=1; path=/; SameSite=Lax`;
+  await enqueueAvatarSessionWrite(() =>
+    avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries, parts }, 'current'))
+  );
+}
+function persistAvatarPartSettings() {
+  if (!window.indexedDB || !hasSessionCookie()) return Promise.resolve();
+  const parts = serializeAvatarPartSettings();
+  return enqueueAvatarSessionWrite(async () => {
+    const saved = await avatarDbRun('readonly', (st) => st.get('current'));
+    if (!saved) return;
+    await avatarDbRun('readwrite', (st) => st.put({ ...saved, parts }, 'current'));
+  });
 }
 function clearAvatarSession() {
   document.cookie = `${AVATAR_COOKIE}=; path=/; max-age=0`;
@@ -367,6 +389,7 @@ export async function restoreAvatarSession() {
       return;
     }
     if (isLoadingAvatar) return;
+    pendingAvatarPartSettings = Array.isArray(saved.parts) ? saved.parts : [];
     isLoadingAvatar = true;
     loadingUI.show();
     loadingUI.set('images', 0, '前回のアバターを復元しています');
@@ -374,6 +397,7 @@ export async function restoreAvatarSession() {
     try {
       await loadAvatarEntries(saved.entries, true);
     } finally {
+      pendingAvatarPartSettings = null;
       isLoadingAvatar = false;
       loadingUI.hide();
     }
@@ -1180,11 +1204,27 @@ const EXPRESSION_PRESETS = [
   { id: 'sad', label: '悲しみ', vrm: 'sad', pattern: /悲|困|泣|sad|sorrow|cry|komari/i },
   { id: 'surprised', label: '驚き', vrm: 'surprised', pattern: /驚|びっくり|ビックリ|surprise|odoroki/i },
   { id: 'wink', label: 'ウィンク', vrm: 'blinkLeft', pattern: /ウィンク|ｳｨﾝｸ|wink/i, single: true },
-  { id: 'blink', label: '目を閉じる', vrm: 'blink', pattern: /まばたき|瞬き|blink|eyes?_?close/i },
+  {
+    id: 'blink',
+    label: '目を閉じる',
+    vrm: 'blink',
+    pattern: /まばたき|瞬き|まぶた|瞼|目閉じ|閉じ目|blink|eyes?.*close|close.*eyes?/i
+  },
   { id: 'jito', label: 'ジト目', vrm: 'relaxed', pattern: /じと|ジト|jito|半目/i }
 ];
 const SIDED_MORPH = /([_.\s-](l|r|left|right)$)|左|右/i;
 const EXPRESSION_FADE = 12;
+const AUTO_BLINK_KEY = 'clubroom-walkthrough:auto-blink';
+const AUTO_BLINK_CLOSE_SECONDS = 0.075;
+const AUTO_BLINK_OPEN_SECONDS = 0.12;
+export let autoBlinkEnabled = true;
+try {
+  autoBlinkEnabled = localStorage.getItem(AUTO_BLINK_KEY) !== 'false';
+} catch {}
+let autoBlinkElapsed = null;
+let autoBlinkWeight = 0;
+const nextAutoBlinkDelay = () => 2.5 + Math.random() * 3.5;
+let autoBlinkDelay = nextAutoBlinkDelay();
 const NEMESIS_NAME = /nemesis|ネメシス/i;
 const NEMESIS_PRESET_NAMES = {
   joy: ['笑い', 'にこり'],
@@ -1209,6 +1249,9 @@ function collectExpressions(root, vrmInstance, fileName = '') {
   expressionTargets = new Map();
   expressionWeights.clear();
   activeExpression = null;
+  autoBlinkElapsed = null;
+  autoBlinkWeight = 0;
+  autoBlinkDelay = nextAutoBlinkDelay();
   expressionVrm = vrmInstance;
   if (!root) return;
   if (vrmInstance && vrmInstance.expressionManager) {
@@ -1270,19 +1313,59 @@ export function setExpression(id) {
   activeExpression = id === activeExpression ? null : id;
 }
 
+export function toggleAutoBlink() {
+  autoBlinkEnabled = !autoBlinkEnabled;
+  autoBlinkElapsed = null;
+  autoBlinkWeight = 0;
+  autoBlinkDelay = nextAutoBlinkDelay();
+  try {
+    localStorage.setItem(AUTO_BLINK_KEY, String(autoBlinkEnabled));
+  } catch {}
+  showToast(autoBlinkEnabled ? '自動まばたき: オン' : '自動まばたき: オフ');
+}
+
+function updateAutoBlink(dt) {
+  if (!autoBlinkEnabled || !expressionTargets.has('blink')) {
+    autoBlinkElapsed = null;
+    autoBlinkWeight = 0;
+    return 0;
+  }
+  if (autoBlinkElapsed === null) {
+    autoBlinkDelay -= dt;
+    if (autoBlinkDelay > 0) return 0;
+    autoBlinkElapsed = 0;
+  }
+  autoBlinkElapsed += dt;
+  if (autoBlinkElapsed < AUTO_BLINK_CLOSE_SECONDS) {
+    autoBlinkWeight = THREE.MathUtils.smoothstep(autoBlinkElapsed / AUTO_BLINK_CLOSE_SECONDS, 0, 1);
+    return autoBlinkWeight;
+  }
+  const openingElapsed = autoBlinkElapsed - AUTO_BLINK_CLOSE_SECONDS;
+  if (openingElapsed < AUTO_BLINK_OPEN_SECONDS) {
+    autoBlinkWeight = 1 - THREE.MathUtils.smoothstep(openingElapsed / AUTO_BLINK_OPEN_SECONDS, 0, 1);
+    return autoBlinkWeight;
+  }
+  autoBlinkElapsed = null;
+  autoBlinkWeight = 0;
+  autoBlinkDelay = Math.random() < 0.12 ? 0.2 + Math.random() * 0.18 : nextAutoBlinkDelay();
+  return 0;
+}
+
 // 表情を滑らかに切り替える（毎フレーム呼ぶ）
 export function updateExpression(dt) {
   if (expressionTargets.size === 0) return;
+  const automaticBlink = updateAutoBlink(dt);
   // 同じシェイプキーを複数の表情が使う場合は、大きいほうの重みを使う
   const values = new Map();
   expressionTargets.forEach((targets, id) => {
-    const w = THREE.MathUtils.damp(
+    const manualWeight = THREE.MathUtils.damp(
       expressionWeights.get(id) || 0,
       id === activeExpression ? 1 : 0,
       EXPRESSION_FADE,
       dt
     );
-    expressionWeights.set(id, w);
+    expressionWeights.set(id, manualWeight);
+    const w = id === 'blink' ? Math.max(manualWeight, automaticBlink) : manualWeight;
     if (typeof targets === 'string') {
       expressionVrm.expressionManager.setValue(targets, w);
       return;
@@ -1768,26 +1851,75 @@ function logAvatarMeshes(model) {
   debugLog('meshes', { list });
 }
 
+function avatarNodeKey(node, model) {
+  const path = [];
+  for (let current = node; current && current !== model; current = current.parent) {
+    const siblings = current.parent ? current.parent.children.filter((child) => child.name === current.name) : [];
+    path.unshift(`${current.name || current.type}[${siblings.indexOf(current)}]`);
+  }
+  return path.join('/');
+}
+
 function collectAvatarParts(model) {
   const candidates = [];
-  model.traverse((node) => {
-    if (!node.name || !AVATAR_PART_NAME_RE.test(node.name) || !node.visible) return;
-    let hasMesh = false;
+  const groupedNodes = new Set();
+  const addCandidate = (target, key, label) => {
+    if (!target.visible || candidates.some((candidate) => candidate.key === key || candidate.target === target)) return;
+    candidates.push({ target, key, label: label || target.name || '名前なしパーツ' });
+  };
+  const hasVisibleMesh = (node) => {
+    let found = false;
     node.traverse((child) => {
-      if (child.isMesh && child.visible && !child.userData.isBrowOverlay) hasMesh = true;
+      if (child.isMesh && child.visible && !child.userData.isBrowOverlay) found = true;
     });
-    if (!hasMesh) return;
+    return found;
+  };
+
+  model.traverse((node) => {
+    if (!node.name || !AVATAR_PART_NAME_RE.test(node.name) || !node.visible || !hasVisibleMesh(node)) return;
     for (let parent = node.parent; parent && parent !== model; parent = parent.parent) {
-      if (candidates.some((candidate) => candidate.node === parent)) return;
+      if (groupedNodes.has(parent)) return;
     }
-    candidates.push({ node, label: node.name });
+    groupedNodes.add(node);
+    addCandidate(node, `node:${avatarNodeKey(node, model)}`, node.name);
   });
+
+  let meshIndex = 0;
+  model.traverse((node) => {
+    if (!node.isMesh || !node.visible || node.userData.isBrowOverlay) return;
+    const index = meshIndex++;
+    for (let parent = node.parent; parent && parent !== model; parent = parent.parent) {
+      if (groupedNodes.has(parent)) return;
+    }
+    const nodeKey = avatarNodeKey(node, model);
+    addCandidate(node, `mesh:${nodeKey}`, node.name || `メッシュ ${index + 1}`);
+
+    if (!Array.isArray(node.material) || node.material.length < 2) return;
+    node.material = node.material.map((material) => material.clone());
+    node.material.forEach((material, materialIndex) => {
+      const materialLabel = material.name || `材質 ${materialIndex + 1}`;
+      addCandidate(
+        material,
+        `material:${nodeKey}:${materialIndex}`,
+        `${node.name || `メッシュ ${index + 1}`} / ${materialLabel}`
+      );
+    });
+  });
+
   const labelCounts = new Map();
-  avatarParts = candidates.map(({ node, label }) => {
+  avatarParts = candidates.map(({ target, key, label }) => {
     const count = (labelCounts.get(label) || 0) + 1;
     labelCounts.set(label, count);
-    return { node, label: count === 1 ? label : `${label} (${count})` };
+    return { target, key, label: count === 1 ? label : `${label} (${count})` };
   });
+  if (pendingAvatarPartSettings) {
+    const saved = new Map(pendingAvatarPartSettings.map(({ key, visible }) => [key, visible]));
+    avatarParts.forEach((part) => {
+      if (saved.has(part.key) && typeof saved.get(part.key) === 'boolean') {
+        part.target.visible = saved.get(part.key);
+      }
+    });
+  }
 }
 
 // SkinnedMeshのボーン変形を含めた実際のワールド表示サイズから身長 AVATAR_HEIGHT・足元Y=0へ正規化
@@ -1928,6 +2060,7 @@ async function mountLoadedAvatar(
   centerVrmHairSprings(vrmInstance);
   collectExpressions(wrapper, vrmInstance, fileName);
   collectAvatarParts(model);
+  pendingAvatarPartSettings = null;
   avatarHeight = AVATAR_HEIGHT;
   avatarNameLabel.textContent = fileName;
   btnResetAvatar.classList.remove('hidden');

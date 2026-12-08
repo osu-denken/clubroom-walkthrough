@@ -112,7 +112,7 @@ function stopScreenCapture(restoreTab) {
   captureVideo.pause();
   captureVideo.srcObject = null;
   stream.getTracks().forEach((track) => track.stop());
-  if (restoreTab && monitorOpen && activeMonitorTab === 'capture') setMonitorTab(previousMonitorTab);
+  if (restoreTab && activeMonitorTab === 'capture') setMonitorTab(previousMonitorTab);
   else updateMonitorTabButtons();
 }
 
@@ -539,13 +539,13 @@ export function openMonitor() {
   document.body.classList.add('monitor-open');
   if (currentAvatarRoot) currentAvatarRoot.visible = false;
   hideInspect();
-  setMonitorTab('site');
+  setMonitorTab(screenCaptureStream ? 'capture' : 'site');
 }
 export function closeMonitor() {
   // ページがモニター内だけで全画面になっているときは、離れてもそのまま映しておく
   if (monitorFullscreen && (shrunkTab || !fullscreenByPage)) setMonitorFullscreen(false);
   focusRoom();
-  stopScreenCapture(false);
+  // 画面共有は部屋に戻った後もモニターへ映し続ける
   screenFrame.classList.remove('is-focused');
   pageFocused = false;
   monitorOpen = false;
