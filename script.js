@@ -24,7 +24,9 @@ import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from 
 import { isInCorridor, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
 import {
   applyBodyPose,
+  applyFirstPersonSwing,
   gaitSpeed,
+  isFirstPersonSwing,
   keepProneAboveFloor,
   runBlend,
   setRunBlend,
@@ -71,10 +73,15 @@ function animate() {
   applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend);
   updateHeadLook(dt);
   updateExpression(dt);
-  if (currentVrm) currentVrm.update(dt);
+  const firstPersonSwing = isFirstPersonSwing();
+  if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
   keepProneAboveFloor();
 
   updateCamera(dt);
+  if (firstPersonSwing) {
+    applyFirstPersonSwing();
+    if (currentVrm) currentVrm.update(dt);
+  }
   const workbenchCamera = updatePcSelectionView();
   const renderCamera = workbenchCamera || camera;
   const doorOpen = entranceDoor.rotation.y !== 0;

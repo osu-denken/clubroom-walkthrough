@@ -4,6 +4,32 @@ import * as THREE from 'three';
 // 歩行は「かかと → つま先」の2音、走行は前足部で着く1音にする
 let audioCtx = null;
 let noiseBuffer = null;
+
+// CC0 の実録音を先に取得し、最初の開閉から使えるようにする。
+const rackRecordings = new Map(
+  ['rack-open', 'rack-close'].map((name) => [
+    name,
+    fetch(new URL('../audio/' + name + '.mp3', import.meta.url))
+      .then((response) => response.ok ? response.arrayBuffer() : null)
+      .catch(() => null)
+  ])
+);
+const decodedRackRecordings = new Map();
+function playRackRecording(name) {
+  if (!decodedRackRecordings.has(name)) {
+    const decoded = rackRecordings.get(name)
+      .then((data) => data ? audioCtx.decodeAudioData(data) : null)
+      .catch(() => null);
+    decodedRackRecordings.set(name, decoded);
+  }
+  void decodedRackRecordings.get(name).then((buffer) => {
+    if (!buffer || audioCtx.state !== 'running') return;
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audioCtx.destination);
+    source.start();
+  });
+}
 export function getAudio() {
   if (!audioCtx) {
     audioCtx = new AudioContext();
@@ -58,6 +84,7 @@ function footImpact(when, gain, pan, bright) {
 // 扉と組み立ての効果音（ノイズと発振音を加工して鳴らす）
 export function playSfx(name) {
   if (!audioCtx || audioCtx.state !== 'running') return;
+  if (rackRecordings.has(name)) return playRackRecording(name);
   const now = audioCtx.currentTime;
   const noise = (when, type, freq, q, level, decay) => {
     const src = audioCtx.createBufferSource();
@@ -74,21 +101,6 @@ export function playSfx(name) {
     src.start(when, Math.random() * 0.1);
     src.stop(when + decay + 0.02);
   };
-  // 金属板の打音。倍音が整数倍からずれるので、ベルのような単音にならない。
-  const metalStrike = (when, gain, decay, pitch = 1) => {
-    for (const [frequency, level] of [[613, 0.46], [1049, 0.28], [1763, 0.18], [2819, 0.08]]) {
-      const oscillator = audioCtx.createOscillator();
-      oscillator.frequency.value = frequency * pitch;
-      const envelope = audioCtx.createGain();
-      const tail = decay * (frequency < 1100 ? 1 : 0.55);
-      envelope.gain.setValueAtTime(0.0001, when);
-      envelope.gain.exponentialRampToValueAtTime(gain * level, when + 0.002);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, when + tail);
-      oscillator.connect(envelope).connect(audioCtx.destination);
-      oscillator.start(when);
-      oscillator.stop(when + tail);
-    }
-  };
   switch (name) {
     case 'entrance-open':
       noise(now, 'bandpass', 1600, 1.5, 0.38, 0.035);
@@ -97,32 +109,6 @@ export function playSfx(name) {
     case 'entrance-close':
       noise(now, 'lowpass', 420, 0.8, 0.8, 0.12);
       noise(now + 0.012, 'bandpass', 2600, 1.4, 0.32, 0.045);
-      break;
-    case 'rack-unlatch':
-      // ハンドルを引き、留め金が戻る短い二段の音。
-      noise(now, 'bandpass', 1400, 2.5, 0.28, 0.036);
-      noise(now + 0.035, 'bandpass', 3700, 2.2, 0.32, 0.028);
-      metalStrike(now + 0.037, 0.085, 0.09, 1.22);
-      break;
-    case 'rack-hinge':
-      // 蝶番の擦れと、動き出した薄い板の小さな振動。
-      noise(now + 0.025, 'bandpass', 630, 2.1, 0.13, 0.13);
-      noise(now + 0.106, 'bandpass', 1130, 4.3, 0.105, 0.15);
-      noise(now + 0.174, 'bandpass', 1780, 3.8, 0.065, 0.092);
-      break;
-    case 'rack-open-stop':
-      noise(now, 'bandpass', 1040, 1.7, 0.16, 0.047);
-      metalStrike(now + 0.007, 0.065, 0.10, 0.74);
-      break;
-    case 'rack-close':
-      // 枠に当たる重い音、留め金の衝突、金属板の小さなびびり。
-      noise(now, 'lowpass', 395, 0.9, 0.48, 0.088);
-      noise(now, 'bandpass', 1120, 1.35, 0.42, 0.072);
-      metalStrike(now + 0.004, 0.21, 0.21, 0.72);
-      noise(now + 0.039, 'bandpass', 3050, 2.5, 0.39, 0.043);
-      metalStrike(now + 0.042, 0.11, 0.12, 1.18);
-      noise(now + 0.077, 'bandpass', 1750, 3.7, 0.16, 0.085);
-      noise(now + 0.112, 'bandpass', 2470, 3.5, 0.075, 0.052);
       break;
     case 'click': // ツメやレバーが「カチッ」とはまる音
       noise(now, 'bandpass', 3200, 2, 0.5, 0.018);

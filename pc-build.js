@@ -95,7 +95,8 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   const glow = []; // 電源を入れると白く光る材質
 
   // --- 作業マット ---
-  group.add(box(0.95, 0.004, 0.6, mat(C.mat), 0, 0.002, 0.47));
+  const matTopY = 0.004;
+  group.add(box(0.95, matTopY, 0.6, mat(C.mat), 0, matTopY / 2, 0.47));
 
   // --- ケース（+Z 側の側面は外してある） ---
   const caseMat = mat(C.case);
@@ -352,7 +353,10 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   hddLatch.add(box(0.048, 0.008, 0.008, mat(C.slot), 0, 0.025, 0.004));
   hddLatch.rotation.x = Math.PI / 2;
   hdd.add(hddLatch);
-  addPart('hdd', hdd, pose(-0.31, 0.019, 0.70, 0, 90 * DEG), {
+  // 広げたラッチはトレイの底より下に出る。最下部をマットの表面から離す。
+  const hddBottom = new THREE.Box3().setFromObject(hdd).min.y;
+  const hddMatY = matTopY - hddBottom + 0.0005;
+  addPart('hdd', hdd, pose(-0.31, hddMatY, 0.70, 0, 90 * DEG), {
     pos: new THREE.Vector3(bayX, trayRailY + 0.019, driveZ),
     quat: new THREE.Quaternion()
   });

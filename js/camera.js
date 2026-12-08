@@ -151,9 +151,12 @@ export function renderRoom(scene, renderCamera) {
   return render();
 }
 // 1人称：アバター目線から前を見る
+export function firstPersonLookDirection(target) {
+  return target.set(Math.sin(camYaw) * Math.cos(camPitch), -Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+}
 function updateFirstPersonCamera(headPos) {
   camera.position.copy(headPos);
-  firstPersonDirection.set(Math.sin(camYaw) * Math.cos(camPitch), -Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+  firstPersonLookDirection(firstPersonDirection);
   const target = !photoMode && firstPersonActionFocus();
   if (target) {
     actionDirection.copy(target).sub(headPos).normalize();

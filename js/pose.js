@@ -181,7 +181,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
     - hipY * Math.cos(tilt);
   currentAvatarRoot.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
-  if (!proneAmt) applyEmoteAim(rig);
+  if (!proneAmt && !isFirstPersonSwing()) applyEmoteAim(rig);
 }
 
 const floorSampleCache = new WeakMap();
@@ -339,22 +339,35 @@ const SWING_KEYS = [
   [SWING_DURATION, 0]
 ];
 const swingTarget = new THREE.Vector3();
+const swingReach = new THREE.Vector3();
+const swingShoulder = new THREE.Vector3();
 const swingOffset = new THREE.Vector3();
 const swingElbow = new THREE.Vector3();
 const swingBend = new THREE.Vector3();
 const bodyRotation = new THREE.Quaternion();
+const swingFacing = { yaw: 0, pitch: 0 };
+const swingRotation = new THREE.Quaternion();
+const swingAngles = new THREE.Euler(0, 0, 0, 'YXZ');
 const handViewDirection = new THREE.Vector3();
-export function foregroundHandTarget(target, side, depth = 0.32, inward = 0) {
+export function foregroundHandTarget(target, side, depth = 0.32) {
   const scale = avatarHeight / 1.56;
   const sign = side === 'right' ? 1 : -1;
-  const lookingDown = THREE.MathUtils.smoothstep(-camera.getWorldDirection(handViewDirection).y, 0.4, 0.94);
+  const direction = camera.getWorldDirection(handViewDirection);
+  const lookingDown = THREE.MathUtils.smoothstep(-direction.y, 0.4, 0.94);
   // 見下ろすほど手を少し前に送る。手首が肩の真下に折れ込むのを防ぐ。
   target.set(
-    sign * (0.15 - inward),
+    sign * 0.15,
     depth * THREE.MathUtils.lerp(-0.38, 0.28, lookingDown),
     -depth * (1 + 0.18 * lookingDown)
   ).multiplyScalar(scale);
   return camera.localToWorld(target);
+}
+export function isFirstPersonSwing() {
+  return viewMode === VIEW.FIRST && emoteState.id === 'swing';
+}
+export function applyFirstPersonSwing() {
+  const rig = riggedBones || (!currentVrm ? defaultAvatarParts : null);
+  if (rig) applyEmoteAim(rig);
 }
 function swingExtension(t) {
   for (let i = 1; i < SWING_KEYS.length; i++) {
@@ -373,10 +386,24 @@ const swingPose = {
   aim(t) {
     const extension = swingExtension(t);
     const palm = [0.44 * (1 - Math.max(0, extension)), -1, 0];
+    const rig = riggedBones || defaultAvatarParts;
+    if (!rig?.rightUpperArm || !rig.rightLowerArm || !rig.rightHand) return {};
+    const shoulder = rig.rightUpperArm.bone.getWorldPosition(swingShoulder);
+    const elbow = rig.rightLowerArm.bone.getWorldPosition(swingElbow);
+    const wrist = rig.rightHand.getWorldPosition(swingOffset);
+    const armLength = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist);
     if (viewMode === VIEW.FIRST) {
-      const depth = THREE.MathUtils.lerp(0.31, 0.5, extension);
-      const rightTarget = foregroundHandTarget(swingTarget, 'right', depth, 0.095 * extension);
-      camera.updateWorldMatrix(true, false);
+      const aim = Math.max(0, extension);
+      foregroundHandTarget(swingTarget, 'right', 0.31 + Math.min(0, extension) * 0.22);
+      const lookDirection = camera.getWorldDirection(handViewDirection);
+      swingOffset.copy(shoulder).sub(camera.position);
+      const along = swingOffset.dot(lookDirection);
+      const acrossSq = Math.max(0, swingOffset.lengthSq() - along * along);
+      const radius = armLength * 0.96;
+      // 照準線と腕の可動範囲が交わる位置まで手首を伸ばす。
+      const depth = Math.max(0.12, along + Math.sqrt(Math.max(0, radius * radius - acrossSq)));
+      swingReach.copy(camera.position).addScaledVector(lookDirection, depth);
+      const rightTarget = swingTarget.lerp(swingReach, aim);
       swingBend.set(0.65, -1, 0).transformDirection(camera.matrixWorld);
       return {
         rightTarget,
@@ -384,20 +411,16 @@ const swingPose = {
         rightPalm: palm
       };
     }
-    const rig = riggedBones || defaultAvatarParts;
-    if (!rig?.rightUpperArm || !rig.rightLowerArm || !rig.rightHand) return {};
-    const shoulder = rig.rightUpperArm.bone.getWorldPosition(swingTarget);
-    const elbow = rig.rightLowerArm.bone.getWorldPosition(swingElbow);
-    const wrist = rig.rightHand.getWorldPosition(swingOffset);
-    const armLength = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist);
     swingOffset.set(
-      THREE.MathUtils.lerp(0.3, -0.21, extension),
+      THREE.MathUtils.lerp(-0.27, 0.17, extension),
       THREE.MathUtils.lerp(-0.35, 0.04, extension),
       THREE.MathUtils.lerp(0.31, 0.91, extension)
     );
     playerGroup.getWorldQuaternion(bodyRotation);
-    swingOffset.multiplyScalar(armLength).applyQuaternion(bodyRotation);
-    swingBend.set(-0.65, -1, 0).applyQuaternion(bodyRotation);
+    swingAngles.set(swingFacing.pitch, swingFacing.yaw, 0);
+    swingRotation.setFromEuler(swingAngles).premultiply(bodyRotation);
+    swingOffset.multiplyScalar(armLength).applyQuaternion(swingRotation);
+    swingBend.set(-0.65, -1, 0).applyQuaternion(swingRotation);
     return { rightTarget: shoulder.add(swingOffset), rightBend: swingBend, rightPalm: palm };
   },
   body: (t) => ({ lean: 6 * Math.max(0, swingExtension(t - 0.025)) }),
@@ -405,6 +428,9 @@ const swingPose = {
 };
 export function startSwing() {
   if (emoteState.id === 'pickup' || emoteState.id === 'swing') return;
+  const face = viewMode !== VIEW.FIRST && riggedBones?.head ? headLook : null;
+  swingFacing.yaw = face?.yaw ?? 0;
+  swingFacing.pitch = face?.pitch ?? 0;
   playEmote('swing', swingPose);
 }
 export function playEmote(id, def = EMOTES[id]) {
@@ -636,7 +662,9 @@ export function updateHeadLook(dt) {
           : null;
   let yaw = 0;
   let pitch = 0;
-  if (target) {
+  if (emoteState.id === 'swing' && viewMode !== VIEW.FIRST) {
+    ({ yaw, pitch } = swingFacing);
+  } else if (target) {
     playerGroup.getWorldQuaternion(headTmp.body);
     rig.head.bone.getWorldPosition(headTmp.head);
     headTmp.dir.copy(target).sub(headTmp.head);
@@ -651,7 +679,7 @@ export function updateHeadLook(dt) {
     );
   }
   // 全力で走っている間は前を向く（「走る」に近づくほど、カメラの方を見る量を減らす）
-  const focus = 1 - sprintBlend * walkBlend;
+  const focus = emoteState.id === 'swing' ? 1 : 1 - sprintBlend * walkBlend;
   headLook.yaw = THREE.MathUtils.damp(headLook.yaw, yaw * focus, 8, dt);
   headLook.pitch = THREE.MathUtils.damp(headLook.pitch, pitch * focus, 8, dt);
   if (Math.abs(headLook.yaw) < 1e-4 && Math.abs(headLook.pitch) < 1e-4) return;

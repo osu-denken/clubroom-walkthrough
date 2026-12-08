@@ -75,3 +75,11 @@ npm run format:check  # 整形が必要な箇所を表示する（書き換え�
 - `sw.js`: オフライン用の保存処理。部室のファイルは通信を優先するため、更新時にキャッシュの番号を変更する必要はない。
 
 Service Workerは、HTTPSまたは `localhost` で開いた場合に動作する。
+
+
+## サーバーラックの効果音
+
+実物の金属扉の録音から開閉部分を切り出して使用しています。どちらも CC0 です。
+
+- 開く音 – [door metal locker gate grill open.flac](https://freesound.org/people/kyles/sounds/637481/)（kyles）
+- 閉まる音 – [Metal Cabinet Closed](https://freesound.org/people/vmgraw/sounds/235615/)（vmgraw）

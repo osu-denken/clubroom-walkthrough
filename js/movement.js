@@ -84,12 +84,11 @@ function reachForDoor(handle, localX, localZ, holdTime) {
 export function updateDoors(dt) {
   const unlatchTime = REACH_TIME * 0.76;
   if (rackPhase === 'reach' && rackDoor.userData.open && reachTime < unlatchTime && reachTime + dt >= unlatchTime) {
-    playSfx('rack-unlatch');
+    playSfx('rack-open');
   }
   if (rackPhase === 'reach' || entrancePhase === 'reach') reachTime += dt;
   if (rackPhase === 'reach' && reachTime >= REACH_TIME) {
     rackPhase = 'swing';
-    playSfx('rack-hinge');
   }
   if (entrancePhase === 'reach' && reachTime >= REACH_TIME) {
     entrancePhase = 'opening';
@@ -103,7 +102,7 @@ export function updateDoors(dt) {
     if (Math.abs(delta) <= step) {
       rackDoor.rotation.y = target;
       rackPhase = 'idle';
-      playSfx(target === 0 ? 'rack-close' : 'rack-open-stop');
+      if (target === 0) playSfx('rack-close');
     } else {
       rackDoor.rotation.y += Math.sign(delta) * step;
     }
