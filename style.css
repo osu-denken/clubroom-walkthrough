@@ -799,13 +799,16 @@ body.monitor-open > #action-buttons {
   line-height: 16px;
 }
 #help-card {
-  max-width: 270px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
   margin-left: auto;
   padding: 14px;
   border-radius: 16px;
   color: #cbd5e1;
   font-size: 12px;
   line-height: 1.625;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 #help-card h2 {
   margin-bottom: 6px;
@@ -813,19 +816,54 @@ body.monitor-open > #action-buttons {
   font-size: inherit;
   font-weight: 700;
 }
-#help-card li + li {
-  margin-top: 4px;
+#help-card .help-shortcuts {
+  display: grid;
+  gap: 3px;
+}
+#help-card .help-shortcuts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+#help-card .help-action {
+  color: #fff;
+  white-space: nowrap;
+}
+#help-card .help-keys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  text-align: right;
 }
 #help-card b {
   color: #fff;
   font-weight: 600;
 }
 #help-card p {
+  margin-top: 6px;
+}
+#help-card .help-quick-note {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   color: #94a3b8;
   font-size: 11px;
+}
+#help-card details {
+  margin-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+#help-card summary {
+  padding-top: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 600;
+}
+#help-card details p {
+  color: #cbd5e1;
 }
 
 /* 操作の案内（左右中央の下寄り）。照準やアバターから離して表示する。

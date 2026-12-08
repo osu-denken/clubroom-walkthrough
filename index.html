@@ -64,23 +64,32 @@
 
       <!-- 操作ガイドカード -->
       <div id="help-card" class="glass-panel hidden">
-        <h2>操作方法</h2>
-        <ul>
-          <li>・<b>移動</b>：<kbd data-binding="forward">W</kbd> <kbd data-binding="left">A</kbd> <kbd data-binding="backward">S</kbd> <kbd data-binding="right">D</kbd> / 矢印キー / 左下スティック</li>
-          <li>・<b>走る</b>：<kbd data-binding="sprint">Ctrl</kbd> を押しながら移動、または移動キーを2回押す（1人称での2回押しは前進のみ）　<b>深くしゃがむ</b>：<kbd data-binding="crouch">C</kbd> / タッチボタンで切り替え　<b>スニーク</b>：<kbd data-binding="sneak">Shift</kbd> を長押し　<b>ジャンプ</b>：<kbd data-binding="jump">Space</kbd> / タッチボタン</li>
-          <li>・<b>視点回転</b>：ドラッグ、または画面クリックでマウス操作（ESC で解除）</li>
-          <li>・<b>ズーム</b>：ホイール / ピンチ</li>
-          <li>・<b>調べる・拾う</b>：近くで右クリック、または画面下寄りの案内をタップ</li>
-          <li>・<b>インベントリ</b>：<kbd data-binding="inventory">E</kbd>　<b>腕を振る</b>：左クリック</li>
-          <li>・<b>PCの組み立て</b>：足りない3つのパーツを部室で拾う。作業マットの近くで右クリックし、パーツか数字キーで取り付ける。ストレージは M.2 SSD と HDD のどちらか1台で起動でき、両方の取り付けも可（分解はメニューの「その他」）</li>
-          <li>・<b>座る・立つ</b>：<kbd data-binding="sit">X</kbd> でその場の床に座る・立つ。椅子には右クリックで座り、モニターのある席で再度右クリックすると画面を見られる。床に座ったまま移動できる</li>
-          <li>・<b>うつ伏せ・起きる</b>：<kbd data-binding="prone">Z</kbd> または「横になる」ボタン。うつ伏せのまま移動キーやスティックで這う。ジャンプキーでも起きられる</li>
-          <li>・<b>アクションメニュー</b>：<kbd data-binding="menu">R</kbd> または「メニュー」ボタン。マウスを動かした方向の項目をクリックで選択（数字キーでも選択可、右クリック・[Esc] で戻る）。「その他 → キー設定」でキーを変更できる</li>
-          <li>・<b>写真モード</b>：<kbd data-binding="photo">P</kbd> または「写真」ボタン。移動キーでカメラを動かし、<kbd data-binding="jump">Space</kbd>・<kbd data-binding="sneak">Shift</kbd> で上下、<kbd data-binding="photoAvatar">Alt</kbd> を押しながら移動キーで本人を動かす</li>
-          <li>・<b>透け眉</b>：<kbd data-binding="brow">B</kbd> でオン・オフ（前髪越しに眉毛を表示）</li>
-          <li>・<b>視点切替</b>：右下の「視点」ボタン または <kbd data-binding="cycleView">V</kbd>（<kbd data-binding="firstView">1</kbd> / <kbd data-binding="secondView">2</kbd> / <kbd data-binding="thirdView">3</kbd> で直接選択）</li>
+        <h2>よく使う操作</h2>
+        <ul class="help-shortcuts">
+          <li><span class="help-action">移動</span><span class="help-keys"><kbd data-binding="forward">W</kbd><kbd data-binding="left">A</kbd><kbd data-binding="backward">S</kbd><kbd data-binding="right">D</kbd><span>／矢印</span></span></li>
+          <li><span class="help-action">走る</span><span class="help-keys"><kbd data-binding="sprint">Ctrl</kbd><span>＋移動／移動キー2回</span></span></li>
+          <li><span class="help-action">ジャンプ</span><span class="help-keys"><kbd data-binding="jump">Space</kbd></span></li>
+          <li><span class="help-action">座る・立つ</span><span class="help-keys"><kbd data-binding="sit">X</kbd></span></li>
+          <li><span class="help-action">横になる</span><span class="help-keys"><kbd data-binding="prone">Z</kbd></span></li>
+          <li><span class="help-action">持ち物</span><span class="help-keys"><kbd data-binding="inventory">E</kbd></span></li>
+          <li><span class="help-action">メニュー</span><span class="help-keys"><kbd data-binding="menu">R</kbd></span></li>
+          <li><span class="help-action">視点切替</span><span class="help-keys"><kbd data-binding="cycleView">V</kbd><span>／</span><kbd data-binding="firstView">1</kbd><span>〜</span><kbd data-binding="thirdView">3</kbd></span></li>
+          <li><span class="help-action">写真モード</span><span class="help-keys"><kbd data-binding="photo">P</kbd></span></li>
+          <li><span class="help-action">調べる・拾う</span><span class="help-keys">右クリック</span></li>
         </ul>
-        <p>※ .vrm / .pmx / .fbx / .glb / .zip / .unitypackage を画面へドロップして自キャラにできます。</p>
+        <p class="help-quick-note">視点：ドラッグ／ズーム：ホイール　タッチ：左下スティック・ピンチ</p>
+        <details>
+          <summary>PCの組み立て</summary>
+          <p>部室で不足パーツを集め、作業マット付近で右クリックして取り付けます。起動にはメモリ1枚と、M.2 SSDかHDDのどちらかが必要です。分解はメニューの「その他」から。</p>
+        </details>
+        <details>
+          <summary>写真モード</summary>
+          <p><kbd data-binding="photo">P</kbd>で開始。移動キーでカメラ移動、<kbd data-binding="jump">Space</kbd>・<kbd data-binding="sneak">Shift</kbd>で上下。<kbd data-binding="photoAvatar">Alt</kbd>を押しながら移動するとアバターを動かせます。</p>
+        </details>
+        <details>
+          <summary>その他</summary>
+          <p><kbd data-binding="crouch">C</kbd>でしゃがむ。椅子は右クリックで座り、モニター席で再度右クリックすると画面を開けます。<kbd data-binding="brow">B</kbd>で透け眉を切替。<kbd data-binding="menu">R</kbd>のメニューはマウス方向か数字キーで選択し、Esc・右クリックで戻ります。キー変更は「その他 → キー設定」。左クリックで腕を振り、VRM・PMX・FBX・GLB・ZIP・Unitypackageは画面へドロップして読み込めます。</p>
+        </details>
       </div>
     </div>
   </div>
