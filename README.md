@@ -77,9 +77,19 @@ npm run format:check  # 整形が必要な箇所を表示する（書き換え�
 Service Workerは、HTTPSまたは `localhost` で開いた場合に動作する。
 
 
-## サーバーラックの効果音
+## 効果音
 
-実物の金属扉の録音から開閉部分を切り出して使用しています。どちらも CC0 です。
+Freesound の CC0 素材からゲーム内の動作に合わせて音を切り出し、長さと音量を調整しています。
 
-- 開く音 – [door metal locker gate grill open.flac](https://freesound.org/people/kyles/sounds/637481/)（kyles）
-- 閉まる音 – [Metal Cabinet Closed](https://freesound.org/people/vmgraw/sounds/235615/)（vmgraw）
+| ゲーム内の音 | Freesound の素材 |
+| --- | --- |
+| サーバーラックを開く | [door metal locker gate grill open.flac](https://freesound.org/people/kyles/sounds/637481/)（kyles） |
+| サーバーラックを閉める | [Metal Cabinet Closed](https://freesound.org/people/vmgraw/sounds/235615/)（vmgraw） |
+| 部室の扉の開閉 | [Door Open Close](https://freesound.org/people/amholma/sounds/344360/)（amholma） |
+| 足音 | [Walking on Tile Floor.wav](https://freesound.org/people/Flem0527/sounds/630020/)（Flem0527） |
+| ラッチ・スイッチ | [Mouse Click](https://freesound.org/people/HunteR4708/sounds/256455/)（HunteR4708） |
+| ねじ締め | [Tools Ratchet.wav](https://freesound.org/people/CapsLok/sounds/181634/)（CapsLok） |
+| パーツを置く | [drop.wav](https://freesound.org/people/Krokulator/sounds/651287/)（Krokulator） |
+| PC の起動ビープ | [Computer Beep](https://freesound.org/people/phatcorns/sounds/250104/)（phatcorns） |
+| PC の起動音 | [PC boot-up close recording.](https://freesound.org/people/Sadiquecat/sounds/723152/)（Sadiquecat） |
+| 実績チャイム | [Short Success Sound Glockenspiel Treasure Video Game.mp3](https://freesound.org/people/FunWithSound/sounds/456965/)（FunWithSound） |
