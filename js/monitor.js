@@ -603,7 +603,7 @@ export function projectLiveScreen(viewCamera = camera) {
 export function updateMonitorCamera(dt) {
   // 画面の高さが視野の約8割、幅が約9割に収まる距離。画面の回転や大きさの変更に合わせて毎回求める
   const [sw, sh] = monitorView.size;
-  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
   // 横長のスマホなど高さが足りないときは、下の操作バーに重ならない大きさにする
   const free = 1 - (2 * (monitorBar.offsetHeight + 32)) / window.innerHeight;
   const dist = Math.max(sh / 2 / tanV / THREE.MathUtils.clamp(free, 0.4, 0.8), sw / 2 / (tanV * camera.aspect) / 0.9);

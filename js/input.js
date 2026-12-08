@@ -1,5 +1,4 @@
-import * as THREE from 'three';
-import { DEBUG, VIEW, createElement } from './util.js';
+import { DEBUG, VIEW, createElement, showToast } from './util.js';
 import { debugPickAvatar } from './debug.js';
 import { renderer } from './scene.js';
 import {
@@ -36,9 +35,6 @@ export function setSprintHeld(v) {
   return (sprintHeld = v);
 }
 const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-window.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.code === 'KeyW') e.preventDefault();
-}, true);
 window.addEventListener('keydown', (e) => {
   if (pcSelectionOpen || (uiModal && !photoMode) || isTyping(e)) return;
   if (isMovementKey(e.code) || e.code === 'Space' || (!photoMode && matchesBinding(e.code, bindings.sprint))) {
@@ -127,6 +123,34 @@ export function bindingHeld(action) {
 export const movementKeyHeld = (action) => bindingHeld(action) || Boolean(keys[arrowKeys[action]]);
 export const sneakKeyHeld = () => bindingHeld('sneak');
 export const sprintKeyHeld = () => bindingHeld('sprint');
+
+export let gameKeyboardLocked = false;
+export async function toggleGameFullscreen() {
+  const keyboard = navigator.keyboard;
+  try {
+    if (gameKeyboardLocked && document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+    if (!keyboard?.lock || !document.documentElement.requestFullscreen) {
+      showToast('このブラウザでは Ctrl+W をゲームに割り当てられません');
+      return;
+    }
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    const codes = Object.keys(arrowKeys).flatMap(movementKeys);
+    const modifiers = ['Control', 'Shift', 'Alt'];
+    await keyboard.lock([...new Set(['KeyW', ...codes.filter((code) => !modifiers.includes(code))])]);
+    gameKeyboardLocked = document.fullscreenElement === document.documentElement;
+    if (gameKeyboardLocked) showToast('全画面でキーボードを確保しました');
+  } catch {
+    showToast('キーボードを確保できませんでした。走るキーは Q などに変更できます');
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!gameKeyboardLocked || document.fullscreenElement === document.documentElement) return;
+  gameKeyboardLocked = false;
+  navigator.keyboard?.unlock?.();
+});
 
 // マウスドラッグ＆ポインターロック視点操作
 const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）

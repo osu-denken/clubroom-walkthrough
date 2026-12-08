@@ -68,15 +68,16 @@ let viewVfov = VIEW_VFOV[VIEW.THIRD]; // 現在の視点の垂直視野角
 // 縦長画面でも水平視野角がこの値を下回らないよう、垂直視野角を広げる（上限90°）
 const MIN_HFOV = 60;
 let zoomFovScale = 1; // 1人称のズーム倍率（視野角を狭めて拡大）
+const PORTRAIT_MIN_DISTANCE = 1.35;
 function updateCameraFov() {
   const aspect = window.innerWidth / window.innerHeight;
   const vFromH = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(MIN_HFOV / 2)) / aspect));
   const baseFov = Math.min(90, Math.max(viewVfov, vFromH));
   camera.aspect = aspect;
   camera.fov = baseFov * zoomFovScale;
+  camera.zoom = viewMode === VIEW.FIRST ? 1 : orbitDistanceUnits() / requestedOrbitDistance();
   camera.updateProjectionMatrix();
 }
-updateCameraFov();
 
 export let viewMode = VIEW.THIRD;
 export let camYaw = Math.PI;
@@ -99,10 +100,10 @@ const btnView = document.getElementById('btn-view');
 export function setViewMode(mode) {
   if (mode !== VIEW.FIRST) zoomFovScale = 1;
   viewVfov = VIEW_VFOV[mode];
-  updateCameraFov();
   // 2人称は正面から、ほかは背後から見るため、2人称への出入りではカメラの向きをアバターの向きに合わせ直す
   if ((mode === VIEW.SECOND) !== (viewMode === VIEW.SECOND)) camYaw = playerGroup.rotation.y;
   viewMode = mode;
+  updateCameraFov();
   btnView.textContent = `視点：${VIEW_LABELS[mode]}`;
   // 1人称時は自分の頭部が視界を遮らないよう非表示
   if (currentAvatarRoot) {
@@ -115,16 +116,16 @@ export function cycleViewMode() {
 }
 btnView.addEventListener('click', cycleViewMode);
 
-// ズーム: 2・3人称はカメラ距離（ドリー）、1人称は視野角で拡大する
+// ズーム: 顔に近づきすぎる手前でカメラを止め、それ以降は投影を拡大する。
 const CAM_DIST_MIN = 0.35;
 const CAM_DIST_MAX = 4.2;
 export function applyZoom(factor) {
   if (viewMode === VIEW.FIRST) {
     zoomFovScale = THREE.MathUtils.clamp(zoomFovScale * factor, 0.3, 1);
-    updateCameraFov();
   } else {
     camDist = THREE.MathUtils.clamp(camDist * factor, CAM_DIST_MIN, CAM_DIST_MAX);
   }
+  updateCameraFov();
 }
 renderer.domElement.addEventListener(
   'wheel',
@@ -136,9 +137,17 @@ renderer.domElement.addEventListener(
 
 // 視野角を狭めた分、同じ大きさに写るようカメラを離す倍率
 function fovDistanceScale() {
-  const half = (deg) => Math.tan(THREE.MathUtils.degToRad(deg / 2));
-  return half(REFERENCE_VFOV) / half(viewVfov);
+  const referenceHalf = THREE.MathUtils.degToRad(REFERENCE_VFOV / 2);
+  const currentHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  return Math.tan(referenceHalf) / Math.tan(currentHalf);
 }
+function requestedOrbitDistance() {
+  return viewMode === VIEW.SECOND ? Math.min(camDist, 1.8) : camDist;
+}
+function orbitDistanceUnits() {
+  return Math.max(requestedOrbitDistance(), PORTRAIT_MIN_DISTANCE / fovDistanceScale());
+}
+updateCameraFov();
 // カメラがどれだけ寄っているか（距離 1.2 m 以上で 0、0.35 m で 1）。寄るほど注視点を顔へ近づける
 const closeUpAmount = () => THREE.MathUtils.clamp((1.2 - camDist) / 0.85, 0, 1);
 
@@ -206,7 +215,7 @@ function updateFirstPersonCamera(headPos) {
 // カメラ位置はアバターの向きではなく視点操作（camYaw）で決める。
 // アバターの向きに追従させると、歩いて向きが変わるたびにカメラが回り込んで操作が狂う
 function updateSecondPersonCamera(headPos) {
-  const dist = Math.min(camDist, 1.8) * fovDistanceScale();
+  const dist = orbitDistanceUnits() * fovDistanceScale();
   const near = closeUpAmount();
   tmpCamPos.set(
     headPos.x + Math.sin(camYaw) * dist,
@@ -224,7 +233,7 @@ function updateSecondPersonCamera(headPos) {
 
 // 3人称：背後から追従（全身と部屋が見やすい高さに注視）
 function updateThirdPersonCamera(headPos) {
-  const viewDist = camDist * fovDistanceScale();
+  const viewDist = orbitDistanceUnits() * fovDistanceScale();
   const horizDist = viewDist * Math.cos(camPitch);
   const vertOffset = viewDist * Math.sin(camPitch);
   const near = closeUpAmount();
