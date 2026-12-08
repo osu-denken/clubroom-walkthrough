@@ -55,7 +55,7 @@
         <span id="avatar-name-label">標準アバター</span>
       </div>
 
-      <button id="btn-toggle-help" class="btn">操作<span class="key-hint"> [H]</span></button>
+      <button id="btn-toggle-help" class="btn">操作<span class="key-hint"> [<span data-binding="help">H</span>]</span></button>
     </div>
 
     <div id="top-messages">
@@ -66,19 +66,19 @@
       <div id="help-card" class="glass-panel hidden">
         <h2>操作方法</h2>
         <ul>
-          <li>・<b>移動</b>：WASD / 矢印キー / 左下スティック</li>
-          <li>・<b>走る</b>：移動キーを2回続けて押す（1人称は W のみ）　<b>しゃがむ</b>：Shift / Ctrl / タッチボタン　<b>ジャンプ</b>：Space / タッチボタン</li>
+          <li>・<b>移動</b>：<kbd data-binding="forward">W</kbd> <kbd data-binding="left">A</kbd> <kbd data-binding="backward">S</kbd> <kbd data-binding="right">D</kbd> / 矢印キー / 左下スティック</li>
+          <li>・<b>走る</b>：<kbd data-binding="sprint">Ctrl</kbd> を押しながら移動、または移動キーを2回押す（1人称での2回押しは前進のみ）　<b>深くしゃがむ</b>：<kbd data-binding="crouch">C</kbd> / タッチボタンで切り替え　<b>スニーク</b>：<kbd data-binding="sneak">Shift</kbd> を長押し　<b>ジャンプ</b>：<kbd data-binding="jump">Space</kbd> / タッチボタン</li>
           <li>・<b>視点回転</b>：ドラッグ、または画面クリックでマウス操作（ESC で解除）</li>
           <li>・<b>ズーム</b>：ホイール / ピンチ</li>
-          <li>・<b>調べる・拾う</b>：近くで [E] または画面下寄りの案内をタップ</li>
-          <li>・<b>PCの組み立て</b>：足りない3つのパーツを部室で拾う。作業マットの近くで [E] を押し、パーツか数字キーで取り付ける。ストレージは M.2 SSD と HDD のどちらか1台で起動でき、両方の取り付けも可（分解はメニューの「その他」）</li>
-          <li>・<b>座る・立つ</b>：[C]（近くに椅子があれば椅子、なければ床）/ [X]（その場の床）。座ってモニターの前なら [E] で画面を見る。床に座ったまま移動できる</li>
-          <li>・<b>姿勢の切り替え</b>：座った状態で Shift または Ctrl を押すとしゃがむ。しゃがんだ状態から [C] / [X] で座り、[Z] でうつ伏せになれる。うつ伏せから [C] / [X] でその場に座る</li>
-          <li>・<b>うつ伏せ・起きる</b>：[Z] または「横になる」ボタン。うつ伏せのまま移動キーやスティックで這う。Space でも起きられる</li>
-          <li>・<b>アクションメニュー</b>：[R] または「メニュー」ボタン。マウスを動かした方向の項目をクリックで選択（数字キーでも選択可、右クリック・[Esc] で戻る）</li>
-          <li>・<b>写真モード</b>：[P] または「写真」ボタン。移動キーでカメラを動かし、Space・Shift で上下、Alt を押しながら移動キーで本人を動かす</li>
-          <li>・<b>透け眉</b>：[B] でオン・オフ（前髪越しに眉毛を表示）</li>
-          <li>・<b>視点切替</b>：右下の「視点」ボタン または [V]（[1][2][3] で直接選択）</li>
+          <li>・<b>調べる・拾う</b>：近くで右クリック、または画面下寄りの案内をタップ</li>
+          <li>・<b>インベントリ</b>：<kbd data-binding="inventory">E</kbd>　<b>腕を振る</b>：左クリック</li>
+          <li>・<b>PCの組み立て</b>：足りない3つのパーツを部室で拾う。作業マットの近くで右クリックし、パーツか数字キーで取り付ける。ストレージは M.2 SSD と HDD のどちらか1台で起動でき、両方の取り付けも可（分解はメニューの「その他」）</li>
+          <li>・<b>座る・立つ</b>：<kbd data-binding="sit">X</kbd> でその場の床に座る・立つ。椅子には右クリックで座り、モニターのある席で再度右クリックすると画面を見られる。床に座ったまま移動できる</li>
+          <li>・<b>うつ伏せ・起きる</b>：<kbd data-binding="prone">Z</kbd> または「横になる」ボタン。うつ伏せのまま移動キーやスティックで這う。ジャンプキーでも起きられる</li>
+          <li>・<b>アクションメニュー</b>：<kbd data-binding="menu">R</kbd> または「メニュー」ボタン。マウスを動かした方向の項目をクリックで選択（数字キーでも選択可、右クリック・[Esc] で戻る）。「その他 → キー設定」でキーを変更できる</li>
+          <li>・<b>写真モード</b>：<kbd data-binding="photo">P</kbd> または「写真」ボタン。移動キーでカメラを動かし、<kbd data-binding="jump">Space</kbd>・<kbd data-binding="sneak">Shift</kbd> で上下、<kbd data-binding="photoAvatar">Alt</kbd> を押しながら移動キーで本人を動かす</li>
+          <li>・<b>透け眉</b>：<kbd data-binding="brow">B</kbd> でオン・オフ（前髪越しに眉毛を表示）</li>
+          <li>・<b>視点切替</b>：右下の「視点」ボタン または <kbd data-binding="cycleView">V</kbd>（<kbd data-binding="firstView">1</kbd> / <kbd data-binding="secondView">2</kbd> / <kbd data-binding="thirdView">3</kbd> で直接選択）</li>
         </ul>
         <p>※ .vrm / .pmx / .fbx / .glb / .zip / .unitypackage を画面へドロップして自キャラにできます。</p>
       </div>
@@ -93,9 +93,9 @@
 
   <!-- 右下：写真モードと視点切替（押すたびに 1人称 → 2人称 → 3人称） -->
   <div id="view-bar" class="glass-panel">
-    <button id="btn-action-menu" title="アクションメニュー [R]">メニュー<span class="key-hint"> [R]</span></button>
-    <button id="btn-photo" title="写真モード [P]">写真<span class="key-hint"> [P]</span></button>
-    <button id="btn-view" title="視点切替 [V]">視点：3人称</button>
+    <button id="btn-action-menu" data-shortcut="menu" data-shortcut-label="アクションメニュー">メニュー<span class="key-hint"> [<span data-binding="menu">R</span>]</span></button>
+    <button id="btn-photo" data-shortcut="photo" data-shortcut-label="写真モード">写真<span class="key-hint"> [<span data-binding="photo">P</span>]</span></button>
+    <button id="btn-view" data-shortcut="cycleView" data-shortcut-label="視点切替">視点：3人称</button>
   </div>
 
   <div id="touch-actions" class="touch-controls" aria-label="タッチ操作">

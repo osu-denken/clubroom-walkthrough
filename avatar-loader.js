@@ -58,8 +58,13 @@ function buildDefaultAvatar() {
     lower.add(tip);
     return { upper, lower, tip };
   };
-  const leftArm = makeLimb(-0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
-  const rightArm = makeLimb(0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
+  const leftArm = makeLimb(0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
+  const rightArm = makeLimb(-0.22, 1.22, 0.22, 0.22, 0.1, shirtMat);
+  for (const arm of [leftArm, rightArm]) {
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.085, 0.085), skinMat);
+    hand.position.y = -0.035;
+    arm.tip.add(hand);
+  }
   const leftLeg = makeLimb(-0.1, 0.78, 0.38, 0.38, 0.13, pantsMat);
   const rightLeg = makeLimb(0.1, 0.78, 0.38, 0.38, 0.13, pantsMat);
   const torsoPivot = new THREE.Group();

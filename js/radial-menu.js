@@ -2,11 +2,11 @@ import { availableExpressions, getActiveExpression, setExpression } from '../ava
 import { VIEW, createElement } from './util.js';
 import { renderer } from './scene.js';
 import { VIEW_LABELS, browOverlayEnabled, setViewMode, toggleBrowOverlay, viewMode } from './camera.js';
-import { helpCard, requestLookLock } from './input.js';
+import { confirmItemReset, helpCard, isMovementKey, openKeySettings, requestLookLock, toggleInventory } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
-import { resetCollectibles } from './interact.js';
+import { resetCollectibles, uiModal } from './interact.js';
 import { monitorOpen } from './monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
 import { resetPcBuild } from './pc-station.js';
@@ -19,7 +19,7 @@ import { resetPcBuild } from './pc-station.js';
 const RADIAL_DEADZONE = 40; // 中央からこの距離（px）までは何も選ばない
 const RADIAL_RADIUS = 150;
 export const radial = { open: false, relock: false, path: [], items: [], hover: -1, cursor: { x: 0, y: 0 } };
-const radialEl = createElement('div', 'hidden', { id: 'radial-menu' });
+const radialEl = createElement('div', '', { id: 'radial-menu', inert: true });
 const radialHighlight = createElement('div', 'radial-highlight');
 const radialItemsEl = createElement('div', 'radial-items');
 const radialCenter = createElement('button', 'radial-center');
@@ -97,16 +97,18 @@ function viewItems() {
 }
 function otherItems() {
   return [
-    // メニューからはその場の床に座る（椅子には [C] か [E] で座る）
+    // メニューからはその場の床に座る（椅子には右クリックで座る）
     {
       label: sitState.active ? '立つ' : '座る',
       icon: 'chair',
       run: () => (sitState.active ? standUp() : sitOnFloor())
     },
+    { label: 'キー設定', icon: 'keyboard', run: openKeySettings, dialog: true },
+    { label: 'インベントリ', icon: 'box', run: toggleInventory, dialog: true },
     { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
-    { label: 'アイテムをリセット', icon: 'box-open', run: resetCollectibles },
+    { label: 'アイテムをリセット', icon: 'box-open', run: () => resetCollectibles(confirmItemReset), dialog: true },
     { label: 'PCを分解する', icon: 'screwdriver-wrench', run: resetPcBuild }
   ];
 }
@@ -155,7 +157,7 @@ function setRadialHover(i) {
 // 開いている間はポインターロックを外す（Esc でロック解除ではなくメニューの「戻る」になるように）。
 // 閉じるときに元の状態へ戻す
 function openRadialMenu() {
-  if (photoMode || monitorOpen) return;
+  if (uiModal || photoMode || monitorOpen) return;
   radial.relock = document.pointerLockElement === renderer.domElement;
   if (radial.relock) document.exitPointerLock();
   radial.open = true;
@@ -163,14 +165,16 @@ function openRadialMenu() {
   radial.cursor = { x: 0, y: 0 };
   radialCursor.style.transform = 'translate(-50%, -50%)';
   renderRadial();
-  radialEl.classList.remove('hidden');
+  radialEl.inert = false;
+  radialEl.classList.add('is-open');
   document.body.classList.add('radial-open');
 }
-function closeRadialMenu() {
+function closeRadialMenu(relock = true) {
   radial.open = false;
-  radialEl.classList.add('hidden');
+  radialEl.inert = true;
+  radialEl.classList.remove('is-open');
   document.body.classList.remove('radial-open');
-  if (radial.relock) void requestLookLock();
+  if (relock && radial.relock) void requestLookLock();
   radial.relock = false;
 }
 export function toggleRadialMenu() {
@@ -191,7 +195,7 @@ function chooseRadialItem(i) {
     renderRadial();
     return;
   }
-  closeRadialMenu();
+  closeRadialMenu(!item.dialog);
   item.run();
 }
 
@@ -235,7 +239,7 @@ document.getElementById('btn-action-menu').addEventListener('click', toggleRadia
 window.addEventListener(
   'keydown',
   (e) => {
-    if (e.repeat || !radial.open) return;
+    if (e.repeat || !radial.open || isMovementKey(e.code)) return;
     if (e.code === 'Backspace') {
       e.stopImmediatePropagation();
       radialBack();

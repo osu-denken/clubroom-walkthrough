@@ -9,7 +9,7 @@ import { hideInspect, setUiModal } from './interact.js';
 import { photoMode } from './photo.js';
 
 // ==========================================
-// 8. モニター（座った状態で [E]）
+// 8. モニター（座った状態で右クリック）
 // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
 // ==========================================
 const SITE_URL = 'https://osu-denken.net/';
@@ -519,6 +519,16 @@ function showLiveScreen(screen) {
   screenFrame.classList.add('is-live');
   screenFrame.style.opacity = '1';
   screenFrame.style.pointerEvents = 'none';
+}
+// PNG は WebGL のみを保存するため、撮影時は画面の元のテクスチャを描く。
+export function renderWithMonitorTexture(render) {
+  const screen = live.screen;
+  if (screen) screen.material = live.material;
+  try {
+    return render();
+  } finally {
+    if (screen) screen.material = SCREEN_HOLE;
+  }
 }
 function hideLiveScreen() {
   if (live.screen) live.screen.material = live.material;

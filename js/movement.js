@@ -5,9 +5,9 @@ import { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
-import { altHeld, crouchKeyHeld, joyVec, keys, setSprintHeld, showTouchCrouch, showTouchProne, sprintHeld } from './input.js';
+import { bindingHeld, joyVec, movementKeyHeld, setSprintHeld, showTouchCrouch, showTouchProne, sneakKeyHeld, sprintKeyHeld, sprintHeld } from './input.js';
 import { advanceGait, playEmote } from './pose.js';
-import { playFootstep } from './audio.js';
+import { playFootstep, playSfx } from './audio.js';
 import { sitState, standUp } from './sitting.js';
 import { uiModal } from './interact.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
@@ -82,9 +82,19 @@ function reachForDoor(handle, localX, localZ, holdTime) {
 }
 
 export function updateDoors(dt) {
+  const unlatchTime = REACH_TIME * 0.76;
+  if (rackPhase === 'reach' && rackDoor.userData.open && reachTime < unlatchTime && reachTime + dt >= unlatchTime) {
+    playSfx('rack-unlatch');
+  }
   if (rackPhase === 'reach' || entrancePhase === 'reach') reachTime += dt;
-  if (rackPhase === 'reach' && reachTime >= REACH_TIME) rackPhase = 'swing';
-  if (entrancePhase === 'reach' && reachTime >= REACH_TIME) entrancePhase = 'opening';
+  if (rackPhase === 'reach' && reachTime >= REACH_TIME) {
+    rackPhase = 'swing';
+    playSfx('rack-hinge');
+  }
+  if (entrancePhase === 'reach' && reachTime >= REACH_TIME) {
+    entrancePhase = 'opening';
+    playSfx('entrance-open');
+  }
 
   if (rackPhase === 'swing') {
     const target = rackDoor.userData.open ? -Math.PI / 2 : 0;
@@ -93,6 +103,7 @@ export function updateDoors(dt) {
     if (Math.abs(delta) <= step) {
       rackDoor.rotation.y = target;
       rackPhase = 'idle';
+      playSfx(target === 0 ? 'rack-close' : 'rack-open-stop');
     } else {
       rackDoor.rotation.y += Math.sign(delta) * step;
     }
@@ -104,7 +115,10 @@ export function updateDoors(dt) {
   }
   if (entrancePhase === 'closing') {
     entranceDoor.rotation.y = Math.min(0, entranceDoor.rotation.y + DOOR_SPEED * dt);
-    if (entranceDoor.rotation.y === 0) entrancePhase = 'closed';
+    if (entranceDoor.rotation.y === 0) {
+      entrancePhase = 'closed';
+      playSfx('entrance-close');
+    }
   }
 }
 
@@ -157,7 +171,7 @@ function moveThroughEntrance(dt) {
 }
 
 // 移動速度（m/s）。アクションメニューの「速度」で選ぶ。
-// W の二度押しで走る（通常は「小走り」、小走り以上を選んでいるときは「走る」）。Shift でしゃがむ間は遅くする
+// W の二度押しで走る（通常は「小走り」、小走り以上を選んでいるときは「走る」）。走るキーでも加速し、しゃがむ間は遅くする
 export const SPEED_LEVELS = [
   { label: 'ゆっくり歩く', speed: 1.0 },
   { label: '歩く', speed: 1.6 },
@@ -173,7 +187,7 @@ export function setSpeedLevel(i) {
 }
 function currentMoveSpeed() {
   if (crouching) return deepCrouch ? 0.6 : 0.8;
-  const level = sprintHeld ? (speedLevel < 3 ? 3 : 4) : speedLevel;
+  const level = sprintHeld || sprintKeyHeld() ? (speedLevel < 3 ? 3 : 4) : speedLevel;
   return SPEED_LEVELS[level].speed;
 }
 // 壁と什器にめり込んだ位置を、めり込みの最も浅い方向へ押し戻す
@@ -208,16 +222,16 @@ export function readMoveInput() {
   if (uiModal && !photoMode) return { forward: 0, right: 0 };
   let forward = 0;
   let right = 0;
-  if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
-  if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
-  if (keys['KeyD'] || keys['ArrowRight']) right += 1;
-  if (keys['KeyA'] || keys['ArrowLeft']) right -= 1;
+  if (movementKeyHeld('forward')) forward += 1;
+  if (movementKeyHeld('backward')) forward -= 1;
+  if (movementKeyHeld('right')) right += 1;
+  if (movementKeyHeld('left')) right -= 1;
   if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
     forward -= joyVec.y;
     right += joyVec.x;
   }
-  // 写真モードでは通常、アバターを置いたままカメラだけを動かす（Alt を押しながら、またはボタンで本人を動かす）
-  if (photoMode && !photoMovesAvatar && !altHeld()) {
+  // 写真モードでは通常、アバターを置いたままカメラだけを動かす（設定したキーを押しながら、またはボタンで本人を動かす）
+  if (photoMode && !photoMovesAvatar && !bindingHeld('photoAvatar')) {
     movePhotoCamera(forward, right);
     return { forward: 0, right: 0 };
   }
@@ -226,12 +240,12 @@ export function readMoveInput() {
 }
 
 // ------------------------------------------
-// しゃがむ（Shift）・ジャンプ（Space）・うつ伏せ（Z）
+// しゃがむ・ジャンプ（Space）・うつ伏せ（Z）
 // ------------------------------------------
 let crouching = false;
 let wasCrouchKeyHeld = false;
 export let crouchBlend = 0;
-// Ctrl で深くしゃがむ（VRChat の屈む操作に近い）。Ctrl+W でタブが閉じないよう、押すたびに切り替える
+// しゃがむキーとタッチボタンでは押すたびに深いしゃがみを切り替える
 let deepCrouch = false;
 export let deepCrouchBlend = 0;
 let prone = false;
@@ -322,7 +336,7 @@ export function updateCrouchJump(dt) {
   const transition = dt / 0.48;
   proneBlend += THREE.MathUtils.clamp(Number(prone) - proneBlend, -transition, transition);
 
-  const crouchHeld = crouchKeyHeld();
+  const crouchHeld = sneakKeyHeld();
   const canAdjust = canChangePosture();
   if (crouchHeld && !wasCrouchKeyHeld && canAdjust && sitState.phase === 'seated') standUp();
   wasCrouchKeyHeld = crouchHeld;

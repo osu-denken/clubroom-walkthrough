@@ -13,12 +13,13 @@ import {
   toggleBrowOverlay,
   viewMode
 } from './camera.js';
-import { startJump, toggleDeepCrouch, toggleProne } from './movement.js';
+import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
-import { hideInspect, runAction } from './interact.js';
+import { hideInspect, inventoryEntries, runAction, setStandKeyHint, setUiModal, uiModal } from './interact.js';
 import { closeMonitor, fullscreenByPage, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
-import { handlePcSelectionKey, pcSelectionOpen } from './pc-station.js';
+import { buildState, handlePcSelectionKey, pcSelectionOpen } from './pc-station.js';
+import { startSwing } from './pose.js';
 import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial-menu.js';
 
 // ==========================================
@@ -29,26 +30,26 @@ export const keys = {};
 // 移動キーを素早く2回押すと、離すまで走る。
 // 1人称は前（W・↑）だけ、2人称・3人称は体が進む向きへ回るため、どの方向のキーでも走れる
 const DOUBLE_TAP_MS = 300;
-const MOVE_KEYS = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
-const FORWARD_KEYS = ['KeyW', 'ArrowUp'];
 const lastTap = {};
 export let sprintHeld = false;
 export function setSprintHeld(v) {
   return (sprintHeld = v);
 }
-const sprintKeys = () => (viewMode === VIEW.FIRST ? FORWARD_KEYS : MOVE_KEYS);
 const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
 window.addEventListener('keydown', (e) => {
-  if (pcSelectionOpen || isTyping(e)) return;
+  if (pcSelectionOpen || (uiModal && !photoMode) || isTyping(e)) return;
+  if (isMovementKey(e.code) || e.code === 'Space' || (!photoMode && matchesBinding(e.code, bindings.sprint))) {
+    e.preventDefault();
+  }
   keys[e.code] = true;
-  if (sprintKeys().includes(e.code) && !e.repeat) {
+  if (isSprintTapKey(e.code) && !e.repeat) {
     if (e.timeStamp - (lastTap[e.code] || -1e9) < DOUBLE_TAP_MS) sprintHeld = true;
     lastTap[e.code] = e.timeStamp;
   }
 });
 window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
-  if (!sprintKeys().some((k) => keys[k])) sprintHeld = false;
+  if (!Object.keys(keys).some((code) => keys[code] && isSprintTapKey(code))) sprintHeld = false;
 });
 // 写真モードで Alt を押している間は、移動キーで本人を動かす。
 // Alt を離したときにブラウザのメニューへ移らないよう、既定の動作を止める
@@ -62,12 +63,67 @@ window.addEventListener('blur', () => {
   for (const code in keys) keys[code] = false;
   sprintHeld = false;
 });
-export function altHeld() {
-  return !!(keys['AltLeft'] || keys['AltRight']);
+const controls = {
+  forward: ['KeyW', '前進'],
+  backward: ['KeyS', '後退'],
+  left: ['KeyA', '左へ移動'],
+  right: ['KeyD', '右へ移動'],
+  sprint: ['Control', '走る'],
+  sneak: ['Shift', 'スニーク・写真で下降'],
+  jump: ['Space', 'ジャンプ・写真で上昇'],
+  crouch: ['KeyC', '深くしゃがむ'],
+  sit: ['KeyX', '座る・立つ'],
+  prone: ['KeyZ', 'うつ伏せ・起きる'],
+  inventory: ['KeyE', 'インベントリ'],
+  menu: ['KeyR', 'アクションメニュー'],
+  help: ['KeyH', '操作ガイド'],
+  cycleView: ['KeyV', '視点切替'],
+  firstView: ['Digit1', '1人称視点'],
+  secondView: ['Digit2', '2人称視点'],
+  thirdView: ['Digit3', '3人称視点'],
+  brow: ['KeyB', '透け眉'],
+  photo: ['KeyP', '写真モード'],
+  photoAvatar: ['Alt', '写真で本人を移動']
+};
+const DEFAULT_BINDINGS = Object.fromEntries(Object.entries(controls).map(([action, [key]]) => [action, key]));
+const BINDINGS_KEY = 'clubroom-walkthrough:key-bindings';
+const keyOptions = [
+  'Control', 'Shift', 'Alt', 'Space',
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => 'Key' + letter),
+  ...'1234567890'.split('').map((digit) => 'Digit' + digit)
+];
+const keyLabel = (code) => (code === 'Control' ? 'Ctrl' : code.replace(/^(Key|Digit)/, ''));
+const matchesBinding = (code, binding) => code === binding || code === binding + 'Left' || code === binding + 'Right';
+const arrowKeys = { forward: 'ArrowUp', backward: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+const movementKeys = (action) => [bindings[action], arrowKeys[action]];
+const matchesMovement = (code, actions) =>
+  actions.some((action) => movementKeys(action).some((key) => matchesBinding(code, key)));
+export const isMovementKey = (code) => matchesMovement(code, Object.keys(arrowKeys));
+const isSprintTapKey = (code) => viewMode === VIEW.FIRST ? matchesMovement(code, ['forward']) : isMovementKey(code);
+let bindings = { ...DEFAULT_BINDINGS };
+try {
+  const saved = JSON.parse(localStorage.getItem(BINDINGS_KEY)) || {};
+  const actions = Object.keys(bindings);
+  const assigned = {};
+  for (const action of actions) {
+    if (keyOptions.includes(saved[action]) && !Object.values(assigned).includes(saved[action])) {
+      assigned[action] = saved[action];
+    }
+  }
+  for (const action of actions) {
+    assigned[action] ??= [DEFAULT_BINDINGS[action], ...keyOptions].find((code) =>
+      !Object.values(assigned).includes(code)
+    );
+  }
+  bindings = assigned;
+} catch {}
+export function bindingHeld(action) {
+  const binding = bindings[action];
+  return Boolean(keys[binding] || keys[binding + 'Left'] || keys[binding + 'Right']);
 }
-export function crouchKeyHeld() {
-  return !!(keys['ShiftLeft'] || keys['ShiftRight']);
-}
+export const movementKeyHeld = (action) => bindingHeld(action) || Boolean(keys[arrowKeys[action]]);
+export const sneakKeyHeld = () => bindingHeld('sneak');
+export const sprintKeyHeld = () => bindingHeld('sprint');
 
 // マウスドラッグ＆ポインターロック視点操作
 const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）
@@ -128,6 +184,18 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 5) return;
   if (document.pointerLockElement !== canvas) void requestLookLock();
+  if (!uiModal && !isProne() && !isUsingDoor() && buildState.phase === 'none') startSwing();
+});
+function isRoomClick(e) {
+  return e.target === canvas || document.pointerLockElement === canvas || e.target.closest?.('#btn-sit');
+}
+window.addEventListener('pointerdown', (e) => {
+  if (e.button !== 2 || radial.open || monitorOpen || pcSelectionOpen || !isRoomClick(e)) return;
+  e.preventDefault();
+  runAction();
+}, true);
+window.addEventListener('contextmenu', (e) => {
+  if (isRoomClick(e)) e.preventDefault();
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
@@ -262,7 +330,117 @@ document.getElementById('btn-toggle-help').addEventListener('click', () => {
   helpCard.classList.toggle('hidden');
 });
 
-// キー操作（移動の WASD・矢印・Shift は animate() で keys を参照する）
+const gameDialog = createElement('dialog', 'game-dialog');
+gameDialog.setAttribute('aria-labelledby', 'game-dialog-title');
+const dialogTitle = createElement('h2', '', { id: 'game-dialog-title' });
+const dialogContent = createElement('div', 'game-dialog-content');
+const dialogActions = createElement('div', 'game-dialog-actions');
+const dialogClose = createElement('button', 'btn', { type: 'button', textContent: '閉じる' });
+let dialogKind = '';
+dialogClose.addEventListener('click', () => gameDialog.close());
+gameDialog.addEventListener('close', () => {
+  dialogKind = '';
+  setUiModal(false);
+});
+gameDialog.append(dialogTitle, dialogContent, dialogActions);
+document.body.appendChild(gameDialog);
+
+function openDialog(kind, title, content, confirm) {
+  if (uiModal || radial.open || buildState.phase !== 'none') return;
+  dialogKind = kind;
+  gameDialog.dataset.kind = kind;
+  dialogClose.textContent = confirm ? 'キャンセル' : '閉じる';
+  dialogActions.replaceChildren(dialogClose, ...(confirm ? [confirm] : []));
+  dialogTitle.textContent = title;
+  dialogContent.replaceChildren(content);
+  if (document.pointerLockElement) document.exitPointerLock();
+  for (const code in keys) keys[code] = false;
+  sprintHeld = false;
+  hideInspect();
+  setUiModal(true);
+  gameDialog.showModal();
+}
+export function toggleInventory() {
+  if (gameDialog.open && dialogKind === 'inventory') return gameDialog.close();
+  const { items, total } = inventoryEntries();
+  const panel = createElement('div', 'inventory');
+  const count = createElement('p', 'inventory-count', { textContent: '回収済み ' + items.length + ' / ' + total });
+  const progress = createElement('progress', 'inventory-progress', { value: items.length, max: total });
+  progress.setAttribute('aria-label', 'アイテムの回収状況');
+  panel.append(count, progress);
+  if (items.length) {
+    const list = createElement('ul', 'inventory-grid');
+    for (const { name, installed, icon } of items) {
+      const slot = createElement('li', 'inventory-slot');
+      slot.append(dialogIcon(icon), createElement('span', 'inventory-name', { textContent: name }));
+      if (installed) slot.append(createElement('span', 'inventory-installed', { textContent: '取り付け済み' }));
+      list.append(slot);
+    }
+    panel.append(list);
+  } else {
+    const empty = createElement('div', 'inventory-empty');
+    empty.append(dialogIcon('box-open'), createElement('p', '', { textContent: 'まだアイテムを拾っていません' }));
+    panel.append(empty);
+  }
+  openDialog('inventory', 'インベントリ', panel);
+}
+function dialogIcon(icon) {
+  const element = createElement('i', 'fa-solid fa-' + icon);
+  element.setAttribute('aria-hidden', 'true');
+  return element;
+}
+export function confirmItemReset(count, reset) {
+  const message = createElement('p', '', { textContent: '取り付け済みのパーツを除く ' + count + ' 個のアイテムを元の場所に戻します。' });
+  const confirm = createElement('button', 'btn game-dialog-confirm', { type: 'button', textContent: 'アイテムを戻す' });
+  confirm.addEventListener('click', () => {
+    gameDialog.close();
+    reset();
+  });
+  openDialog('reset', 'アイテムをリセット', message, confirm);
+}
+export const bindingLabel = (action) => keyLabel(bindings[action]);
+export function updateKeyHints() {
+  for (const hint of document.querySelectorAll('[data-binding]')) hint.textContent = bindingLabel(hint.dataset.binding);
+  for (const button of document.querySelectorAll('[data-shortcut]')) {
+    button.title = button.dataset.shortcutLabel + ' [' + bindingLabel(button.dataset.shortcut) + ']';
+  }
+  setStandKeyHint(keyLabel(bindings.sit));
+}
+export function openKeySettings() {
+  const settings = createElement('div', 'key-settings');
+  const selects = new Map();
+  const refresh = () => {
+    for (const [action, select] of selects) select.value = bindings[action];
+    updateKeyHints();
+    try {
+      localStorage.setItem(BINDINGS_KEY, JSON.stringify(bindings));
+    } catch {}
+  };
+  for (const [action, [, label]] of Object.entries(controls)) {
+    const row = createElement('label', '', { textContent: label });
+    const select = createElement('select');
+    for (const code of keyOptions) select.append(createElement('option', '', { value: code, textContent: keyLabel(code) }));
+    select.value = bindings[action];
+    selects.set(action, select);
+    select.addEventListener('change', () => {
+      const other = Object.keys(bindings).find((key) => key !== action && bindings[key] === select.value);
+      if (other) bindings[other] = bindings[action];
+      bindings[action] = select.value;
+      refresh();
+    });
+    row.append(select);
+    settings.append(row);
+  }
+  const reset = createElement('button', 'btn', { type: 'button', textContent: '初期設定に戻す' });
+  reset.addEventListener('click', () => {
+    bindings = { ...DEFAULT_BINDINGS };
+    refresh();
+  });
+  settings.append(reset);
+  openDialog('settings', 'キー設定', settings);
+}
+
+// キー操作（移動と長押し操作は毎フレーム keys を参照する）
 // Esc は、いちばん手前に開いているものを1つだけ閉じる
 function onEscape() {
   if (radial.open) return radialBack();
@@ -272,27 +450,29 @@ function onEscape() {
   hideInspect();
 }
 const KEY_ACTIONS = {
-  Digit1: () => setViewMode(VIEW.FIRST),
-  Digit2: () => setViewMode(VIEW.SECOND),
-  Digit3: () => setViewMode(VIEW.THIRD),
-  KeyV: cycleViewMode,
-  KeyH: () => helpCard.classList.toggle('hidden'),
-  KeyE: runAction,
-  KeyC: toggleSitKey,
-  KeyX: toggleFloorSit,
-  KeyZ: toggleProne,
-  Space: startJump,
-  ControlLeft: toggleDeepCrouch,
-  ControlRight: toggleDeepCrouch,
-  KeyP: togglePhotoMode,
-  KeyR: toggleRadialMenu,
-  KeyB: toggleBrowOverlay,
-  Escape: () => {
-    setFallbackCursor(false);
-    onEscape();
-  }
+  firstView: () => setViewMode(VIEW.FIRST),
+  secondView: () => setViewMode(VIEW.SECOND),
+  thirdView: () => setViewMode(VIEW.THIRD),
+  cycleView: cycleViewMode,
+  help: () => helpCard.classList.toggle('hidden'),
+  prone: toggleProne,
+  jump: startJump,
+  photo: togglePhotoMode,
+  menu: toggleRadialMenu,
+  brow: toggleBrowOverlay,
+  inventory: toggleInventory,
+  sit: toggleFloorSit,
+  crouch: toggleDeepCrouch
 };
+const RADIAL_ACTIONS = ['menu', 'sit', 'crouch', 'jump', 'prone'];
 window.addEventListener('keydown', (e) => {
+  if (gameDialog.open) {
+    if (!e.repeat && dialogKind === 'inventory' && matchesBinding(e.code, bindings.inventory)) {
+      e.preventDefault();
+      gameDialog.close();
+    }
+    return;
+  }
   if (pcSelectionOpen) {
     handlePcSelectionKey(e);
     return;
@@ -301,9 +481,14 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   // 入力欄（デバッグパネルなど）で文字を打っているときは、部屋の操作をしない
   if (isTyping(e)) return;
-  // Space でフォーカス中のボタンが押されたり、ページがスクロールしたりしないようにする
-  if (e.code === 'Space') e.preventDefault();
-  if (prefersDragLook && MOVE_KEYS.includes(e.code) && !monitorOpen && !radial.open) setFallbackCursor(true);
-  const action = KEY_ACTIONS[e.code];
-  if (action) action();
+  if (e.code === 'Escape') {
+    setFallbackCursor(false);
+    return onEscape();
+  }
+  if (uiModal && !photoMode) return;
+  if (prefersDragLook && isMovementKey(e.code) && !radial.open) setFallbackCursor(true);
+  const action = Object.keys(KEY_ACTIONS).find((name) => matchesBinding(e.code, bindings[name]));
+  if (!action || (radial.open && !RADIAL_ACTIONS.includes(action))) return;
+  e.preventDefault();
+  KEY_ACTIONS[action]();
 });

@@ -8,7 +8,7 @@ import './js/debug-log.js';
 import './js/debug.js';
 import './js/scene.js';
 import './js/camera.js';
-import './js/input.js';
+import { updateKeyHints } from './js/input.js';
 import './js/movement.js';
 import './js/pose.js';
 import './js/audio.js';
@@ -19,8 +19,8 @@ import './js/photo.js';
 import './js/radial-menu.js';
 import './js/pc-station.js';
 import { setupDebugPanel } from './js/debug.js';
-import { camera, playerGroup, renderer, roomArea, scene } from './js/scene.js';
-import { updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
+import { camera, playerGroup, roomArea, scene } from './js/scene.js';
+import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
 import { isInCorridor, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
 import {
   applyBodyPose,
@@ -37,7 +37,7 @@ import {
   walkCycle
 } from './js/pose.js';
 import { sitState, updateSitting } from './js/sitting.js';
-import { updateCollectibles, updatePickups } from './js/interact.js';
+import { initCollectibles, updateCollectibles, updatePickups } from './js/interact.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/monitor.js';
 import { setFrameDt } from './js/photo.js';
 import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './js/pc-station.js';
@@ -67,10 +67,10 @@ function animate() {
   const speedNow = walking ? gaitSpeed : 0;
   setRunBlend(THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt));
   setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
+  updateEmote(dt);
   applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend);
   updateHeadLook(dt);
   updateExpression(dt);
-  updateEmote(dt);
   if (currentVrm) currentVrm.update(dt);
   keepProneAboveFloor();
 
@@ -86,7 +86,7 @@ function animate() {
   updatePcAssemblyOutline();
   const playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
-  renderer.render(scene, renderCamera);
+  renderRoom(scene, renderCamera);
   playerGroup.visible = playerVisible;
   if (monitorOpen) placeScreenFrame();
   else projectLiveScreen(renderCamera);
@@ -101,6 +101,8 @@ for (const group of [roomGroup, entranceGroup, corridorGroup]) {
 }
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
+initCollectibles();
+updateKeyHints();
 setupDebugPanel();
 animate();
 restoreAvatarSession();

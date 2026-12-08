@@ -1,23 +1,22 @@
 import { createPcBuild } from '../pc-build.js';
-import COLLECTIBLES from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
-import { colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
+import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
 import { showAchievement } from './achievement.js';
 import { playerGroup, roomArea } from './scene.js';
 import { WALK_SPEED } from './movement.js';
-import { advanceGait, playEmote } from './pose.js';
+import { advanceGait, foregroundHandTarget, playEmote } from './pose.js';
+import { viewMode } from './camera.js';
 import { playSfx } from './audio.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
-import { hasCollected, setActionShown, setUiModal, uiModal } from './interact.js';
+import { hasPcPart, setActionShown, setUiModal, uiModal } from './interact.js';
 import { clock } from '../script.js';
 
 // ==========================================
-// 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。[E] でパーツを1つずつ取り付け、最後に電源を入れる）
+// 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる）
 // ==========================================
-const partItems = new Map(COLLECTIBLES.filter((item) => item.pcPart).map((item) => [item.pcPart, item.id]));
 export const pcBuild = createPcBuild({
   sfx: playSfx,
-  hasPart: (id) => !partItems.has(id) || hasCollected(partItems.get(id))
+  hasPart: hasPcPart
 });
 // 部屋の中央の通路に、ケースを奥、マットを入口側へ向けて置く。3連モニターの席に座ったままでも手が届く
 pcBuild.group.position.set(0.1, 0, toWorldZ(-0.95));
@@ -296,12 +295,17 @@ function beginBuildWork() {
   workElapsed = 0;
   setActionShown(null);
   const targetPos = new THREE.Vector3();
+  const viewTarget = new THREE.Vector3();
   const right = new THREE.Vector3();
   const left = new THREE.Vector3();
-  const side = new THREE.Vector3(Math.cos(workYaw), 0, -Math.sin(workYaw));
+  const nearHand = new THREE.Vector3();
+  const contactTime = job.kind === 'power' ? job.pressAt : job.grabAt;
+  const side = new THREE.Vector3(-Math.cos(workYaw), 0, Math.sin(workYaw));
   // 手首は動いているパーツやドライバーの位置を追いかける
   playEmote('build', {
     duration: job.duration,
+    showHands: true,
+    viewTarget: () => job.target.getWorldPosition(viewTarget),
     aim: (t) => {
       if (job.tool && t > job.tool.from && t < job.tool.to) {
         job.tool.object.localToWorld(targetPos.set(0, 0, 0.12));
@@ -317,6 +321,11 @@ function beginBuildWork() {
         pose.rightTarget = right;
         pose.leftTarget = left;
         pose.leftPalm = [0, -1, 0.3];
+      }
+      if (viewMode === VIEW.FIRST && t < 0.22 && t < contactTime) {
+        const approach = THREE.MathUtils.smoothstep(t / Math.min(contactTime, 0.22), 0, 1);
+        pose.rightTarget.lerp(foregroundHandTarget(nearHand, 'right'), 1 - approach);
+        if (pose.leftTarget) pose.leftTarget.lerp(foregroundHandTarget(nearHand, 'left'), 1 - approach);
       }
       return pose;
     },

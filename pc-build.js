@@ -626,7 +626,8 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
 
   const installed = new Set();
   const canPower = () =>
-    steps.every((s) => s.storage || installed.has(s.id)) && steps.some((s) => s.storage && installed.has(s.id));
+    steps.every((s) => hasPart(s.id) && (s.storage || installed.has(s.id))) &&
+    steps.some((s) => s.storage && installed.has(s.id));
   const remaining = () => steps.filter((s) => !installed.has(s.id) && hasPart(s.id));
   let current = null; // { step, t, path, played }
   let powered = false;
@@ -807,6 +808,17 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     update,
     reset,
     canPower,
+    get partIds() {
+      return steps.map((step) => step.id);
+    },
+    clonePart(id) {
+      const { object, home } = parts[id];
+      const model = object.clone();
+      model.position.set(0, 0, 0);
+      model.quaternion.copy(home.quat);
+      model.visible = true;
+      return { label: steps.find((step) => step.id === id).label, model };
+    },
     workTargets(id) {
       const part = parts[id];
       if (part) return { pickup: part.home.pos, fit: part.fit.pos };

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { corrNorthZ, corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { VIEW, createElement, showToast } from './util.js';
 import { camera, playerGroup, renderer, scene } from './scene.js';
-import { camYaw, viewMode } from './camera.js';
+import { camYaw, renderRoom, viewMode } from './camera.js';
 import { hideInspect, setUiModal } from './interact.js';
-import { monitorOpen } from './monitor.js';
+import { updateKeyHints } from './input.js';
+import { isInCorridor } from './movement.js';
+import { monitorOpen, renderWithMonitorTexture } from './monitor.js';
 
 // ==========================================
 // 9. 写真モード（[P]: UI を隠して撮影し、PNG で保存）
@@ -27,27 +30,33 @@ export function movePhotoCamera(forward, right) {
   const g = Math.cos(camYaw) * sign;
   photoShift.x += (f * forward - g * right) * 1.2 * dt;
   photoShift.z += (g * forward + f * right) * 1.2 * dt;
-  // 部屋の中にとどめる
+  // 撮影位置の基準点を、アバターがいる区画の内側にとどめる。
+  const corridor = isInCorridor();
+  const halfWidth = corridor ? halfCorrL : halfW;
+  const minZ = corridor ? corrNorthZ : worldMinZ;
+  const maxZ = corridor ? corrSouthZ : worldMaxZ;
+  const margin = 0.15;
   const p = playerGroup.position;
-  photoShift.x = THREE.MathUtils.clamp(photoShift.x, -halfW + 0.15 - p.x, halfW - 0.15 - p.x);
-  photoShift.z = THREE.MathUtils.clamp(photoShift.z, worldMinZ + 0.15 - p.z, worldMaxZ - 0.15 - p.z);
+  photoShift.x = THREE.MathUtils.clamp(photoShift.x, -halfWidth + margin - p.x, halfWidth - margin - p.x);
+  photoShift.z = THREE.MathUtils.clamp(photoShift.z, minZ + margin - p.z, maxZ - margin - p.z);
 }
 export const PHOTO_LIFT_SPEED = 0.9;
 const photoBar = createElement('div', 'center-x', { id: 'photo-bar' });
 const shutterBtn = createElement('button', 'is-primary', { textContent: '撮影' });
-const photoExitBtn = createElement('button', '', { innerHTML: '終了<span class="key-hint">（P）</span>' });
+const photoExitBtn = createElement('button', '', { innerHTML: '終了<span class="key-hint">（<span data-binding="photo">P</span>）</span>' });
 // 移動キーで動かす対象（カメラ／本人）の切り替え
 const photoMoveBtn = createElement('button');
 const photoDownBtn = createElement('button', 'touch-controls', { type: 'button', textContent: '下へ' });
 const photoUpBtn = createElement('button', 'touch-controls', { type: 'button', textContent: '上へ' });
 export let photoMovesAvatar = false;
 function renderPhotoMoveBtn() {
-  photoMoveBtn.innerHTML = photoMovesAvatar ? '移動: 本人' : '移動: カメラ<span class="key-hint">（Alt で本人）</span>';
+  photoMoveBtn.innerHTML = photoMovesAvatar ? '移動: 本人' : '移動: カメラ<span class="key-hint">（<span data-binding="photoAvatar">Alt</span> で本人）</span>';
 }
 function togglePhotoMoveTarget() {
   if (!photoMode) return;
   photoMovesAvatar = !photoMovesAvatar;
   renderPhotoMoveBtn();
+  updateKeyHints();
 }
 renderPhotoMoveBtn();
 photoMoveBtn.addEventListener('click', togglePhotoMoveTarget);
@@ -64,13 +73,14 @@ export function togglePhotoMode() {
   photoShift.set(0, 0, 0);
   photoMovesAvatar = false;
   renderPhotoMoveBtn();
+  updateKeyHints();
   document.body.classList.toggle('photo-mode', photoMode);
   photoBar.style.display = photoMode ? 'flex' : 'none';
   if (photoMode) hideInspect();
 }
 function takePhoto() {
   // 描画直後に読み出せば preserveDrawingBuffer なしでも画像を取得できる
-  renderer.render(scene, camera);
+  renderWithMonitorTexture(() => renderRoom(scene, camera));
   renderer.domElement.toBlob((blob) => {
     if (!blob) return;
     const d = new Date();

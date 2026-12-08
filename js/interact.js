@@ -3,18 +3,19 @@ import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
 import { rackDoor, seats } from '../structure/room.js';
-import { createElement, showToast, toWorldZ } from './util.js';
+import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea } from './scene.js';
 import { canUseEntrance, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
-import { playEmote } from './pose.js';
+import { foregroundHandTarget, playEmote } from './pose.js';
+import { viewMode } from './camera.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
 import { photoMode } from './photo.js';
 import { buildState, pcBuild, pcSelectionOpen, pcStation, startBuildStep } from './pc-station.js';
 
 // ==========================================
-// 7. インタラクト（[E]: 調べる・拾う・座る・モニター、[C]: 座る/立つ）
+// 7. インタラクト（右クリックで調べる・拾う・座る・モニターを開く）
 // ==========================================
 export let uiModal = false;
 export function setUiModal(v) {
@@ -27,16 +28,36 @@ const btnSitSub = document.getElementById('btn-sit-sub');
 const inspectables = INSPECTABLES.map((it) => ({ ...it, wz: toWorldZ(it.z) }));
 
 // 隠しアイテム。データは data/collectibles.json（y は置く高さ、size は箱の幅・高さ・奥行き）
-const COLLECTIBLES = COLLECTIBLE_DATA.map((c) => ({ ...c }));
+const COLLECTIBLES = [];
+const missingPcParts = new Set();
+// 通常の隠しアイテムの記録を引き継ぎ、PCパーツの回収はプレイごとに管理する。
+const persistentItems = COLLECTIBLE_DATA.filter((item) => !item.pcPart);
+const persistentIds = new Set(persistentItems.map((item) => item.id));
 const COLLECT_KEY = 'clubroom-walkthrough:collected';
 let collected = new Set();
 try {
-  collected = new Set(JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]'));
+  collected = new Set(JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]').filter((id) => persistentIds.has(id)));
 } catch (e) {}
-export const hasCollected = (id) => collected.has(id);
+export function hasPcPart(id) {
+  return !missingPcParts.has(id) || collected.has('pc-' + id);
+}
+const itemIcons = {
+  usb: 'plug', resistor: 'bolt', sticker: 'note-sticky', raspi: 'microchip',
+  cat: 'cat', battery: 'battery-full', iron: 'screwdriver', cable: 'ethernet',
+  board: 'microchip', cpu: 'microchip', ram1: 'memory', ram2: 'memory',
+  ssd: 'hard-drive', hdd: 'hard-drive', cooler: 'fan', gpu: 'server', psu: 'plug'
+};
+export function inventoryEntries() {
+  const items = COLLECTIBLES.filter((item) => collected.has(item.id)).map((item) => ({
+    name: item.name,
+    installed: item.pcPart && pcBuild.isInstalled(item.pcPart),
+    icon: itemIcons[item.pcPart || item.id] || 'box'
+  }));
+  return { items, total: COLLECTIBLES.length };
+}
 const saveCollected = () => {
   try {
-    localStorage.setItem(COLLECT_KEY, JSON.stringify([...collected]));
+    localStorage.setItem(COLLECT_KEY, JSON.stringify([...collected].filter((id) => persistentIds.has(id))));
   } catch (e) {}
 };
 // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く
@@ -49,22 +70,47 @@ const sparkleMat = new THREE.MeshBasicMaterial({
   depthWrite: false
 });
 const sparkleGeo = new THREE.OctahedronGeometry(0.03);
-COLLECTIBLES.forEach((c) => {
+function addCollectible(c, model) {
   const g = new THREE.Group();
   g.position.set(c.x, c.y + 0.04, toWorldZ(c.z));
-  const body = new THREE.Mesh(
+  const body = model || new THREE.Mesh(
     new THREE.BoxGeometry(...c.size),
     new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.35 })
   );
   const sparkle = new THREE.Mesh(sparkleGeo, sparkleMat);
-  sparkle.position.y = 0.1;
+  const bounds = new THREE.Box3().setFromObject(body);
+  body.position.y -= bounds.min.y;
+  sparkle.position.y = bounds.max.y - bounds.min.y + 0.045;
   g.add(body, sparkle);
   g.visible = !collected.has(c.id);
   collectibleGroup.add(g);
   c.group = g;
   c.baseY = g.position.y;
   c.wz = g.position.z;
-});
+  COLLECTIBLES.push(c);
+}
+export function initCollectibles() {
+  for (const item of persistentItems) addCollectible({ ...item });
+  const slots = COLLECTIBLE_DATA.filter((item) => item.pcPart);
+  const candidates = pcBuild.partIds;
+  const randomPart = () => candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0];
+  const selected = slots.map(randomPart);
+  const selectionKey = 'clubroom-walkthrough:previous-missing-parts';
+  const signature = () => [...selected].sort().join(',');
+  try {
+    if (localStorage.getItem(selectionKey) === signature()) {
+      selected[Math.floor(Math.random() * selected.length)] = randomPart();
+    }
+    localStorage.setItem(selectionKey, signature());
+  } catch {}
+  slots.forEach((slot, index) => {
+    const pcPart = selected[index];
+    const { label: name, model } = pcBuild.clonePart(pcPart);
+    missingPcParts.add(pcPart);
+    addCollectible({ ...slot, id: 'pc-' + pcPart, pcPart, name }, model);
+  });
+  actionTargets.splice(1, 0, ...COLLECTIBLES.map(collectibleAction));
+}
 export function updateCollectibles(t) {
   COLLECTIBLES.forEach((c, i) => {
     if (!c.group.visible) return;
@@ -83,13 +129,23 @@ function collectItem(c) {
   if (pickups.some((p) => p.item === c)) return;
   // 高さ 0（床）で 1、腰の高さ以上で 0
   const low = THREE.MathUtils.clamp((avatarHeight * 0.55 - c.baseY) / (avatarHeight * 0.5), 0, 1);
+  const pickupPosition = c.group.getWorldPosition(new THREE.Vector3());
+  const handTarget = new THREE.Vector3();
   playEmote('pickup', {
     duration: PICKUP_DURATION,
+    showHands: true,
+    viewTarget: () => pickupPosition,
+    viewWeight: (t) => 1 - THREE.MathUtils.smoothstep(t, PICKUP_GRAB, PICKUP_GRAB + 0.33),
     // 腕をアイテムへまっすぐ伸ばし、掴んだら肘を曲げて胸の前へ引き寄せる
     aim: (t) => {
       // 掴むまでは元の位置へ向ける（掴んだ後はアイテムが手元へ動くため）
       const reach = pickupReachDir(c, t < PICKUP_GRAB);
       const pull = THREE.MathUtils.smoothstep(t, PICKUP_GRAB + 0.1, PICKUP_GRAB + 0.5);
+      if (viewMode === VIEW.FIRST) {
+        const closeTarget = foregroundHandTarget(handTarget, 'right');
+        const rightTarget = closeTarget.lerp(pickupPosition, 1 - pull);
+        return { rightTarget, rightPalm: lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull) };
+      }
       return {
         rightUpper: lerpDir(reach, [-0.25, -0.75, 0.35], pull),
         rightLower: lerpDir(reach, [0.45, 0.55, 0.7], pull),
@@ -142,7 +198,7 @@ export function updatePickups(dt) {
   }
 }
 // 集めた記録を消し、すべてのアイテムを元の場所に戻す
-export function resetCollectibles() {
+export function resetCollectibles(confirmReset) {
   if (pcBuild.busy || pcSelectionOpen || buildState.phase !== 'none') {
     return showToast('PC の作業が終わってから元に戻せます');
   }
@@ -150,16 +206,17 @@ export function resetCollectibles() {
   if (!returnable.length) {
     return showToast(collected.size ? '取り付け済みのパーツを戻すには、先にPCを分解してください' : 'まだアイテムを拾っていません');
   }
-  if (!window.confirm(`取り付け済みのパーツを除く ${returnable.length} 個のアイテムを元に戻しますか？`)) return;
-  pickups.length = 0;
-  returnable.forEach((c) => {
-    collected.delete(c.id);
-    c.group.visible = true;
-    c.group.scale.setScalar(1);
-    c.group.position.set(c.x, c.baseY, c.wz);
+  confirmReset(returnable.length, () => {
+    pickups.length = 0;
+    returnable.forEach((c) => {
+      collected.delete(c.id);
+      c.group.visible = true;
+      c.group.scale.setScalar(1);
+      c.group.position.set(c.x, c.baseY, c.wz);
+    });
+    saveCollected();
+    showToast('アイテムを元に戻しました');
   });
-  saveCollected();
-  showToast('アイテムを元に戻しました');
 }
 function announceCollected(c) {
   if (collected.size >= COLLECTIBLES.length) {
@@ -197,7 +254,7 @@ export function hideInspect() {
 // 近くで実行できる操作を1つ選ぶ（近いものを優先し、アイテムは少し優先する）
 const ACTION_RANGE = 1.0;
 const SEATED_REACH = 0.9; // 座ったまま手が届く距離（m）
-// [E] で実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
+// 右クリックで実行できる操作の候補。毎フレーム探すため、候補は先に作っておく。
 // margin は物の大きさの分だけ距離を縮める値で、同じ距離なら先に並んだ候補を優先する
 // PC の組み立て（案内の文言は進み具合で変わる）
 const PC_ACTION = {
@@ -221,9 +278,8 @@ const PC_ACTION = {
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
 const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
-const actionTargets = [
-  PC_ACTION,
-  ...COLLECTIBLES.map((c) => ({
+function collectibleAction(c) {
+  return {
     target: c,
     margin: 0.3,
     verb: '拾う',
@@ -231,7 +287,10 @@ const actionTargets = [
     seatedOk: true,
     run: () => collectItem(c),
     available: () => c.group.visible && !collected.has(c.id)
-  })),
+  };
+}
+const actionTargets = [
+  PC_ACTION,
   ...seats.map((seat) => ({
     target: seat,
     margin: 0.1,
@@ -284,9 +343,9 @@ export function setActionShown(v) {
   return (actionShown = v);
 }
 // 操作の案内を「キーのアイコン・動作・対象」の形で表示する（ゲームでよく使われる形式）
-function renderActionPrompt(el, key, verb, name = '') {
+function renderActionPrompt(el, icon, verb, name = '') {
   el.replaceChildren(
-    createElement('kbd', 'key-cap', { textContent: key }),
+    icon,
     createElement('span', 'action-verb', { textContent: verb }),
     ...(name ? [createElement('span', 'action-target', { textContent: name })] : [])
   );
@@ -301,7 +360,12 @@ export function updateInteraction() {
   if (photoMode && currentAction && currentAction.opensUi) currentAction = null;
   if (currentAction !== actionShown) {
     actionShown = currentAction;
-    if (currentAction) renderActionPrompt(btnSit, 'E', currentAction.verb, currentAction.name);
+    if (currentAction) {
+      const mouse = createElement('span', 'mouse-right-icon', { title: '右クリック' });
+      mouse.setAttribute('role', 'img');
+      mouse.setAttribute('aria-label', '右クリック');
+      renderActionPrompt(btnSit, mouse, currentAction.verb, currentAction.name);
+    }
     btnSit.classList.toggle('hidden', !currentAction);
   }
   // 座っている間は「立つ」も出す
@@ -315,7 +379,9 @@ export function runAction() {
   const action = findAction();
   if (action && (!photoMode || !action.opensUi)) action.run();
 }
-renderActionPrompt(btnSitSub, 'C', '立つ');
+export function setStandKeyHint(key) {
+  renderActionPrompt(btnSitSub, createElement('kbd', 'key-cap', { textContent: key }), '立つ');
+}
 btnSit.addEventListener('click', runAction);
 btnSitSub.addEventListener('click', () => {
   if (sitState.active) standUp();

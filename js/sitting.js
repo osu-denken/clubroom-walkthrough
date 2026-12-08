@@ -109,7 +109,7 @@ export function toggleSitKey() {
   if (seat) sitDown(seat);
   else sitOnFloor();
 }
-// [X]: 椅子の近くでも、その場の床に座る（座っていれば立つ）
+// 座るキーでは、その場の床に座る（座っていれば立つ）。
 export function toggleFloorSit() {
   if (uiModal && !photoMode) return;
   if (sitState.active) standUp();

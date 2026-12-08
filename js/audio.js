@@ -55,7 +55,7 @@ function footImpact(when, gain, pan, bright) {
     src.stop(when + decay + 0.02);
   });
 }
-// 組み立ての効果音（ノイズと発振音を加工して鳴らす）
+// 扉と組み立ての効果音（ノイズと発振音を加工して鳴らす）
 export function playSfx(name) {
   if (!audioCtx || audioCtx.state !== 'running') return;
   const now = audioCtx.currentTime;
@@ -74,7 +74,56 @@ export function playSfx(name) {
     src.start(when, Math.random() * 0.1);
     src.stop(when + decay + 0.02);
   };
+  // 金属板の打音。倍音が整数倍からずれるので、ベルのような単音にならない。
+  const metalStrike = (when, gain, decay, pitch = 1) => {
+    for (const [frequency, level] of [[613, 0.46], [1049, 0.28], [1763, 0.18], [2819, 0.08]]) {
+      const oscillator = audioCtx.createOscillator();
+      oscillator.frequency.value = frequency * pitch;
+      const envelope = audioCtx.createGain();
+      const tail = decay * (frequency < 1100 ? 1 : 0.55);
+      envelope.gain.setValueAtTime(0.0001, when);
+      envelope.gain.exponentialRampToValueAtTime(gain * level, when + 0.002);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, when + tail);
+      oscillator.connect(envelope).connect(audioCtx.destination);
+      oscillator.start(when);
+      oscillator.stop(when + tail);
+    }
+  };
   switch (name) {
+    case 'entrance-open':
+      noise(now, 'bandpass', 1600, 1.5, 0.38, 0.035);
+      noise(now + 0.035, 'bandpass', 430, 2, 0.27, 0.14);
+      break;
+    case 'entrance-close':
+      noise(now, 'lowpass', 420, 0.8, 0.8, 0.12);
+      noise(now + 0.012, 'bandpass', 2600, 1.4, 0.32, 0.045);
+      break;
+    case 'rack-unlatch':
+      // ハンドルを引き、留め金が戻る短い二段の音。
+      noise(now, 'bandpass', 1400, 2.5, 0.28, 0.036);
+      noise(now + 0.035, 'bandpass', 3700, 2.2, 0.32, 0.028);
+      metalStrike(now + 0.037, 0.085, 0.09, 1.22);
+      break;
+    case 'rack-hinge':
+      // 蝶番の擦れと、動き出した薄い板の小さな振動。
+      noise(now + 0.025, 'bandpass', 630, 2.1, 0.13, 0.13);
+      noise(now + 0.106, 'bandpass', 1130, 4.3, 0.105, 0.15);
+      noise(now + 0.174, 'bandpass', 1780, 3.8, 0.065, 0.092);
+      break;
+    case 'rack-open-stop':
+      noise(now, 'bandpass', 1040, 1.7, 0.16, 0.047);
+      metalStrike(now + 0.007, 0.065, 0.10, 0.74);
+      break;
+    case 'rack-close':
+      // 枠に当たる重い音、留め金の衝突、金属板の小さなびびり。
+      noise(now, 'lowpass', 395, 0.9, 0.48, 0.088);
+      noise(now, 'bandpass', 1120, 1.35, 0.42, 0.072);
+      metalStrike(now + 0.004, 0.21, 0.21, 0.72);
+      noise(now + 0.039, 'bandpass', 3050, 2.5, 0.39, 0.043);
+      metalStrike(now + 0.042, 0.11, 0.12, 1.18);
+      noise(now + 0.077, 'bandpass', 1750, 3.7, 0.16, 0.085);
+      noise(now + 0.112, 'bandpass', 2470, 3.5, 0.075, 0.052);
+      break;
     case 'click': // ツメやレバーが「カチッ」とはまる音
       noise(now, 'bandpass', 3200, 2, 0.5, 0.018);
       noise(now + 0.012, 'bandpass', 2200, 2, 0.3, 0.025);

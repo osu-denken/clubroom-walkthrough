@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { isInCorridor, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
-import { proneFloorLift } from './pose.js';
+import { firstPersonActionFocus, firstPersonActionFocusWeight, firstPersonHands, proneFloorLift } from './pose.js';
 import { entranceGroup, wallSides, ROOM_H, ROOM_Z_OFFSET, halfW, halfD, worldMinZ, worldMaxZ } from '../structure/room.js';
+import { renderAvatarArms } from './first-person.js';
 import { VIEW, showToast } from './util.js';
 import { camera, playerGroup, renderer } from './scene.js';
-import { crouchKeyHeld, keys } from './input.js';
+import { bindingHeld } from './input.js';
 import { monitorOpen, updateMonitorCamera } from './monitor.js';
 import { PHOTO_LIFT_SPEED, photoLift, photoMode, photoShift, setPhotoLift } from './photo.js';
 
@@ -139,14 +140,26 @@ function clampCamera(camPos) {
 
 const tmpHeadPos = new THREE.Vector3();
 const tmpCamPos = new THREE.Vector3();
+const firstPersonDirection = new THREE.Vector3();
+const actionDirection = new THREE.Vector3();
+
+export function renderRoom(scene, renderCamera) {
+  const render = () => renderer.render(scene, renderCamera);
+  if (viewMode === VIEW.FIRST && renderCamera === camera && !monitorOpen) {
+    return renderAvatarArms(render, firstPersonHands);
+  }
+  return render();
+}
 // 1人称：アバター目線から前を見る
 function updateFirstPersonCamera(headPos) {
   camera.position.copy(headPos);
-  camera.lookAt(
-    headPos.x + Math.sin(camYaw) * Math.cos(camPitch),
-    headPos.y - Math.sin(camPitch),
-    headPos.z + Math.cos(camYaw) * Math.cos(camPitch)
-  );
+  firstPersonDirection.set(Math.sin(camYaw) * Math.cos(camPitch), -Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+  const target = !photoMode && firstPersonActionFocus();
+  if (target) {
+    actionDirection.copy(target).sub(headPos).normalize();
+    firstPersonDirection.lerp(actionDirection, firstPersonActionFocusWeight() * 0.9);
+  }
+  camera.lookAt(firstPersonDirection.add(headPos));
 }
 
 // 2人称：アバターの正面側から顔・全身を見る
@@ -198,9 +211,9 @@ export function updateCamera(dt) {
   const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
   const eyeY = THREE.MathUtils.lerp(avatarHeight * 0.9 + crouchDrop, 0.26, proneAmt) + proneFloorLift;
   const headForward = viewMode === VIEW.FIRST ? (avatarHeight * 0.9 - currentHipY()) * proneAmt : 0;
-  // 写真モードでは Space で上、Shift で下へカメラを動かせる（床から天井の手前まで）
+  // 写真モードでは 設定したキーで上下にカメラを動かせる（床から天井の手前まで）
   if (photoMode) {
-    const dir = (keys['Space'] ? 1 : 0) - (crouchKeyHeld() ? 1 : 0);
+    const dir = Number(bindingHeld('jump')) - Number(bindingHeld('sneak'));
     const baseEyeY = playerGroup.position.y + eyeY;
     setPhotoLift(THREE.MathUtils.clamp(photoLift + dir * PHOTO_LIFT_SPEED * dt, 0.15 - baseEyeY, 2.6 - baseEyeY));
   }
