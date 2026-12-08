@@ -7,6 +7,7 @@ import {
   toggleAvatarPart,
   toggleAutoBlink
 } from '../avatar-loader.js';
+import { faceTrackingEnabled, toggleFaceTracking } from './face-tracking.js';
 import { VIEW, createElement } from './util.js';
 import { renderer } from './scene.js';
 import {
@@ -175,6 +176,7 @@ function otherPageTwoItems() {
   return [
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
     { label: '自動まばたき', icon: 'eye', active: autoBlinkEnabled, run: toggleAutoBlink },
+    { label: 'Webカメラ追跡', icon: 'camera', active: faceTrackingEnabled, run: toggleFaceTracking },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
     {
       label: gameKeyboardLocked ? '全画面を終了' : '全画面（Ctrl対応）',

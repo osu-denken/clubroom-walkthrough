@@ -95,7 +95,7 @@ export const SIT_POSE = {
   chair: { hip: 88 * DEG, knee: 90 * DEG, upperArm: 22 * DEG, lowerArm: 45 * DEG },
   floor: { hip: 130 * DEG, knee: 98 * DEG, upperArm: 28 * DEG, lowerArm: 20 * DEG, lean: 14 * DEG }
 };
-export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
+export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt) {
   firstPersonHands.length = 0;
   const rig = riggedBones || (!currentVrm ? defaultAvatarParts : null);
   if (!rig) return;
@@ -182,6 +182,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt) {
   currentAvatarRoot.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
   if ((!proneAmt || emoteState.def?.allowProne) && !isFirstPersonSwing()) applyEmoteAim(rig);
+  applyTrackedHandPose(rig, dt, proneAmt);
 }
 
 const floorSampleCache = new WeakMap();
@@ -555,6 +556,56 @@ function reachHand(upper, lower, hand, target, weight, bendHint) {
   direction.copy(shoulder).addScaledVector(axis, reach).sub(elbow);
   aimBoneWorld(lower, hand, direction, weight);
 }
+const trackedHands = {
+  left: { weight: 0, targetWeight: 0, x: 0.65, targetX: 0.65, y: 0.7, targetY: 0.7, z: 0, targetZ: 0 },
+  right: { weight: 0, targetWeight: 0, x: 0.35, targetX: 0.35, y: 0.7, targetY: 0.7, z: 0, targetZ: 0 }
+};
+const trackedHandSides = ['left', 'right'];
+const trackedHandTargets = {
+  left: new THREE.Vector3(),
+  right: new THREE.Vector3()
+};
+export function setTrackedHandPose(hands) {
+  trackedHandSides.forEach((side) => {
+    const state = trackedHands[side];
+    const hand = hands?.[side];
+    state.targetWeight = hand ? 1 : 0;
+    if (!hand) return;
+    state.targetX = THREE.MathUtils.clamp(hand.x, 0, 1);
+    state.targetY = THREE.MathUtils.clamp(hand.y, 0, 1);
+    state.targetZ = THREE.MathUtils.clamp(hand.z, -0.5, 0.5);
+  });
+}
+function applyTrackedHandPose(rig, dt, proneAmt) {
+  const height = Math.max(avatarHeight, 0.1);
+  trackedHandSides.forEach((side) => {
+    const state = trackedHands[side];
+    state.weight = THREE.MathUtils.damp(state.weight, state.targetWeight, 12, dt);
+    state.x = THREE.MathUtils.damp(state.x, state.targetX, 12, dt);
+    state.y = THREE.MathUtils.damp(state.y, state.targetY, 12, dt);
+    state.z = THREE.MathUtils.damp(state.z, state.targetZ, 12, dt);
+    const upper = rig[`${side}UpperArm`];
+    const lower = rig[`${side}LowerArm`];
+    const hand = rig[`${side}Hand`];
+    if (
+      state.weight < 0.001 ||
+      viewMode === VIEW.FIRST ||
+      proneAmt > 0.01 ||
+      emoteState.id ||
+      !upper ||
+      !lower ||
+      !hand
+    )
+      return;
+    const target = trackedHandTargets[side].set(
+      (0.5 - state.x) * height,
+      (1.15 - state.y * 0.85) * height,
+      (0.15 - state.z * 0.8) * height
+    );
+    playerGroup.localToWorld(target);
+    reachHand(upper.bone, lower.bone, hand, target, state.weight, null);
+  });
+}
 // 前腕をねじり、手のひらを指定した向き（アバター基準）へ近づける
 const twistTmp = {
   axis: new THREE.Vector3(),
@@ -615,6 +666,7 @@ function applyEmoteAim(rig) {
 // 顔の向き: 2人称・3人称とも、カメラの方へ首と頭を回す。
 // アクションメニューの「その他 → 顔の向き連動」で切り替え、既定はオン
 export let headLookEnabled = true;
+let trackedHeadPose = null;
 const HEAD_YAW_MAX = 70 * DEG;
 const HEAD_PITCH_UP = 35 * DEG;
 const HEAD_PITCH_DOWN = 45 * DEG;
@@ -631,6 +683,9 @@ const headTmp = {
 export function toggleHeadLook() {
   headLookEnabled = !headLookEnabled;
   showToast(headLookEnabled ? '顔の向き連動: オン' : '顔の向き連動: オフ');
+}
+export function setTrackedHeadPose(pose) {
+  trackedHeadPose = pose;
 }
 // 上下・左右とも可動域を制限し、首が裏返ったり真後ろへ回ったりしないようにする
 export function updateHeadLook(dt) {
@@ -662,7 +717,12 @@ export function updateHeadLook(dt) {
           : null;
   let yaw = 0;
   let pitch = 0;
-  if (emoteState.id === 'swing' && viewMode !== VIEW.FIRST) {
+  const useTrackedPose =
+    trackedHeadPose && viewMode !== VIEW.FIRST && proneBlend <= 0 && !inspecting && !emoteState.id;
+  if (useTrackedPose) {
+    yaw = THREE.MathUtils.clamp(trackedHeadPose.yaw, -HEAD_YAW_MAX, HEAD_YAW_MAX);
+    pitch = THREE.MathUtils.clamp(trackedHeadPose.pitch, -HEAD_PITCH_UP, HEAD_PITCH_DOWN);
+  } else if (emoteState.id === 'swing' && viewMode !== VIEW.FIRST) {
     ({ yaw, pitch } = swingFacing);
   } else if (target) {
     playerGroup.getWorldQuaternion(headTmp.body);

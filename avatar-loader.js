@@ -1202,6 +1202,12 @@ const EXPRESSION_PRESETS = [
   { id: 'joy', label: '笑顔', vrm: 'happy', pattern: /笑|にこ|ニコ|smile|joy|happy|fun|egao/i },
   { id: 'angry', label: '怒り', vrm: 'angry', pattern: /怒|angry|ikari/i },
   { id: 'sad', label: '悲しみ', vrm: 'sad', pattern: /悲|困|泣|sad|sorrow|cry|komari/i },
+  {
+    id: 'mouthOpen',
+    label: '口を開く',
+    vrm: 'aa',
+    pattern: /口[開あ]|開口|mouth.?open|jaw.?open|viseme.?aa|(^|[_\s.-])aa($|[_\s.-])|^あ$/i
+  },
   { id: 'surprised', label: '驚き', vrm: 'surprised', pattern: /驚|びっくり|ビックリ|surprise|odoroki/i },
   { id: 'wink', label: 'ウィンク', vrm: 'blinkLeft', pattern: /ウィンク|ｳｨﾝｸ|wink/i, single: true },
   {
@@ -1230,6 +1236,7 @@ const NEMESIS_PRESET_NAMES = {
   joy: ['笑い', 'にこり'],
   angry: ['怒り'],
   sad: ['困る'],
+  mouthOpen: ['口開き', '口開け', 'あ'],
   surprised: ['びっくり'],
   wink: ['ウィンク'],
   blink: ['まばたき'],
@@ -1244,10 +1251,14 @@ let expressionTargets = new Map();
 let expressionVrm = null;
 let activeExpression = null;
 const expressionWeights = new Map();
+const faceTrackingWeights = new Map();
+const smoothedFaceTrackingWeights = new Map();
 
 function collectExpressions(root, vrmInstance, fileName = '') {
   expressionTargets = new Map();
   expressionWeights.clear();
+  faceTrackingWeights.clear();
+  smoothedFaceTrackingWeights.clear();
   activeExpression = null;
   autoBlinkElapsed = null;
   autoBlinkWeight = 0;
@@ -1324,6 +1335,14 @@ export function toggleAutoBlink() {
   showToast(autoBlinkEnabled ? '自動まばたき: オン' : '自動まばたき: オフ');
 }
 
+export function setFaceTrackingWeights(weights) {
+  faceTrackingWeights.clear();
+  if (!weights) return;
+  Object.entries(weights).forEach(([id, weight]) => {
+    faceTrackingWeights.set(id, THREE.MathUtils.clamp(weight, 0, 1));
+  });
+}
+
 function updateAutoBlink(dt) {
   if (!autoBlinkEnabled || !expressionTargets.has('blink')) {
     autoBlinkElapsed = null;
@@ -1365,7 +1384,14 @@ export function updateExpression(dt) {
       dt
     );
     expressionWeights.set(id, manualWeight);
-    const w = id === 'blink' ? Math.max(manualWeight, automaticBlink) : manualWeight;
+    const trackedWeight = THREE.MathUtils.damp(
+      smoothedFaceTrackingWeights.get(id) || 0,
+      faceTrackingWeights.get(id) || 0,
+      id === 'blink' ? 35 : 12,
+      dt
+    );
+    smoothedFaceTrackingWeights.set(id, trackedWeight);
+    const w = Math.max(manualWeight, trackedWeight, id === 'blink' ? automaticBlink : 0);
     if (typeof targets === 'string') {
       expressionVrm.expressionManager.setValue(targets, w);
       return;

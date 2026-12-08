@@ -70,7 +70,7 @@ function animate() {
   setRunBlend(THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt));
   setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
   updateEmote(dt);
-  applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend);
+  applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend, dt);
   updateHeadLook(dt);
   updateExpression(dt);
   const firstPersonSwing = isFirstPersonSwing();
