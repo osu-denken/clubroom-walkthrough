@@ -198,15 +198,22 @@ window.addEventListener('contextmenu', (e) => {
   // 選択画面を開いた右クリックは、パーツ選択側に contextmenu が届くことがある。
   if (pcSelectionOpen || isRoomClick(e)) e.preventDefault();
 }, true);
+const topBar = document.getElementById('top-bar');
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   const allowLook = !monitorOpen && !pcSelectionOpen && !radial.open;
   if (locked && !allowLook) document.exitPointerLock();
+  if (locked) document.body.classList.remove('top-bar-visible');
   crosshair.style.display = locked && allowLook && viewMode === VIEW.FIRST ? 'block' : 'none';
   lookPointer = null;
   setFallbackCursor(false);
 });
 window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') {
+    const showTopBar =
+      document.pointerLockElement !== canvas && (e.clientY <= 56 || topBar.matches(':hover'));
+    document.body.classList.toggle('top-bar-visible', showTopBar);
+  }
   if (monitorOpen || pcSelectionOpen || radial.open) {
     lookPointer = null;
     if (fallbackCursorHidden) setFallbackCursor(false);
@@ -231,6 +238,7 @@ for (const event of ['pointercancel', 'lostpointercapture']) {
 window.addEventListener('blur', () => {
   lookPointer = null;
   setFallbackCursor(false);
+  document.body.classList.remove('top-bar-visible');
 });
 
 // 2本指ピンチでズーム

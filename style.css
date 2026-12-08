@@ -175,6 +175,7 @@ svg {
 @media (prefers-reduced-motion: reduce) {
   .game-dialog[open] { animation: none; }
   #radial-menu { transition: none; }
+  #top-bar { transition: none; }
 }
 
 .key-settings {
@@ -709,6 +710,28 @@ body.monitor-open > #action-buttons {
   padding: 10px;
   border-radius: 16px;
   color: #fff;
+}
+@media (hover: hover) and (pointer: fine) {
+  #top-bar {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(calc(-100% - 12px));
+    pointer-events: none;
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease,
+      visibility 0s linear 0.18s;
+  }
+  body.top-bar-visible #top-bar {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease,
+      visibility 0s;
+  }
 }
 .toolbar {
   display: flex;
