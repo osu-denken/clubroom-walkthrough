@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -7,9 +8,32 @@ export async function avatarHash(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), b=>b.toString(16).padStart(2,'0')).join('');
 }
 export async function encodeAvatar(root) {
-  const bytes=await new GLTFExporter().parseAsync(root,{binary:true,onlyVisible:true});
-  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength>MAX_AVATAR_BYTES)throw Error('Avatar too large');
-  return {bytes,hash:await avatarHash(bytes)};
+  if(!root)throw Error('モデルが読み込まれていません');
+  const temporary=new Set(),materials=new Map();
+  // Object3D.clone serializes userData, so omit runtime VRM references while cloning.
+  const metadata=new Map();
+  let model;
+  try{root.traverse(o=>{metadata.set(o,o.userData);o.userData={};});model=clone(root);}
+  finally{for(const [o,data] of metadata)o.userData=data;}
+  try{
+    model.traverse(o=>{
+      if(!o.isMesh)return;
+      const convert=m=>{
+        if(!m)return m;
+        if(materials.has(m))return materials.get(m);
+        const supported=m.isMeshStandardMaterial||m.isMeshBasicMaterial||m.isMeshPhongMaterial||m.isMeshLambertMaterial;
+        const copy=supported?new m.constructor().copy(m):new THREE.MeshStandardMaterial({color:m.color?.isColor?m.color:0xffffff,map:m.map||null,transparent:!!m.transparent,opacity:m.opacity??1,alphaTest:m.alphaTest??0,side:m.side??THREE.FrontSide,roughness:1});
+        copy.userData={};temporary.add(copy);materials.set(m,copy);return copy;
+      };
+      o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
+    });
+    model.updateMatrixWorld(true);
+    for(const maxTextureSize of [2048,1024,512]){
+      const bytes=await new GLTFExporter().parseAsync(model,{binary:true,onlyVisible:true,maxTextureSize});
+      if(bytes instanceof ArrayBuffer&&bytes.byteLength<=MAX_AVATAR_BYTES)return {bytes,hash:await avatarHash(bytes)};
+    }
+    throw Error('変換後のモデルが16 MiBを超えています');
+  }finally{for(const m of temporary)m.dispose();model.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});}
 }
 export async function encryptAvatar(bytes) {
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
