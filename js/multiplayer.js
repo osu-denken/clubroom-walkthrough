@@ -127,10 +127,11 @@ function receive(id,p,pose,animation,hash,full) {
   r.target.set(p[0],p[1]+.72,p[2]);
   if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(hash&&hash===offers.get(id)?.hash&&validAnimation(animation)){if(full===true||r.animationHash!==hash)r.animation=new Map();if(r.animation instanceof Map){for(const [key,v] of animation){if(r.animation.has(key)||r.animation.size<256)r.animation.set(key,v);}r.animationHash=hash;}} if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
+let stateSequence=0;
 function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
-  let last=0;
+  let last=0;const sequences=new Map();
   c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if(m instanceof ArrayBuffer)m=decodeState(m);
@@ -140,10 +141,12 @@ function attach(c) {
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display')return;
     if (m.type==='state') {
+      const sender=host?c.peer:m.id;if(typeof sender!=='string'||(!host&&!members.has(sender))||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return;
+      const prev=sequences.get(sender);if(prev!==undefined&&((m.seq-prev)>>>0)>=0x80000000)return;if(prev===m.seq)return;sequences.set(sender,m.seq);
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
+      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
-    } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
+    } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
   c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
   c.on('error',()=>c.close());
@@ -173,7 +176,7 @@ export function updateMultiplayer(dt) {
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
   const frame=animationFrame();
-  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:frame.values,full:frame.full,hash:localAvatar?.hash});
+  broadcast({type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:frame.values,full:frame.full,hash:localAvatar?.hash});
 }
 
 // Names plus occurrence index preserve duplicate bone names in a model.
