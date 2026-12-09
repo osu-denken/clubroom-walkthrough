@@ -1,7 +1,7 @@
 const encoder = new TextEncoder(),
   decoder = new TextDecoder('utf-8', { fatal: true });
 const MAGIC = 0x4357;
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 const HEADER = 39,
   MAX_ACTION = 1024;
 export function encodeState(m) {
