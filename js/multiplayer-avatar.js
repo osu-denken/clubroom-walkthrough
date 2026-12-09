@@ -1,3 +1,5 @@
+import { registerMToonExporter } from './avatar-material.js';
+import { MToonMaterialLoaderPlugin } from '@pixiv/three-vrm';
 import { annotateSharedVrm } from '../avatar-loader.js';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -10,7 +12,7 @@ export async function avatarHash(bytes) {
 }
 export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
   if(!root)throw Error('モデルが読み込まれていません');
-  const temporary=new Set(),materials=new Map();
+  const temporary=new Set(),materials=new Map(),sourceMaterials=new Map(),renderOrders=new Map();
   // Object3D.clone serializes userData, so omit runtime VRM references while cloning.
   const metadata=new Map();
   let model;
@@ -24,17 +26,21 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
       const convert=m=>{
         if(!m)return m;
         if(materials.has(m))return materials.get(m);
+        if(m.isMToonMaterial)renderOrders.set(m,o.renderOrder);
         const supported=m.isMeshStandardMaterial||m.isMeshBasicMaterial||m.isMeshPhongMaterial||m.isMeshLambertMaterial;
         const copy=supported?new m.constructor().copy(m):new THREE.MeshStandardMaterial({color:m.color?.isColor?m.color:0xffffff,map:m.map||null,transparent:!!m.transparent,opacity:m.opacity??1,alphaTest:m.alphaTest??0,side:m.side??THREE.FrontSide,roughness:1});
+        if(m.isMToonMaterial){copy.metalness=0;copy.normalMap=m.normalMap;copy.normalScale.copy(m.normalScale);copy.emissive.copy(m.emissive);copy.emissiveMap=m.emissiveMap;copy.emissiveIntensity=m.emissiveIntensity;sourceMaterials.set(copy,m);}
         copy.userData={};temporary.add(copy);materials.set(m,copy);return copy;
       };
-      o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
+      // The MToon loader recreates outlines; do not export the duplicate outline primitive.
+      const surface=Array.isArray(o.material)?o.material.filter(m=>!m?.isOutline):null;
+      o.material=surface?.length===1&&o.material.length>1&&o.material.some(m=>m?.isOutline)?convert(surface[0]):Array.isArray(o.material)?o.material.map(convert):convert(o.material);
     });
     model.updateMatrixWorld(true);
     const sizes={original:[Infinity,4096,2048,1024,512],high:[4096,2048,1024,512],medium:[1024,512],low:[512,256]};
     for(const maxTextureSize of sizes[quality]||sizes.original){
       onProgress(maxTextureSize);
-      const bytes=await new GLTFExporter().parseAsync(model,{binary:true,onlyVisible:true,maxTextureSize});
+      const bytes=await registerMToonExporter(new GLTFExporter(),sourceMaterials,renderOrders).parseAsync(model,{binary:true,onlyVisible:true,maxTextureSize});
       if(bytes instanceof ArrayBuffer&&bytes.byteLength<=MAX_AVATAR_BYTES)return {bytes,hash:await avatarHash(bytes)};
     }
     throw Error('変換後のモデルが128 MiBを超えています');
@@ -49,9 +55,10 @@ export async function decryptAvatar({bytes,iv,key}) {
   const k=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['decrypt']);
   return crypto.subtle.decrypt({name:'AES-GCM',iv},k,bytes);
 }
+function materialTextures(m){const textures=new Set();for(const v of Object.values(m||{}))if(v?.isTexture)textures.add(v);for(const u of Object.values(m?.uniforms||{}))if(u?.value?.isTexture)textures.add(u.value);return textures;}
 function dispose(root) {
   const resources=new Set();
-  root.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of [].concat(o.material||[])){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});
+  root.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of [].concat(o.material||[])){resources.add(m);for(const v of materialTextures(m))resources.add(v);}});
   for(const r of resources)r.dispose?.();
 }
 function estimateModelBytes(root){
@@ -59,7 +66,7 @@ function estimateModelBytes(root){
   const attribute=a=>{const b=a?.array?.buffer||a?.data?.array?.buffer;if(b&&!buffers.has(b)){buffers.add(b);total+=b.byteLength;}};
   root.traverse(o=>{
     if(o.geometry){attribute(o.geometry.index);for(const a of Object.values(o.geometry.attributes))attribute(a);for(const list of Object.values(o.geometry.morphAttributes))for(const a of list)attribute(a);}
-    for(const m of [].concat(o.material||[]))for(const t of Object.values(m||{}))if(t?.isTexture&&!textures.has(t)){textures.add(t);const i=t.image;if(i?.width&&i?.height)total+=Math.ceil(i.width*i.height*4*(t.generateMipmaps?4/3:1));}
+    for(const m of [].concat(o.material||[]))for(const t of materialTextures(m))if(!textures.has(t)){textures.add(t);const i=t.image;if(i?.width&&i?.height)total+=Math.ceil(i.width*i.height*4*(t.generateMipmaps?4/3:1));}
   });return total;
 }
 export const AVATAR_MEMORY_BUDGET=(navigator.deviceMemory&&navigator.deviceMemory<=4?256:512)*1024*1024;
@@ -105,7 +112,7 @@ export class AvatarPool {
         const reserved=preflight(j,bytes,v.getUint32(12,true));
         if(this.estimatedBytes+reserved>AVATAR_MEMORY_BUDGET)throw Error('アバターの展開前メモリ予算を超えています');
         e={refs:0,bytes:reserved,promise:null};
-        e.promise=new GLTFLoader().parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes-e.bytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
+        e.promise=new GLTFLoader().register(parser=>new MToonMaterialLoaderPlugin(parser)).parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes-e.bytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
         this.entries.set(hash,e);
       }
     }
