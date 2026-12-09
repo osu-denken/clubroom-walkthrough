@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-// Names plus occurrence index preserve duplicate bone names in a model.
 function animationNodes(root){
   const nodes=new Map(),counts=new Map();
   root?.traverse(o=>{if(!o.isBone&&!o.morphTargetInfluences)return;const name=(o.isBone?'b:':'m:')+o.name;const n=counts.get(name)||0;counts.set(name,n+1);let id=2166136261;for(const ch of name+':'+n){id=Math.imul(id^ch.codePointAt(0),16777619);}id>>>=0;if(nodes.has(id)){nodes.set(id,null);}else nodes.set(id,o);});
