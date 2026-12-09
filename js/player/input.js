@@ -16,7 +16,15 @@ import {
 } from './camera.js';
 import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
-import { hideInspect, inventoryEntries, runAction, setStandKeyHint, setUiModal, uiModal } from '../room/interact.js';
+import {
+  hideInspect,
+  inventoryEntries,
+  runAction,
+  setStandKeyHint,
+  setUiModal,
+  uiModal,
+  toggleFurnitureCarry
+} from '../room/interact.js';
 import {
   closeMonitor,
   fullscreenByPage,
@@ -82,6 +90,7 @@ const controls = {
   sit: ['KeyX', '座る・立つ'],
   prone: ['KeyZ', 'うつ伏せ・起きる'],
   inventory: ['KeyE', 'インベントリ'],
+  carry: ['KeyG', '家具を持つ・置く'],
   menu: ['KeyR', 'アクションメニュー'],
   help: ['KeyH', '操作ガイド'],
   cycleView: ['KeyV', '視点切替'],
@@ -714,6 +723,7 @@ const KEY_ACTIONS = {
   menu: toggleRadialMenu,
   brow: toggleBrowOverlay,
   inventory: toggleInventory,
+  carry: toggleFurnitureCarry,
   sit: toggleFloorSit,
   crouch: toggleDeepCrouch
 };
