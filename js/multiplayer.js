@@ -15,7 +15,7 @@ import { StateSync } from './multiplayer-sync.js';
 import { currentAvatarRoot, avatarSourceIdentity, riggedBones, defaultAvatarParts, setupNaturalPoseAndBones } from '../avatar-loader.js';
 import { borrowLocalAvatar, AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET, LOW_MEMORY_AVATAR_DEVICE, COMPACT_AVATAR_LIMITS } from './multiplayer-avatar.js';
 import { AvatarController } from './avatar-controller.js';
-import { createSharedVrmRig } from './avatar-rig.js';
+import { createSharedVrmRig, readSharedPoseRig } from './avatar-rig.js';
 import * as THREE from 'three';
 import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
 import { fanOn, toggleFan } from '../structure/room.js';
@@ -336,10 +336,15 @@ async function installAvatar(id,hash,bytes,poolHash=hash){
   try{attachAvatarRef(id,hash,ref);}catch(error){ref.release();throw error;}
 }
 function attachAvatarRef(id,hash,ref){
-  if(ref.localSource&&!hasSharedHumanoid(ref.root)){const src=[],dst=[];ref.localSource.traverse(o=>src.push(o));ref.root.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));const copy=v=>{if(v?.isObject3D)return map.get(v);if(Array.isArray(v))return v.map(copy);if(v?.isQuaternion||v?.isVector3)return v.clone();if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,copy(x)]));return v;};ref.rig=copy(riggedBones||defaultAvatarParts);ref.actor=new THREE.Group();ref.actor.add(ref.root);const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};}
-
-  if(!ref.actor){let sharedRig=null;try{sharedRig=createSharedVrmRig(ref.root);}catch(error){console.warn('Shared VRM rig reconstruction failed',error);}
-    ref.rig=sharedRig?.rig||setupNaturalPoseAndBones(ref.root);ref.humanoid=sharedRig?.humanoid||null;if(ref.rig?.leftUpperLeg){ref.rig.hipY=ref.rig.leftUpperLeg.bone.getWorldPosition(new THREE.Vector3()).y;}if(ref.rig){ref.actor=new THREE.Group();ref.actor.add(ref.root);const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};}}
+  let sharedRig=null;
+  try{sharedRig=createSharedVrmRig(ref.root);}catch(error){console.warn('Shared VRM rig reconstruction failed',error);}
+  ref.rig=sharedRig?.rig||readSharedPoseRig(ref.root)||setupNaturalPoseAndBones(ref.root);
+  ref.humanoid=sharedRig?.humanoid||null;
+  if(ref.rig){
+    if(!ref.rig.hipY&&ref.rig.leftUpperLeg)ref.rig.hipY=ref.rig.leftUpperLeg.bone.getWorldPosition(new THREE.Vector3()).y;
+    ref.actor=new THREE.Group();ref.actor.add(ref.root);
+    const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};
+  }
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
   ref.animatedMaterials=new Set();ref.root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.isMToonMaterial&&typeof m.update==='function')ref.animatedMaterials.add(m);});
