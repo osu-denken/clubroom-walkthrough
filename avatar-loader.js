@@ -2411,7 +2411,7 @@ function captureSharedRestPose(root){
 export function annotateSharedVrm(source,target){
   if(source!==currentAvatarRoot)return;
   const src=[],dst=[];source.traverse(o=>src.push(o));target.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));
-  for(const [original,node] of map){const rest=sharedRestTransforms.get(original);if(rest){node.position.copy(rest.position);node.quaternion.copy(rest.quaternion);node.scale.copy(rest.scale);}}
+  for(const [original,node] of map){const rest=sharedRestTransforms.get(original);if(rest){node.position.copy(rest.position);node.quaternion.copy(rest.quaternion);node.scale.copy(rest.scale);node.updateMatrix();}}
   target.position.set(0,0,0);target.rotation.set(0,0,0);
   for(const [id,bindings] of expressionTargets){if(!Array.isArray(bindings))continue;for(const b of bindings){const node=map.get(b.mesh);if(!node?.morphTargetInfluences)continue;node.morphTargetInfluences[b.index]=b.base;(node.userData.sharedExpressions??=[]).push({id,index:b.index,base:b.base,weight:1});}}
   target.userData.sharedExpressionSchema=1;
@@ -2427,11 +2427,63 @@ export function annotateSharedVrm(source,target){
       node.userData.sharedHumanoid=name;
       if(rest?.position)node.position.fromArray(rest.position);
       if(rest?.rotation)node.quaternion.fromArray(rest.rotation);
+      node.updateMatrix();
     }
     // The recipient reconstructs a fresh normalized rig rather than exporting animated helpers.
     map.get(humanoid.normalizedHumanBonesRoot)?.removeFromParent();
   }
-  for(const p of EXPRESSION_PRESETS){const expression=currentVrm.expressionManager?.getExpression(p.vrm);for(const bind of expression?.binds||[]){if(!Number.isInteger(bind.index))continue;for(const mesh of bind.primitives||[]){const node=map.get(mesh);if(!node?.morphTargetInfluences||bind.index<0||bind.index>=node.morphTargetInfluences.length)continue;node.morphTargetInfluences[bind.index]=0;(node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});}}}
+  if(!model)return;
+  const definitions=[];
+  for(const p of EXPRESSION_PRESETS){
+    const expression=currentVrm.expressionManager?.getExpression(p.vrm);
+    if(!expression)continue;
+    definitions.push({id:p.id,name:p.vrm,binary:expression.isBinary,blink:expression.overrideBlink,mouth:expression.overrideMouth,look:expression.overrideLookAt});
+    // three-vrm 3.1.5 stores its binds in _binds.
+    for(const bind of expression.binds??expression._binds??[]){
+      if(!Number.isInteger(bind.index))continue;
+      for(const mesh of bind.primitives||[]){
+        const node=map.get(mesh);
+        if(!node?.morphTargetInfluences||bind.index<0||bind.index>=node.morphTargetInfluences.length)continue;
+        node.morphTargetInfluences[bind.index]=0;
+        (node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});
+      }
+    }
+  }
+  model.userData.sharedVrmExpressions=definitions;
+  annotateSharedSprings(currentVrm,model,map);
+
 }
 
 export function getAutoBlinkEnabled(){return autoBlinkEnabled;}
+
+function annotateSharedSprings(vrm,model,map){
+  const manager=vrm.springBoneManager;
+  if(!manager)return;
+  let next=1;
+  const idFor=original=>{
+    const node=map.get(original);if(!node)return null;
+    return node.userData.sharedSpringId??=(next++);
+  };
+  const colliders=[],colliderIds=new Map(),joints=[];
+  for(const joint of manager.joints){
+    const bone=idFor(joint.bone);if(bone===null)continue;
+    const groups=[];
+    for(const group of joint.colliderGroups){
+      const ids=[];
+      for(const collider of group.colliders){
+        if(!colliderIds.has(collider)){
+          const parent=idFor(collider.parent),shape=collider.shape;
+          if(parent===null||!['sphere','capsule'].includes(shape.type))continue;
+          const id=colliders.length;
+          colliderIds.set(collider,id);
+          colliders.push({parent,type:shape.type,offset:shape.offset.toArray(),tail:shape.tail?.toArray(),radius:shape.radius,inside:shape.inside,position:collider.position.toArray(),rotation:collider.quaternion.toArray(),scale:collider.scale.toArray()});
+        }
+        ids.push(colliderIds.get(collider));
+      }
+      groups.push(ids);
+    }
+    const {hitRadius,stiffness,gravityPower,gravityDir,dragForce}=joint.settings;
+    joints.push({bone,child:idFor(joint.child),center:idFor(joint.center),groups,hitRadius,stiffness,gravityPower,gravityDir:gravityDir.toArray(),dragForce});
+  }
+  model.userData.sharedSprings={colliders,joints};
+}
