@@ -1,5 +1,5 @@
 import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET } from '../../structure/room.js';
-import { colliders } from '../core/util.js';
+import { colliders, showToast, wrapAngle } from '../core/util.js';
 export function readFurniture(id) {
   const f = movableFurniture.get(id);
   return f ? [f.group.position.x, f.group.position.z, f.group.rotation.y] : null;
@@ -34,7 +34,7 @@ export function applyFurniture(id, v) {
 
 export async function editFurniture(id) {
   const f = movableFurniture.get(id);
-  if (!f) return;
+  if (!f || carryingFurniture || carryPending) return;
   const [{ sharedLocks, flushSharedState }, { sitState }, { playerGroup }, { showToast }] = await Promise.all([
     import('../multiplayer/multiplayer.js'),
     import('../player/sitting.js'),
@@ -181,4 +181,143 @@ export async function editFurniture(id) {
   setUiModal(true);
   document.body.append(dialog);
   dialog.showModal();
+}
+
+
+// The committed chair stays at its last valid position until the carrier places it.
+// Only a transient visual is moved, so the shared furniture state is never invalid.
+export const CARRY_DISTANCE = 0.72;
+export const CARRY_LIFT = 0.32;
+let carryingFurniture = null;
+let carryPending = false;
+const carriedVisuals = new Map();
+export const getFurnitureCarry = () => carryingFurniture && ({ id: carryingFurniture.id, yaw: carryingFurniture.yaw });
+export function validateFurnitureCarry(value) {
+  return value && typeof value === 'object' && movableFurniture.has(value.id) &&
+    Number.isFinite(value.yaw) && Math.abs(value.yaw) <= Math.PI
+    ? { id: value.id, yaw: value.yaw } : null;
+}
+export function carryPlacement(position, heading, offset) {
+  return [
+    position.x + Math.sin(heading) * CARRY_DISTANCE,
+    position.z - ROOM_Z_OFFSET + Math.cos(heading) * CARRY_DISTANCE,
+    wrapAngle(heading + offset)
+  ];
+}
+export function isFurnitureCarried(seat) {
+  for (const [id, f] of movableFurniture)
+    if (f.seat === seat) return carriedVisuals.has(id) || carryingFurniture?.id === id;
+  return false;
+}
+function carryVisual(id, position, heading, offset) {
+  const f = movableFurniture.get(id);
+  if (!f) return;
+  let entry = carriedVisuals.get(id);
+  if (!entry) {
+    const model = f.group.clone(true);
+    model.visible = true;
+    f.group.parent.add(model);
+    entry = { model, original: f.group, wasVisible: f.group.visible };
+    carriedVisuals.set(id, entry);
+    f.group.visible = false;
+  }
+  const [x, z, yaw] = carryPlacement(position, heading, offset);
+  entry.model.position.set(x, position.y + CARRY_LIFT, z);
+  entry.model.rotation.y = yaw;
+  entry.model.updateMatrix();
+  entry.model.updateMatrixWorld(true);
+}
+function removeCarryVisual(id) {
+  const entry = carriedVisuals.get(id);
+  if (!entry) return;
+  entry.model.removeFromParent();
+  entry.original.visible = entry.wasVisible;
+  carriedVisuals.delete(id);
+}
+export function updateCarriedFurniture(remote = []) {
+  const active = new Set();
+  const c = carryingFurniture;
+  if (c && !c.finishing) {
+    if (c.invalid() || (c.self && c.locks.owner(c.key) !== c.self)) {
+      cancelFurnitureCarry();
+    } else {
+      c.locks.renew(c.key);
+      active.add(c.id);
+      carryVisual(c.id, c.player.position, c.player.rotation.y, c.yaw);
+    }
+  }
+  for (const item of remote) {
+    if (active.has(item.id)) continue;
+    active.add(item.id);
+    carryVisual(item.id, item.position, item.heading, item.yaw);
+  }
+  for (const id of carriedVisuals.keys()) if (!active.has(id)) removeCarryVisual(id);
+}
+export async function beginFurnitureCarry(id) {
+  const f = movableFurniture.get(id);
+  if (!f || carryingFurniture || carryPending || carriedVisuals.has(id)) return;
+  carryPending = true;
+  let locked = false;
+  let locks;
+  const key = 'furniture.' + id;
+  try {
+    const [{ sharedLocks, flushSharedState }, { sitState }, { playerGroup }, movement, interaction, photo] = await Promise.all([
+      import('../multiplayer/multiplayer.js'), import('../player/sitting.js'), import('../core/scene.js'),
+      import('../player/movement.js'), import('./interact.js'), import('../player/photo.js')
+    ]);
+    locks = sharedLocks;
+    const self = locks.self();
+    const invalid = () => locks.self() !== self || sitState.active || movement.isProne() ||
+      movement.jump.active || movement.isUsingDoor() || movement.isInCorridor() ||
+      movement.isInEmptyRoom() || photo.photoMode || interaction.uiModal;
+    const nearby = () => Math.hypot(f.seat.x-playerGroup.position.x, f.seat.wz-playerGroup.position.z)<1.2;
+    if (invalid() || !nearby()) return;
+    locked = await locks.acquire(key);
+    if (!locked) { showToast('他の参加者が操作中です'); return; }
+    if (invalid() || !nearby() || (self && locks.owner(key) !== self)) return;
+    interaction.hideInspect();
+    carryingFurniture = { id, key, locks, self, player: playerGroup, invalid, flush: flushSharedState,
+      yaw: wrapAngle(f.group.rotation.y-playerGroup.rotation.y), finishing: false };
+    locked = false;
+    showToast('家具を持ちました。右クリックで置く・Escで戻す');
+  } finally {
+    carryPending = false;
+    if (locked) locks.release(key);
+  }
+}
+export function rotateCarriedFurniture(angle) {
+  if (carryingFurniture && !carryingFurniture.finishing)
+    carryingFurniture.yaw = wrapAngle(carryingFurniture.yaw + angle);
+}
+export function canPlaceCarriedFurniture() {
+  const c = carryingFurniture;
+  if (!c || c.finishing || c.invalid()) return false;
+  return validateFurniture(c.id, carryPlacement(c.player.position, c.player.rotation.y, c.yaw));
+}
+export async function placeCarriedFurniture() {
+  const c = carryingFurniture;
+  if (!c || c.finishing) return;
+  if ((c.self && c.locks.owner(c.key) !== c.self) || c.invalid()) { cancelFurnitureCarry(); return; }
+  const v = carryPlacement(c.player.position, c.player.rotation.y, c.yaw);
+  if (!validateFurniture(c.id, v)) { showToast('この位置には置けません'); return; }
+  c.finishing = true;
+  const previous = readFurniture(c.id);
+  removeCarryVisual(c.id);
+  try {
+    if (!applyFurniture(c.id, v) || !(await c.flush(c.key))) {
+      applyFurniture(c.id, previous);
+      showToast('家具の同期に失敗しました');
+    }
+  } finally {
+    if (carryingFurniture === c) carryingFurniture = null;
+    c.locks.release(c.key);
+  }
+}
+export function cancelFurnitureCarry() {
+  const c = carryingFurniture;
+  if (!c || c.finishing) return false;
+  carryingFurniture = null;
+  removeCarryVisual(c.id);
+  c.locks.release(c.key);
+  return true;
 }
