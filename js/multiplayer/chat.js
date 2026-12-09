@@ -8,8 +8,10 @@ const NAME_KEY = 'clubroom-walkthrough:player-name';
 // 制御文字を除いて前後の空白を詰め、長さを制限する。空になれば null
 export function cleanText(value, max) {
   if (typeof value !== 'string') return null;
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字を取り除くため
-  const text = value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+  const text = value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .slice(0, max);
   return text || null;
 }
 

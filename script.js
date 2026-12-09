@@ -1,7 +1,16 @@
 import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
-import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan, fridgeDoors, updateFridge } from './structure/room.js';
+import {
+  entranceDoor,
+  entranceGroup,
+  rackDoor,
+  roomGroup,
+  fanRotor,
+  updateFan,
+  fridgeDoors,
+  updateFridge
+} from './structure/room.js';
 import { corridorGroup, adjacentRooms } from './structure/corridor.js';
 import * as roomModule from './structure/room.js';
 import * as corridorModule from './structure/corridor.js';

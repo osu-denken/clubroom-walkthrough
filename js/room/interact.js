@@ -1,12 +1,30 @@
 import { movableFurniture } from '../../structure/room.js';
-import { editFurniture, beginFurnitureCarry, getFurnitureCarry, isFurnitureCarried, canPlaceCarriedFurniture, placeCarriedFurniture, cancelFurnitureCarry, rotateCarriedFurniture } from './furniture.js';
+import {
+  editFurniture,
+  beginFurnitureCarry,
+  getFurnitureCarry,
+  isFurnitureCarried,
+  canPlaceCarriedFurniture,
+  placeCarriedFurniture,
+  cancelFurnitureCarry,
+  rotateCarriedFurniture
+} from './furniture.js';
 import { adjacentRooms } from '../../structure/corridor.js';
 import { openWhiteboard } from '../player/input.js';
 import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
-import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan, fridgeTarget, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
+import {
+  rackDoor,
+  seats,
+  roomLightSwitch,
+  fanOn,
+  toggleFan,
+  fridgeTarget,
+  readFridgeOpen,
+  setFridgeOpen
+} from '../../structure/room.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
 import { playSfx } from '../core/audio.js';
 import { showAchievement } from '../core/achievement.js';
@@ -319,17 +337,22 @@ const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉',
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
 const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
-const fridgeActions = Object.fromEntries(['upper', 'lower'].map(part => {
-  const name = part === 'upper' ? '冷蔵庫（上段）' : '冷蔵庫（下段）';
-  return [part, [false, true].map(open => ({
-    verb: open ? '閉める' : '開ける',
-    name,
-    run: () => {
-      setFridgeOpen(part, !open);
-      playSfx(open ? 'rack-close' : 'rack-open');
-    }
-  }))];
-}));
+const fridgeActions = Object.fromEntries(
+  ['upper', 'lower'].map((part) => {
+    const name = part === 'upper' ? '冷蔵庫（上段）' : '冷蔵庫（下段）';
+    return [
+      part,
+      [false, true].map((open) => ({
+        verb: open ? '閉める' : '開ける',
+        name,
+        run: () => {
+          setFridgeOpen(part, !open);
+          playSfx(open ? 'rack-close' : 'rack-open');
+        }
+      }))
+    ];
+  })
+);
 function collectibleAction(c) {
   return {
     target: c,
@@ -442,7 +465,15 @@ function renderActionPrompt(el, icon, verb, name = '') {
 }
 export function updateInteraction() {
   const carrying = !!getFurnitureCarry();
-  const nearbyFurniture = !carrying && !uiModal && !sitState.active && !isProne() && !isInCorridor() && !isInEmptyRoom() && !photoMode && nearestMovable();
+  const nearbyFurniture =
+    !carrying &&
+    !uiModal &&
+    !sitState.active &&
+    !isProne() &&
+    !isInCorridor() &&
+    !isInEmptyRoom() &&
+    !photoMode &&
+    nearestMovable();
   furnitureButton.style.display = nearbyFurniture ? 'block' : 'none';
   carryButton.style.display = nearbyFurniture ? 'block' : 'none';
   for (const b of carryControls) b.style.display = carrying && !uiModal ? 'block' : 'none';
@@ -538,7 +569,7 @@ const carryButton = furnitureToolbarButton('家具を持つ', () => {
   if (f) void beginFurnitureCarry(f.id);
 });
 const carryControls = [
-  furnitureToolbarButton('左回転', () => rotateCarriedFurniture(-Math.PI/12)),
-  furnitureToolbarButton('右回転', () => rotateCarriedFurniture(Math.PI/12)),
+  furnitureToolbarButton('左回転', () => rotateCarriedFurniture(-Math.PI / 12)),
+  furnitureToolbarButton('右回転', () => rotateCarriedFurniture(Math.PI / 12)),
   furnitureToolbarButton('元に戻す', cancelFurnitureCarry)
 ];

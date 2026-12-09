@@ -1,4 +1,4 @@
-import { shareScreen, shareDisplayUrl } from '../multiplayer/multiplayer.js';
+import { shareScreen, shareDisplayUrl, memberLabel } from '../multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { monitorScreens } from '../../structure/room.js';
 import { currentAvatarRoot } from '../avatar/avatar-loader.js';
@@ -733,7 +733,7 @@ monitorBar.append(screenSelector);
 function refreshScreenSelector() {
   screenSelector.replaceChildren(new Option('共有画面を選択', ''));
   if (screenCaptureStream) screenSelector.add(new Option('自分の画面', 'local'));
-  for (const id of remoteScreens.keys()) screenSelector.add(new Option('参加者 ' + id.slice(0, 8), id));
+  for (const id of remoteScreens.keys()) screenSelector.add(new Option(memberLabel(id), id));
   screenSelector.value = remoteScreenId || (screenCaptureStream ? 'local' : '');
   screenSelector.hidden = !remoteScreens.size;
 }
@@ -754,6 +754,7 @@ function selectSharedScreen(id) {
   refreshScreenSelector();
 }
 screenSelector.onchange = () => selectSharedScreen(screenSelector.value);
+window.addEventListener('multiplayer-names', refreshScreenSelector);
 window.addEventListener('multiplayer-screen', ({ detail: { stream, id } }) => {
   if (stream) {
     remoteScreens.set(id, stream);

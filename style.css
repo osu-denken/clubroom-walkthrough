@@ -1310,6 +1310,21 @@ body.monitor-open > #action-buttons {
   flex-wrap: wrap;
   align-items: center;
 }
+.multiplayer-chat-log {
+  max-height: 160px;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.multiplayer-chat-log li.is-self b {
+  color: #93c5fd;
+}
 .multiplayer-row input,
 .multiplayer-row select,
 .furniture-field input {

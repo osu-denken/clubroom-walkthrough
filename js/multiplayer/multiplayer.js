@@ -31,7 +31,15 @@ import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js
 import { readWhiteboard, applyWhiteboard } from '../player/input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
-import { MAX_NAME_LENGTH, MAX_TEXT_LENGTH, cleanText, createRateLimiter, loadName, saveName, validateChat } from './chat.js';
+import {
+  MAX_NAME_LENGTH,
+  MAX_TEXT_LENGTH,
+  cleanText,
+  createRateLimiter,
+  loadName,
+  saveName,
+  validateChat
+} from './chat.js';
 import { showToast } from '../core/util.js';
 import {
   currentAvatarRoot,
@@ -157,8 +165,8 @@ export function initMultiplayer() {
   for (const part of ['upper', 'lower'])
     stateSync.register('room.8.fridge.' + part, {
       read: () => readFridgeOpen(part),
-      apply: value => setFridgeOpen(part, value),
-      validate: value => typeof value === 'boolean'
+      apply: (value) => setFridgeOpen(part, value),
+      validate: (value) => typeof value === 'boolean'
     });
   for (const n of [7, 8, 9])
     stateSync.register('room.' + n + '.door', {
@@ -426,7 +434,11 @@ panel.className = 'game-dialog';
 panel.dataset.kind = 'multiplayer';
 panel.setAttribute('aria-label', 'マルチプレイ');
 panel.innerHTML =
-  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' + MAX_NAME_LENGTH + '" placeholder="ほかの参加者に表示する名前"></div><label>チャット</label><ul class="multiplayer-chat-log" data-chat-log aria-live="polite"></ul><form class="multiplayer-row" data-chat-form><input data-chat-input aria-label="チャットのメッセージ" autocomplete="off" maxlength="' + MAX_TEXT_LENGTH + '" placeholder="メッセージ"><button class="btn" data-chat-send>送信</button></form><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' +
+  MAX_NAME_LENGTH +
+  '" placeholder="ほかの参加者に表示する名前"></div><label>チャット</label><ul class="multiplayer-chat-log" data-chat-log aria-live="polite"></ul><form class="multiplayer-row" data-chat-form><input data-chat-input aria-label="チャットのメッセージ" autocomplete="off" maxlength="' +
+  MAX_TEXT_LENGTH +
+  '" placeholder="メッセージ"><button class="btn" data-chat-send>送信</button></form><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
 
 // ------------------------------------------
@@ -601,6 +613,10 @@ function scheduleReconnect() {
   }, delay);
 }
 function leave() {
+  if (names.size) {
+    names.clear();
+    window.dispatchEvent(new CustomEvent('multiplayer-names'));
+  }
   uploadQueue.length = 0;
   avatarUploads.clear();
   receiveAvatars = true;
