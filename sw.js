@@ -3,7 +3,7 @@
 // - CDN のライブラリ: URL にバージョンが入っていて中身が変わらないため、保存した内容を優先する
 // 保存する内容の形式を変えたときは、CACHE の番号を上げる
 const CACHE_PREFIX = 'clubroom-walkthrough-';
-const CACHE = `${CACHE_PREFIX}v1`;
+const CACHE = `${CACHE_PREFIX}v2`;
 const SCOPE = self.registration.scope;
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com'];
 
@@ -56,7 +56,8 @@ self.addEventListener('message', (event) => {
 async function networkFirst(event) {
   const key = keyOf(event.request);
   try {
-    const response = await fetch(event.request, event.request.mode === 'navigate' ? {} : { cache: 'no-cache' });
+    const response = await fetch(event.request, { cache: 'no-cache' });
+    if(!response.ok){const saved=await lookup(key);if(saved&&response.status>=500)return saved;}
     event.waitUntil(save(key, response.clone()).catch(() => {}));
     return response;
   } catch (err) {
