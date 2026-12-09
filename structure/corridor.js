@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOM_H, doorCenterX, doorWidth, doorHeight, CORRIDOR_WIDTH_Z, CORRIDOR_LENGTH_X, halfCorrL, corrNorthZ, corrSouthZ, halfW, halfD, emptyRoomX, doorHingeX, doorSeamX, doorPivotZ, CORRIDOR_WALL_THICKNESS } from './layout.js';
+import { ROOM_H, doorCenterX, doorWidth, doorHeight, CORRIDOR_WIDTH_Z, CORRIDOR_LENGTH_X, halfCorrL, corrNorthZ, corrSouthZ, halfW, halfD, emptyRoomX, modelRoomX, doorHingeX, doorSeamX, doorPivotZ, CORRIDOR_WALL_THICKNESS } from './layout.js';
 import { addBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
 
 export const corridorGroup = new THREE.Group();
@@ -59,12 +59,16 @@ corridorGroup.add(corridorCeil);
 export const corridorSurfaces = { floor: corridorFloor, ceiling: corridorCeil };
 
 // 廊下北側壁（部室8ドア面）
-const corrLeftSpan = doorCenterX - doorWidth / 2 + halfCorrL;
+const modelDoorX = modelRoomX + doorCenterX;
+const farLeftSpan = modelDoorX - doorWidth / 2 + halfCorrL;
+const corrLeftSpan = doorCenterX - doorWidth / 2 - (modelDoorX + doorWidth / 2);
 const emptyDoorX = emptyRoomX + doorCenterX;
 const corrRightSpan = emptyDoorX - doorWidth / 2 - (doorCenterX + doorWidth / 2);
 const farRightSpan = halfCorrL - (emptyDoorX + doorWidth / 2);
 [
-  { w: corrLeftSpan, x: -halfCorrL + corrLeftSpan / 2, h: ROOM_H, y: ROOM_H / 2 },
+  { w: farLeftSpan, x: -halfCorrL + farLeftSpan / 2, h: ROOM_H, y: ROOM_H / 2 },
+  { w: doorWidth, x: modelDoorX, h: ROOM_H - doorHeight, y: (ROOM_H + doorHeight) / 2 },
+  { w: corrLeftSpan, x: modelDoorX + doorWidth / 2 + corrLeftSpan / 2, h: ROOM_H, y: ROOM_H / 2 },
   { w: corrRightSpan, x: doorCenterX + doorWidth / 2 + corrRightSpan / 2, h: ROOM_H, y: ROOM_H / 2 },
   { w: farRightSpan, x: halfCorrL - farRightSpan / 2, h: ROOM_H, y: ROOM_H / 2 },
   { w: doorWidth, x: emptyDoorX, h: ROOM_H - doorHeight, y: doorHeight + (ROOM_H - doorHeight) / 2 },
@@ -94,7 +98,7 @@ corridorGroup.add(corrEastEnd);
 
 // 廊下の巾木
 const corrBaseMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-addBox(corrLeftSpan, 0.08, 0.02, corrBaseMat, -halfCorrL + corrLeftSpan / 2, 0.04, corrNorthZ + 0.01, corridorGroup);
+addBox(corrLeftSpan, 0.08, 0.02, corrBaseMat, modelDoorX + doorWidth / 2 + corrLeftSpan / 2, 0.04, corrNorthZ + 0.01, corridorGroup);
 addBox(
   corrRightSpan,
   0.08,
@@ -125,23 +129,26 @@ const emptyPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE
 emptyPlate.position.copy(plateMesh.position);
 emptyPlate.position.x += emptyRoomX;
 corridorGroup.add(emptyPlate);
+const modelPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE.MeshBasicMaterial({ map: makeRoomPlate(7, '電研模型同好会') }));
+modelPlate.position.copy(plateMesh.position);
+modelPlate.position.x += modelRoomX;
+corridorGroup.add(modelPlate);
+addBox(farLeftSpan, 0.08, 0.02, corrBaseMat, -halfCorrL + farLeftSpan / 2, 0.04, corrNorthZ + 0.01, corridorGroup);
 
 // 廊下並びの他部室ドア＆向かい側ドア
-[-5.2].forEach((dx) => {
-  addBox(1.42, 2.1, 0.04, 0xe2e8f0, dx, 1.05, corrNorthZ + 0.017, corridorGroup);
-  addBox(0.1, 1.35, 0.05, 0xcbd5e1, dx - 0.18, 1.16, corrNorthZ + 0.034, corridorGroup);
-});
+
 [-3.2, 2.4].forEach((dx) => {
   addBox(1.42, 2.1, 0.04, 0xe2e8f0, dx, 1.05, corrSouthZ - 0.017, corridorGroup);
 });
 
 
 addBox(farRightSpan, 0.08, 0.02, corrBaseMat, halfCorrL - farRightSpan / 2, 0.04, corrNorthZ + 0.01, corridorGroup);
-export const emptyRoomGroup = new THREE.Group();
-emptyRoomGroup.position.x = emptyRoomX;
+function createEmptyRoom(centerX) {
+const emptyRoomGroup = new THREE.Group();
+emptyRoomGroup.position.x = centerX;
 const emptyFloorMat = new THREE.MeshLambertMaterial({ color: 0xb8bec5 });
 const emptyCeilMat = new THREE.MeshLambertMaterial({ map: ceilingTex });
-export const emptyRoomSurfaces = {
+const emptyRoomSurfaces = {
   floor: addBox(halfW * 2, 0.04, halfD * 2, emptyFloorMat, 0, -0.02, 0, emptyRoomGroup),
   ceiling: addBox(halfW * 2, 0.04, halfD * 2, emptyCeilMat, 0, ROOM_H + 0.02, 0, emptyRoomGroup),
   left: addBox(0.06, ROOM_H, halfD * 2, wallMat, -halfW, ROOM_H / 2, 0, emptyRoomGroup),
@@ -170,18 +177,23 @@ const fixedDoor = new THREE.Group();
 fixedDoor.position.set(doorSeamX - doorGap / 2 - fixedWidth / 2, 0, doorPivotZ);
 front.add(fixedDoor);
 addBox(fixedWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, 0, doorHeight / 2, 0, fixedDoor);
-export const emptyDoor = new THREE.Group();
+const emptyDoor = new THREE.Group();
 emptyDoor.position.set(doorHingeX, 0, doorPivotZ);
 front.add(emptyDoor);
 addBox(leafWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, -leafWidth / 2, doorHeight / 2, 0, emptyDoor);
 addBox(0.11, 1.48, 0.06, 0xcbd5e1, 0.24 - leafWidth, 1.15, 0, emptyDoor);
-export const emptyDoorHandle = addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, emptyDoor);
+const emptyDoorHandle = addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, emptyDoor);
 addBox(0.07, 0.13, 0.05, 0x1e293b, 0.09 - leafWidth, 0.84, 0.045, emptyDoor);
 addBox(0.28, 0.07, 0.07, 0x475569, -0.18, 2.02, -0.05, emptyDoor);
-export const emptyLightBarMat = lightBarMat.clone();
-export const emptyLightSwitchMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+const emptyLightBarMat = lightBarMat.clone();
+const emptyLightSwitchMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
 const switchX = doorCenterX + doorWidth / 2 + 0.44;
-export const emptyLightSwitch = { x: emptyRoomX + switchX, wz: halfD - 0.01 };
+const emptyLightSwitch = { x: centerX + switchX, wz: halfD - 0.01 };
 addBox(0.08, 0.12, 0.02, 0xffffff, switchX, 1.38, halfD - 0.01, front);
 addBox(0.045, 0.075, 0.012, emptyLightSwitchMat, switchX, 1.38, halfD - 0.025, front);
 for (const z of [-2.8, 0, 2.8]) addBox(0.18, 0.05, 1.35, emptyLightBarMat, 0, ROOM_H - 0.03, z, emptyRoomGroup);
+
+return { group: emptyRoomGroup, surfaces: emptyRoomSurfaces, door: emptyDoor, handle: emptyDoorHandle, barMat: emptyLightBarMat, switchMat: emptyLightSwitchMat, lightSwitch: emptyLightSwitch };
+}
+export const adjacentRooms = { 7: createEmptyRoom(modelRoomX), 9: createEmptyRoom(emptyRoomX) };
+export const { group: emptyRoomGroup, surfaces: emptyRoomSurfaces, door: emptyDoor, handle: emptyDoorHandle, barMat: emptyLightBarMat, switchMat: emptyLightSwitchMat, lightSwitch: emptyLightSwitch } = adjacentRooms[9];
