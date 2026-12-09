@@ -311,7 +311,7 @@ async function handleAvatar(c,m){
   if(m.type==='avatar-begin'){
     if(!receiveAvatars||!Number.isInteger(m.size)||m.size<20||m.size>MAX_AVATAR_BYTES+16||transfers.has(k))return;
     if([...transfers.values()].reduce((n,t)=>n+t.bytes.length,0)+m.size>MAX_RECEIVING_BYTES){pending.delete(m.id);avatarProgress('同時受信容量の上限に達した');return;}
-    const t={id:m.id,bytes:new Uint8Array(m.size),offset:0,iv:m.iv,key:m.key};
+    const t={id:m.id,bytes:new Uint8Array(m.size),offset:0,iv:m.iv,key:m.key,lastProgress:0};
     transfers.set(k,t);refreshTransferTimer(k,t);return;
   }
   if(m.type==='avatar-chunk'){
@@ -320,7 +320,7 @@ async function handleAvatar(c,m){
     if(!t||!(m.bytes instanceof ArrayBuffer)||m.offset!==t.offset||m.bytes.byteLength!==Math.min(CHUNK,t.bytes.length-t.offset))return;
     t.bytes.set(new Uint8Array(m.bytes),t.offset);t.offset+=m.bytes.byteLength;refreshTransferTimer(k,t);
     if(t.offset%(CHUNK*8)===0||t.offset===t.bytes.length)routeAvatar({type:'avatar-chunk-ack',id:peer.id,to:m.id,hash:m.hash,offset:t.offset});
-    avatarProgress('受信中: '+Math.floor(t.offset/t.bytes.length*100)+'% ('+(t.bytes.length/1048576).toFixed(1)+' MiB)');
+    const now=performance.now();if(now-t.lastProgress>250||t.offset===t.bytes.length){t.lastProgress=now;avatarProgress('受信中: '+Math.floor(t.offset/t.bytes.length*100)+'% ('+(t.offset/1048576).toFixed(1)+' / '+(t.bytes.length/1048576).toFixed(1)+' MiB)');}
     if(t.offset!==t.bytes.length)return;
     clearTimeout(t.timer);transfers.delete(k);
     const o=offers.get(m.id);if(!o)return;
