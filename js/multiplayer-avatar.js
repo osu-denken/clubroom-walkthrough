@@ -3,11 +3,11 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
-export const MAX_AVATAR_BYTES = 16 * 1024 * 1024;
+export const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
 export async function avatarHash(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), b=>b.toString(16).padStart(2,'0')).join('');
 }
-export async function encodeAvatar(root) {
+export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
   if(!root)throw Error('モデルが読み込まれていません');
   const temporary=new Set(),materials=new Map();
   // Object3D.clone serializes userData, so omit runtime VRM references while cloning.
@@ -28,11 +28,13 @@ export async function encodeAvatar(root) {
       o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
     });
     model.updateMatrixWorld(true);
-    for(const maxTextureSize of [2048,1024,512]){
+    const sizes={original:[Infinity,4096,2048,1024,512],high:[4096,2048,1024,512],medium:[2048,1024,512],low:[1024,512]};
+    for(const maxTextureSize of sizes[quality]||sizes.original){
+      onProgress(maxTextureSize);
       const bytes=await new GLTFExporter().parseAsync(model,{binary:true,onlyVisible:true,maxTextureSize});
       if(bytes instanceof ArrayBuffer&&bytes.byteLength<=MAX_AVATAR_BYTES)return {bytes,hash:await avatarHash(bytes)};
     }
-    throw Error('変換後のモデルが16 MiBを超えています');
+    throw Error('変換後のモデルが128 MiBを超えています');
   }finally{for(const m of temporary)m.dispose();model.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});}
 }
 export async function encryptAvatar(bytes) {
