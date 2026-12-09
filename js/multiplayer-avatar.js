@@ -7,10 +7,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 export const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
+const MiB=1024*1024;
+export const LOW_MEMORY_AVATAR_DEVICE=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||!!(navigator.deviceMemory&&navigator.deviceMemory<=4);
+export const COMPACT_AVATAR_LIMITS=Object.freeze({maxBytes:32*MiB,maxDecoded:96*MiB});
 export async function avatarHash(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), b=>b.toString(16).padStart(2,'0')).join('');
 }
-export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
+export async function encodeAvatar(root,quality='original',onProgress=()=>{},limits=null) {
   if(!root)throw Error('モデルが読み込まれていません');
   const temporary=new Set(),materials=new Map(),sourceMaterials=new Map(),renderOrders=new Map();
   // Object3D.clone serializes userData, so omit runtime VRM references while cloning.
@@ -38,12 +41,15 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
     });
     model.updateMatrixWorld(true);
     const sizes={original:[Infinity,4096,2048,1024,512],high:[4096,2048,1024,512],medium:[1024,512],low:[512,256]};
-    for(const maxTextureSize of sizes[quality]||sizes.original){
+    for(const maxTextureSize of limits?[512,256,128]:(sizes[quality]||sizes.original)){
       onProgress(maxTextureSize);
       const bytes=await registerMToonExporter(new GLTFExporter(),sourceMaterials,renderOrders).parseAsync(model,{binary:true,onlyVisible:true,maxTextureSize});
-      if(bytes instanceof ArrayBuffer&&bytes.byteLength<=MAX_AVATAR_BYTES)return {bytes,hash:await avatarHash(bytes)};
+      if(!(bytes instanceof ArrayBuffer)||bytes.byteLength>Math.min(MAX_AVATAR_BYTES,limits?.maxBytes??MAX_AVATAR_BYTES))continue;
+      const estimated=inspectSharedAvatar(bytes);
+      if(limits&&estimated>limits.maxDecoded)continue;
+      return {bytes,hash:await avatarHash(bytes),estimated};
     }
-    throw Error('変換後のモデルが128 MiBを超えています');
+    throw Error(limits?'軽量化しても端末の受信容量を超えています（モデルの形状データが大きすぎる可能性があります）':'変換後のモデルが128 MiBを超えています');
   }finally{for(const m of temporary)m.dispose();model.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});}
 }
 export async function encryptAvatar(bytes) {
@@ -69,7 +75,7 @@ function estimateModelBytes(root){
     for(const m of [].concat(o.material||[]))for(const t of materialTextures(m))if(!textures.has(t)){textures.add(t);const i=t.image;if(i?.width&&i?.height)total+=Math.ceil(i.width*i.height*4*(t.generateMipmaps?4/3:1));}
   });return total;
 }
-export const AVATAR_MEMORY_BUDGET=(navigator.deviceMemory&&navigator.deviceMemory<=4?256:512)*1024*1024;
+export const AVATAR_MEMORY_BUDGET=(LOW_MEMORY_AVATAR_DEVICE?192:512)*MiB;
 // Inspect embedded image headers before decoding to reject oversized textures.
 function imageDimensions(b){
   const d=new DataView(b.buffer,b.byteOffset,b.byteLength);
@@ -90,9 +96,16 @@ function preflight(j,bytes,jsonLength){
     if(!v||v.buffer!==0||!Number.isSafeInteger(start)||!Number.isSafeInteger(n)||start<0||n<1||start+n>length)throw Error('Invalid image buffer');
     const [w,h]=imageDimensions(new Uint8Array(bytes,offset+8+start,n));
     if(!w||!h||w>8192||h>8192)throw Error('テクスチャが大きすぎます');
-    estimate+=Math.ceil(w*h*4*4/3);
+    estimate+=Math.ceil(w*h*4*7/3);
   }
   return estimate;
+}
+export function inspectSharedAvatar(bytes){
+  const v=new DataView(bytes);
+  if(bytes.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==bytes.byteLength||v.getUint32(16,true)!==0x4e4f534a||v.getUint32(12,true)>bytes.byteLength-20)throw Error('Invalid GLB');
+  const j=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,v.getUint32(12,true))));
+  if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri))throw Error('External resources prohibited');
+  return preflight(j,bytes,v.getUint32(12,true));
 }
 export class AvatarPool {
   entries=new Map();
@@ -105,11 +118,7 @@ export class AvatarPool {
       e=this.entries.get(hash);
       if(!e){
         // Reject external buffers/images before invoking the loader.
-        const v=new DataView(bytes);
-        if(bytes.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==bytes.byteLength||v.getUint32(16,true)!==0x4e4f534a||v.getUint32(12,true)>bytes.byteLength-20)throw Error('Invalid GLB');
-        const j=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,v.getUint32(12,true))));
-        if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri))throw Error('External resources prohibited');
-        const reserved=preflight(j,bytes,v.getUint32(12,true));
+        const reserved=inspectSharedAvatar(bytes);
         if(this.estimatedBytes+reserved>AVATAR_MEMORY_BUDGET)throw Error('アバターの展開前メモリ予算を超えています');
         e={refs:0,bytes:reserved,promise:null};
         e.promise=new GLTFLoader().register(parser=>new MToonMaterialLoaderPlugin(parser)).parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes-e.bytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
