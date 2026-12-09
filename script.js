@@ -87,7 +87,7 @@ function animate() {
   const renderCamera = workbenchCamera || camera;
   const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
-  updateRoomLighting(corridor || isInEmptyRoom());
+  updateRoomLighting(corridor, isInEmptyRoom());
   const empty = isInEmptyRoom();
   const emptyOpen = isUsingEmptyDoor();
   roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
