@@ -488,3 +488,18 @@ export function updatePlayerMovement(dt, input) {
   if (!jump.active) advanceGait(dt, speed);
   return true;
 }
+
+// Remote door state must not start the local player interaction sequence.
+export function applyRemoteRack(open) {
+  rackDoor.userData.open=open;
+  if(rackPhase==='idle')rackDoor.rotation.y=open?-Math.PI/2:0;
+}
+export function readEntranceOpen(number) {
+  const door=number===8?entranceDoor:adjacentRooms[number].door;
+  return door.rotation.y < -0.01;
+}
+export function applyRemoteEntrance(number,open) {
+  const door=number===8?entranceDoor:adjacentRooms[number].door;
+  if(entrancePhase!=='closed'&&activeDoor()===door)return;
+  door.rotation.y=open?-Math.PI/2:0;
+}
