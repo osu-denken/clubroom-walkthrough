@@ -184,7 +184,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
   root.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
   if ((!proneAmt || emote.def?.allowProne) && (context||!isFirstPersonSwing())) applyEmoteAim(rig,emote,actor,!!context);
-  if(!context)applyTrackedHandPose(rig, dt, proneAmt);
+  applyTrackedHandPose(rig, dt, proneAmt,context);
 }
 
 const floorSampleCache = new WeakMap();
@@ -578,10 +578,10 @@ export function setTrackedHandPose(hands) {
     state.targetZ = THREE.MathUtils.clamp(hand.z, -0.5, 0.5);
   });
 }
-function applyTrackedHandPose(rig, dt, proneAmt) {
-  const height = Math.max(avatarHeight, 0.1);
+function applyTrackedHandPose(rig, dt, proneAmt,context=null) {
+  const height = Math.max(context?.height??avatarHeight, 0.1);
   trackedHandSides.forEach((side) => {
-    const state = trackedHands[side];
+    const state = context?context.hands?.[side]:trackedHands[side];if(!state)return;
     state.weight = THREE.MathUtils.damp(state.weight, state.targetWeight, 12, dt);
     state.x = THREE.MathUtils.damp(state.x, state.targetX, 12, dt);
     state.y = THREE.MathUtils.damp(state.y, state.targetY, 12, dt);
@@ -591,9 +591,9 @@ function applyTrackedHandPose(rig, dt, proneAmt) {
     const hand = rig[`${side}Hand`];
     if (
       state.weight < 0.001 ||
-      viewMode === VIEW.FIRST ||
+      (!context && viewMode === VIEW.FIRST) ||
       proneAmt > 0.01 ||
-      emoteState.id ||
+      (context?context.emote?.id:emoteState.id) ||
       !upper ||
       !lower ||
       !hand
@@ -604,7 +604,7 @@ function applyTrackedHandPose(rig, dt, proneAmt) {
       (1.15 - state.y * 0.85) * height,
       (0.15 - state.z * 0.8) * height
     );
-    playerGroup.localToWorld(target);
+    (context?.actor||playerGroup).localToWorld(target);
     reachHand(upper.bone, lower.bone, hand, target, state.weight, null);
   });
 }
@@ -788,3 +788,6 @@ export function applyRemoteHeadLook(rig,actor,yaw,pitch){
   const parts=[rig?.neck,rig?.head].filter(Boolean);actor.getWorldQuaternion(headTmp.body);
   for(const p of parts){p.bone.quaternion.copy(p.baseQuat);const share=parts.length===1?1:p===rig.neck?0.4:0.6;headTmp.axis.set(0,1,0).applyQuaternion(headTmp.body);headTmp.q.setFromAxisAngle(headTmp.axis,yaw*share);rotateBoneWorld(p.bone,headTmp.q);headTmp.axis.set(1,0,0).applyQuaternion(headTmp.body);headTmp.q.setFromAxisAngle(headTmp.axis,pitch*share);rotateBoneWorld(p.bone,headTmp.q);}
 }
+
+export function getHandTrackingState(){return Object.fromEntries(trackedHandSides.filter(side=>trackedHands[side].targetWeight>0).map(side=>{const h=trackedHands[side];return [side,[h.targetX,h.targetY,h.targetZ].map(v=>Math.round(v*1000)/1000)];}));}
+export function updateRemoteHandTargets(states,input){for(const side of trackedHandSides){const h=input?.[side];const state=states[side]??=( {weight:0,x:.5,y:.7,z:0,targetX:.5,targetY:.7,targetZ:0});state.targetWeight=h?1:0;if(h)[state.targetX,state.targetY,state.targetZ]=h;}}
