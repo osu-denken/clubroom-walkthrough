@@ -17,3 +17,5 @@ export const CORRIDOR_LENGTH_X = 18;
 export const halfCorrL = CORRIDOR_LENGTH_X / 2;
 export const corrNorthZ = halfD + CORRIDOR_WALL_THICKNESS;
 export const corrSouthZ = corrNorthZ + CORRIDOR_WIDTH_Z;
+
+export const emptyRoomX = 4.8 - doorCenterX;
