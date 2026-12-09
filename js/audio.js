@@ -15,7 +15,7 @@ const recordings = new Map(
   [...Object.keys(effectLevels), ...footsteps].map((name) => [
     name,
     fetch(new URL('../audio/' + name + '.mp3', import.meta.url))
-      .then((response) => response.ok ? response.arrayBuffer() : null)
+      .then((response) => (response.ok ? response.arrayBuffer() : null))
       .catch(() => null)
   ])
 );
@@ -27,7 +27,10 @@ function getAudio() {
   if (!audioCtx) {
     audioCtx = new AudioContext();
     for (const [name, recording] of recordings) {
-      buffers.set(name, recording.then((data) => data ? audioCtx.decodeAudioData(data) : null).catch(() => null));
+      buffers.set(
+        name,
+        recording.then((data) => (data ? audioCtx.decodeAudioData(data) : null)).catch(() => null)
+      );
     }
   }
   return audioCtx;
@@ -35,10 +38,14 @@ function getAudio() {
 
 // ブラウザは最初のユーザー操作まで音声を再生できない。
 for (const event of ['pointerdown', 'keydown', 'touchstart']) {
-  window.addEventListener(event, () => {
-    const ctx = getAudio();
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
-  }, { capture: true, once: true });
+  window.addEventListener(
+    event,
+    () => {
+      const ctx = getAudio();
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    },
+    { capture: true, once: true }
+  );
 }
 
 function playRecording(name, { gain, delay = 0, pan = 0, rate = 1 }) {
@@ -68,13 +75,13 @@ export function playSfx(name, delay = 0) {
   if (gain !== undefined) playRecording(name, { gain, delay });
 }
 
-export function playFootstep(runAmt, side, {gain=1,pan=0}={}) {
-  if(gain<=0)return;
+export function playFootstep(runAmt, side, { gain = 1, pan = 0 } = {}) {
+  if (gain <= 0) return;
   if (lastFootstep < 0) lastFootstep = Math.floor(Math.random() * footsteps.length);
   else lastFootstep = (lastFootstep + 1 + Math.floor(Math.random() * (footsteps.length - 1))) % footsteps.length;
   playRecording(footsteps[lastFootstep], {
     gain: gain * (0.28 + 0.23 * runAmt) * (0.88 + Math.random() * 0.24),
-    pan: Math.max(-1,Math.min(1,pan+side*0.15)),
+    pan: Math.max(-1, Math.min(1, pan + side * 0.15)),
     rate: 0.94 + 0.13 * runAmt + Math.random() * 0.09
   });
 }

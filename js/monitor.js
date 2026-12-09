@@ -96,12 +96,13 @@ async function startScreenCapture() {
       return;
     }
     screenCaptureStream = stream;
-    remoteScreenId=null;
+    remoteScreenId = null;
     captureVideo.srcObject = stream;
     await captureVideo.play();
     stream.getVideoTracks()[0]?.addEventListener('ended', () => stopScreenCapture(true), { once: true });
     setMonitorTab('capture');
-    shareScreen(stream);refreshScreenSelector();
+    shareScreen(stream);
+    refreshScreenSelector();
   } catch (error) {
     if (screenCaptureStream) stopScreenCapture(false);
     console.warn('画面共有を開始できませんでした', error);
@@ -113,7 +114,9 @@ function stopScreenCapture(restoreTab) {
   const stream = screenCaptureStream;
   if (!stream) return;
   screenCaptureStream = null;
-  shareScreen(null);remoteScreenId=null;refreshScreenSelector();
+  shareScreen(null);
+  remoteScreenId = null;
+  refreshScreenSelector();
   captureVideo.pause();
   captureVideo.srcObject = null;
   stream.getTracks().forEach((track) => track.stop());
@@ -721,40 +724,57 @@ export function placeScreenFrame() {
 }
 
 // Incoming streams are retained only for the current session.
-let remoteScreenId=null;
-const remoteScreens=new Map();
-const screenSelector=document.createElement('select');
-screenSelector.setAttribute('aria-label','共有画面の選択');
-screenSelector.style.maxWidth='160px';
+let remoteScreenId = null;
+const remoteScreens = new Map();
+const screenSelector = document.createElement('select');
+screenSelector.setAttribute('aria-label', '共有画面の選択');
+screenSelector.style.maxWidth = '160px';
 monitorBar.append(screenSelector);
-function refreshScreenSelector(){
-  screenSelector.replaceChildren(new Option('共有画面を選択',''));
-  if(screenCaptureStream)screenSelector.add(new Option('自分の画面','local'));
-  for(const id of remoteScreens.keys())screenSelector.add(new Option('参加者 '+id.slice(0,8),id));
-  screenSelector.value=remoteScreenId||(screenCaptureStream?'local':'');
-  screenSelector.hidden=!remoteScreens.size;
+function refreshScreenSelector() {
+  screenSelector.replaceChildren(new Option('共有画面を選択', ''));
+  if (screenCaptureStream) screenSelector.add(new Option('自分の画面', 'local'));
+  for (const id of remoteScreens.keys()) screenSelector.add(new Option('参加者 ' + id.slice(0, 8), id));
+  screenSelector.value = remoteScreenId || (screenCaptureStream ? 'local' : '');
+  screenSelector.hidden = !remoteScreens.size;
 }
-function selectSharedScreen(id){
-  const stream=id==='local'?screenCaptureStream:remoteScreens.get(id);
-  if(!stream){remoteScreenId=null;captureVideo.pause();captureVideo.srcObject=null;setMonitorTab('site');refreshScreenSelector();return;}
-  remoteScreenId=id==='local'?null:id;
-  captureVideo.srcObject=stream;captureVideo.play().catch(()=>{});setMonitorTab('capture');refreshScreenSelector();
+function selectSharedScreen(id) {
+  const stream = id === 'local' ? screenCaptureStream : remoteScreens.get(id);
+  if (!stream) {
+    remoteScreenId = null;
+    captureVideo.pause();
+    captureVideo.srcObject = null;
+    setMonitorTab('site');
+    refreshScreenSelector();
+    return;
+  }
+  remoteScreenId = id === 'local' ? null : id;
+  captureVideo.srcObject = stream;
+  captureVideo.play().catch(() => {});
+  setMonitorTab('capture');
+  refreshScreenSelector();
 }
-screenSelector.onchange=()=>selectSharedScreen(screenSelector.value);
-window.addEventListener('multiplayer-screen',({detail:{stream,id}})=>{
-  if(stream){remoteScreens.set(id,stream);refreshScreenSelector();return;}
+screenSelector.onchange = () => selectSharedScreen(screenSelector.value);
+window.addEventListener('multiplayer-screen', ({ detail: { stream, id } }) => {
+  if (stream) {
+    remoteScreens.set(id, stream);
+    refreshScreenSelector();
+    return;
+  }
   remoteScreens.delete(id);
-  if(remoteScreenId===id)selectSharedScreen(screenCaptureStream?'local':'');
+  if (remoteScreenId === id) selectSharedScreen(screenCaptureStream ? 'local' : '');
   refreshScreenSelector();
 });
 refreshScreenSelector();
-const shareUrlButton=document.createElement('button');
-shareUrlButton.textContent='URL共有';
+const shareUrlButton = document.createElement('button');
+shareUrlButton.textContent = 'URL共有';
 monitorBar.append(shareUrlButton);
-shareUrlButton.onclick=()=>{
-  if(!activeBrowserTab||!window.confirm('現在のURLを参加者に共有する？（クエリ・フラグメント付きURLは共有不可）'))return;
-  const result=shareDisplayUrl(activeBrowserTab.url);
-  if(result==='offline')showToast('ルームに接続していないため共有できません');
-  else if(result==='invalid')showToast('このURLは共有できません（https のみ、クエリ・フラグメントなし）');
+shareUrlButton.onclick = () => {
+  if (!activeBrowserTab || !window.confirm('現在のURLを参加者に共有する？（クエリ・フラグメント付きURLは共有不可）'))
+    return;
+  const result = shareDisplayUrl(activeBrowserTab.url);
+  if (result === 'offline') showToast('ルームに接続していないため共有できません');
+  else if (result === 'invalid') showToast('このURLは共有できません（https のみ、クエリ・フラグメントなし）');
 };
-window.addEventListener('multiplayer-display',({detail:url})=>{if(window.confirm('共有URLを開く？\n'+url))openBrowserTab(url);});
+window.addEventListener('multiplayer-display', ({ detail: url }) => {
+  if (window.confirm('共有URLを開く？\n' + url)) openBrowserTab(url);
+});

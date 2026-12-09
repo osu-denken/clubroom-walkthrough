@@ -1,7 +1,20 @@
 // 部室の建築と什器
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ROOM_W, ROOM_D, ROOM_H, halfW, halfD, doorCenterX, doorWidth, doorHeight, doorHingeX, doorPivotZ, doorSeamX, CORRIDOR_WALL_THICKNESS } from './layout.js';
+import {
+  ROOM_W,
+  ROOM_D,
+  ROOM_H,
+  halfW,
+  halfD,
+  doorCenterX,
+  doorWidth,
+  doorHeight,
+  doorHingeX,
+  doorPivotZ,
+  doorSeamX,
+  CORRIDOR_WALL_THICKNESS
+} from './layout.js';
 import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
 
 // ==========================================
@@ -278,15 +291,24 @@ const rightWallW = halfW - (doorCenterX + doorWidth / 2);
 // ドア枠の厚み側面
 export const entranceGroup = new THREE.Group();
 const frameMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-const frameLeft = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorHeight + 0.02, CORRIDOR_WALL_THICKNESS + 0.006), frameMat);
+const frameLeft = new THREE.Mesh(
+  new THREE.BoxGeometry(0.04, doorHeight + 0.02, CORRIDOR_WALL_THICKNESS + 0.006),
+  frameMat
+);
 frameLeft.position.set(doorCenterX - doorWidth / 2, (doorHeight + 0.02) / 2, halfD + CORRIDOR_WALL_THICKNESS / 2);
 entranceGroup.add(frameLeft);
 
-const frameRight = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorHeight + 0.02, CORRIDOR_WALL_THICKNESS + 0.006), frameMat);
+const frameRight = new THREE.Mesh(
+  new THREE.BoxGeometry(0.04, doorHeight + 0.02, CORRIDOR_WALL_THICKNESS + 0.006),
+  frameMat
+);
 frameRight.position.set(doorCenterX + doorWidth / 2, (doorHeight + 0.02) / 2, halfD + CORRIDOR_WALL_THICKNESS / 2);
 entranceGroup.add(frameRight);
 
-const frameTop = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.04, 0.04, CORRIDOR_WALL_THICKNESS + 0.006), frameMat);
+const frameTop = new THREE.Mesh(
+  new THREE.BoxGeometry(doorWidth - 0.04, 0.04, CORRIDOR_WALL_THICKNESS + 0.006),
+  frameMat
+);
 frameTop.position.set(doorCenterX, doorHeight, halfD + CORRIDOR_WALL_THICKNESS / 2);
 entranceGroup.add(frameTop);
 
@@ -379,7 +401,10 @@ addBox(0.07, 0.11, 0.02, 0xffffff, doorCenterX + doorWidth / 2 + 0.56, 1.18, hal
 export const monitorScreens = [];
 export const seats = [];
 export const movableFurniture = new Map();
-function registerChair(group,seat,label){const id='chair-'+movableFurniture.size;movableFurniture.set(id,{id,group,seat,label,initial:[group.position.x,group.position.z,group.rotation.y]});}
+function registerChair(group, seat, label) {
+  const id = 'chair-' + movableFurniture.size;
+  movableFurniture.set(id, { id, group, seat, label, initial: [group.position.x, group.position.z, group.rotation.y] });
+}
 
 // 白フレーム・水色座面のパイプ/シェル椅子（faceDir: 座った人が向く方向 'east' | 'west' | 'north' | 'south'）
 function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasItem = false) {
@@ -426,7 +451,7 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
   addBox(0.025, 0.36, 0.025, legMat, -0.17, 0.62, 0.18, cg);
   addBox(0.025, 0.36, 0.025, legMat, 0.17, 0.62, 0.18, cg);
   addBox(0.4, 0.24, 0.03, 0xf8fafc, 0, 0.72, 0.19, cg);
-  if(!hasItem&&!seats.at(-1).hasMonitor)registerChair(cg,seats.at(-1),label);
+  if (!hasItem && !seats.at(-1).hasMonitor) registerChair(cg, seats.at(-1), label);
   return cg;
 }
 
@@ -517,7 +542,7 @@ function addChair(x, z, rotY, backColor = 0x1e293b, label = '椅子', hasMonitor
   addBox(0.05, 0.4, 0.05, 0x111827, 0, 0.22, 0, cg);
   addBox(0.48, 0.06, 0.46, 0x1f2937, 0, 0.44, 0, cg);
   addBox(0.06, 0.48, 0.44, backColor, 0.22, 0.72, 0, cg);
-  if(!hasMonitor)registerChair(cg,seats.at(-1),label);
+  if (!hasMonitor) registerChair(cg, seats.at(-1), label);
   return cg;
 }
 
@@ -582,7 +607,10 @@ addChair(-0.84, 0.03, 0.12, 0x1e293b, '奥デスク手前席', true);
 addChair(-0.84, -0.66, -0.16, 0x1e293b, '奥デスク奥席', true);
 
 // 壁のA4横向き表
-const wallChart = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.24), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+const wallChart = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.32, 0.24),
+  new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+);
 wallChart.rotation.y = Math.PI / 2;
 wallChart.position.set(-halfW + 0.01, 1.56, 0.58);
 wallSides.left.add(wallChart);
@@ -660,7 +688,7 @@ addBox(0.38, 0.2, 0.34, 0xf8fafc, -0.14, 2.1, 0.1, serverRack);
 addBox(0.34, 0.16, 0.28, 0xe2e8f0, 0.12, 2.08, -0.1, serverRack);
 
 // 椅子に掛けたジャケット
-const jacketChair = addChair(-0.87, -1.60, 0.50, 0x1e293b, 'ジャケットの掛かった椅子');
+const jacketChair = addChair(-0.87, -1.6, 0.5, 0x1e293b, 'ジャケットの掛かった椅子');
 const jacket = new THREE.MeshLambertMaterial({ color: 0x505f37 });
 addBox(0.09, 0.45, 0.41, jacket, 0.26, 0.74, 0, jacketChair);
 addBox(0.11, 0.055, 0.43, jacket, 0.23, 0.96, 0, jacketChair);
@@ -728,7 +756,7 @@ const bladeGeometry = new THREE.ShapeGeometry(blade, 12);
 bladeGeometry.scale(0.94, 0.94, 1);
 for (let i = 0; i < 3; i++) {
   const bladeMesh = new THREE.Mesh(bladeGeometry, fanBlades);
-  bladeMesh.rotation.z = i * (2 * Math.PI / 3);
+  bladeMesh.rotation.z = i * ((2 * Math.PI) / 3);
   fanRotor.add(bladeMesh);
 }
 
@@ -743,8 +771,8 @@ for (const side of [-1, 1]) {
   }
   for (let i = 0; i < 18; i++) {
     const angle = (i * 2 * Math.PI) / 18;
-    const points = [0.03, 0.079, 0.124, 0.159, 0.187].map((r) =>
-      new THREE.Vector3(r * Math.cos(angle), r * Math.sin(angle), side * 0.046 * (1 - (r / 0.187) ** 2))
+    const points = [0.03, 0.079, 0.124, 0.159, 0.187].map(
+      (r) => new THREE.Vector3(r * Math.cos(angle), r * Math.sin(angle), side * 0.046 * (1 - (r / 0.187) ** 2))
     );
     const wire = new THREE.CatmullRomCurve3(points);
     fanHead.add(new THREE.Mesh(new THREE.TubeGeometry(wire, 8, 0.0013, 5, false), fanGuard));
@@ -938,4 +966,7 @@ function mergeStaticMeshes(container, skip) {
 
 Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));
-mergeStaticMeshes(roomGroup, new Set([...Object.values(wallSides), rackDoor, fanRotor,...Array.from(movableFurniture.values(),f=>f.group)]));
+mergeStaticMeshes(
+  roomGroup,
+  new Set([...Object.values(wallSides), rackDoor, fanRotor, ...Array.from(movableFurniture.values(), (f) => f.group)])
+);

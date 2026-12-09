@@ -61,4 +61,3 @@ export function addBox(w, h, d, colorOrMat, x, y, z, parent) {
   parent.add(mesh);
   return mesh;
 }
-

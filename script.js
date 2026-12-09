@@ -22,7 +22,17 @@ import './js/pc-station.js';
 import { setupDebugPanel } from './js/debug.js';
 import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/scene.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
-import { isInCorridor, isInEmptyRoom, isUsingEmptyDoor, getAdjacentRoomNumber, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
+import {
+  isInCorridor,
+  isInEmptyRoom,
+  isUsingEmptyDoor,
+  getAdjacentRoomNumber,
+  jump,
+  readMoveInput,
+  updateDoors,
+  updateCrouchJump,
+  updatePlayerMovement
+} from './js/movement.js';
 import {
   applyFirstPersonSwing,
   gaitSpeed,
@@ -50,7 +60,7 @@ import { getLocalAvatarController } from './js/avatar-controller.js';
 // ==========================================
 export const clock = new THREE.Clock();
 
-let avatarFrameError=null;
+let avatarFrameError = null;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -74,22 +84,28 @@ function animate() {
   setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
   updateEmote(dt);
   const firstPersonSwing = isFirstPersonSwing();
-  try{
-    getLocalAvatarController().update(dt,{pose:[sitState.blend,0,0,0,walkBlend,runBlend,sprintBlend,walkCycle]});
-    if(currentVrm&&!firstPersonSwing)currentVrm.update(dt);
+  try {
+    getLocalAvatarController().update(dt, {
+      pose: [sitState.blend, 0, 0, 0, walkBlend, runBlend, sprintBlend, walkCycle]
+    });
+    if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
     keepProneAboveFloor();
-    avatarFrameError=null;
-  }catch(error){
-    const message=String(error?.message||error);
-    if(avatarFrameError!==message)console.error('Local avatar update failed',error);
-    avatarFrameError=message;
+    avatarFrameError = null;
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (avatarFrameError !== message) console.error('Local avatar update failed', error);
+    avatarFrameError = message;
   }
 
   updateMultiplayer(dt);
   updateCamera(dt);
-  if (firstPersonSwing&&!avatarFrameError) {
-    try{applyFirstPersonSwing();if(currentVrm)currentVrm.update(dt);}
-    catch(error){console.error('First person avatar update failed',error);}
+  if (firstPersonSwing && !avatarFrameError) {
+    try {
+      applyFirstPersonSwing();
+      if (currentVrm) currentVrm.update(dt);
+    } catch (error) {
+      console.error('First person avatar update failed', error);
+    }
   }
   const workbenchCamera = updatePcSelectionView();
   const renderCamera = workbenchCamera || camera;
@@ -101,14 +117,15 @@ function animate() {
   roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
   corridorGroup.visible = corridor || doorOpen || emptyOpen;
   const adjacentNumber = getAdjacentRoomNumber();
-  for (const [n, room] of adjacentRoomEntries) room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === adjacentNumber);
+  for (const [n, room] of adjacentRoomEntries)
+    room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === adjacentNumber);
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
   updatePcAssemblyOutline();
   const playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
   renderRoom(scene, renderCamera);
-  if(document.documentElement.dataset.roomReady!=='true')document.documentElement.dataset.roomReady='true';
+  if (document.documentElement.dataset.roomReady !== 'true') document.documentElement.dataset.roomReady = 'true';
   playerGroup.visible = playerVisible;
   if (monitorOpen) placeScreenFrame();
   else projectLiveScreen(renderCamera);

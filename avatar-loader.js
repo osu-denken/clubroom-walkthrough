@@ -95,12 +95,30 @@ function buildDefaultAvatar() {
 }
 
 export let currentAvatarRoot = null;
-const avatarSources=new WeakMap();
-export async function avatarSourceIdentity(root){
-  const source=avatarSources.get(root);if(!source)return null;
-  if(!source.hash)source.hash=(async()=>{const rows=[];for(const item of source.entries){const b=await crypto.subtle.digest('SHA-256',await item.blob.arrayBuffer());rows.push([item.path||item.name,item.guid||'',Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')]);}rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(rows)));return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');})();
-  const visibility=[];root.traverse(o=>{if(o.isMesh)visibility.push(o.visible?1:0);});
-  return (await source.hash)+':'+visibility.join('')+':'+clothTextureIndex;
+const avatarSources = new WeakMap();
+export async function avatarSourceIdentity(root) {
+  const source = avatarSources.get(root);
+  if (!source) return null;
+  if (!source.hash)
+    source.hash = (async () => {
+      const rows = [];
+      for (const item of source.entries) {
+        const b = await crypto.subtle.digest('SHA-256', await item.blob.arrayBuffer());
+        rows.push([
+          item.path || item.name,
+          item.guid || '',
+          Array.from(new Uint8Array(b), (v) => v.toString(16).padStart(2, '0')).join('')
+        ]);
+      }
+      rows.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(rows)));
+      return Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
+    })();
+  const visibility = [];
+  root.traverse((o) => {
+    if (o.isMesh) visibility.push(o.visible ? 1 : 0);
+  });
+  return (await source.hash) + ':' + visibility.join('') + ':' + clothTextureIndex;
 }
 
 export let currentVrm = null;
@@ -300,7 +318,7 @@ async function tgaBlobToPngDataUrl(blob) {
     ctx.putImageData(imgData, 0, 0);
     const out = await new Promise((resolve) => cvs.toBlob(resolve, 'image/png'));
     return out ? trackObjectUrl(out) : '';
-  } catch (e) {
+  } catch {
     return '';
   }
 }
@@ -565,7 +583,7 @@ async function optimizeImageBlobToUrl(blob, mime, maxDim = MAX_TEXTURE_DIM) {
       cvs.toBlob(resolve, mime === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92)
     );
     return out ? trackObjectUrl(out) : '';
-  } catch (e) {
+  } catch {
     return trackObjectUrl(blob);
   }
 }
@@ -576,7 +594,6 @@ const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp
 
 // UnityPackage (tar.gz) 展開
 // data は ArrayBuffer か Uint8Array（ZIP 内の .unitypackage はコピーせずにそのまま受け取る）
-
 
 // ==========================================
 // ボーン名の読み取り
@@ -659,7 +676,7 @@ export function setupNaturalPoseAndBones(root, vrm = null) {
     }) || null;
   const findBone = (part, side, vrmName, patterns = []) => {
     if (vrm) return vrmBone(vrmName);
-    const found = bones.find(b=>b.userData.sharedHumanoid===vrmName) || byPart(part, side);
+    const found = bones.find((b) => b.userData.sharedHumanoid === vrmName) || byPart(part, side);
     if (found) return found;
     for (const p of patterns) {
       const match = bones.find((b) => p.test(b.name));
@@ -1196,7 +1213,7 @@ function collectExpressions(root, vrmInstance, fileName = '') {
       if (vrmInstance.expressionManager.getExpression(p.vrm)) expressionTargets.set(p.id, p.vrm);
     });
   } else {
-    expressionTargets = collectMorphTargets(root,fileName);
+    expressionTargets = collectMorphTargets(root, fileName);
   }
   debugLog(
     'expressions',
@@ -1242,14 +1259,12 @@ export function setFaceTrackingWeights(weights) {
   });
 }
 
-
-
 // 表情を滑らかに切り替える（毎フレーム呼ぶ）
-export function getLocalExpressionBindings(){
-  return {targets:expressionTargets,vrm:expressionVrm};
+export function getLocalExpressionBindings() {
+  return { targets: expressionTargets, vrm: expressionVrm };
 }
-export function getLocalExpressionInput(){
-  return {expression:activeExpression,face:Object.fromEntries(faceTrackingWeights),blink:autoBlinkEnabled};
+export function getLocalExpressionInput() {
+  return { expression: activeExpression, face: Object.fromEntries(faceTrackingWeights), blink: autoBlinkEnabled };
 }
 
 // ==========================================
@@ -1966,9 +1981,9 @@ async function handleAvatarFiles(fileList) {
   await nextFrame();
   try {
     await loadAvatarFiles(files);
-  } catch(error) {
-    console.error('Avatar archive extraction failed',error);
-    showToast('アバターの読み込みに失敗: '+String(error?.message||error));
+  } catch (error) {
+    console.error('Avatar archive extraction failed', error);
+    showToast('アバターの読み込みに失敗: ' + String(error?.message || error));
   } finally {
     isLoadingAvatar = false;
     loadingUI.hide();
@@ -1978,28 +1993,49 @@ async function handleAvatarFiles(fileList) {
 // ZIP からアバターに使うファイル（モデル・材質・画像・.unitypackage）だけを取り出す。
 // fflate の非同期版はワーカーで並列に解凍するため、JSZip より速く、画面も固まらない
 
-
 async function loadAvatarFiles(files) {
   const fileEntries = [];
   for (let fi = 0; fi < files.length; fi++) {
     const f = files[fi];
     const lower = f.name.toLowerCase();
-    const progress=(done,total,name=f.name)=>loadingUI.set('extract',(fi+(total?done/total:0))/files.length,name+' ('+(done/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MiB)');
-    const readPackage=(blob,name)=>readUnityPackage(blob,path=>RELEVANT_FILE_RE.test(path),window.fflate,(done,total)=>progress(done,total,name));
-    progress(0,f.size);
+    const progress = (done, total, name = f.name) =>
+      loadingUI.set(
+        'extract',
+        (fi + (total ? done / total : 0)) / files.length,
+        name + ' (' + (done / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MiB)'
+      );
+    const readPackage = (blob, name) =>
+      readUnityPackage(
+        blob,
+        (path) => RELEVANT_FILE_RE.test(path),
+        window.fflate,
+        (done, total) => progress(done, total, name)
+      );
+    progress(0, f.size);
     if (lower.endsWith('.zip')) {
-      await readZipEntries(f,name=>!name.endsWith('/')&&(/\.unitypackage$/i.test(name)||RELEVANT_FILE_RE.test(name)),async (relPath,blob)=>{
-        const path=relPath.replace(/\\/g,'/'),name=path.split('/').pop();
-        if(/\.unitypackage$/i.test(name)){
-          fileEntries.push(...await readPackage(blob,name));
-        }else{
-          fileEntries.push({path,name,guid:'',blob});
+      await readZipEntries(
+        f,
+        (name) => !name.endsWith('/') && (/\.unitypackage$/i.test(name) || RELEVANT_FILE_RE.test(name)),
+        async (relPath, blob) => {
+          const path = relPath.replace(/\\/g, '/'),
+            name = path.split('/').pop();
+          if (/\.unitypackage$/i.test(name)) {
+            fileEntries.push(...(await readPackage(blob, name)));
+          } else {
+            fileEntries.push({ path, name, guid: '', blob });
+          }
+        },
+        window.fflate,
+        (index, count, name, done, total) => {
+          loadingUI.set(
+            'extract',
+            (fi + (index + (total && index < count ? done / total : 0)) / Math.max(1, count)) / files.length,
+            name + ' (' + (done / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MiB)'
+          );
         }
-      },window.fflate,(index,count,name,done,total)=>{
-        loadingUI.set('extract',(fi+(index+(total&&index<count?done/total:0))/Math.max(1,count))/files.length,name+' ('+(done/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MiB)');
-      });
+      );
     } else if (lower.endsWith('.unitypackage')) {
-      fileEntries.push(...await readPackage(f,f.name));
+      fileEntries.push(...(await readPackage(f, f.name)));
     } else if (RELEVANT_FILE_RE.test(f.name)) {
       const p = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
       fileEntries.push({ path: p, name: f.name, guid: '', blob: f });
@@ -2060,7 +2096,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
           color: colMatch ? [Number(colMatch[1]), Number(colMatch[2]), Number(colMatch[3])] : null
         });
       }
-    } catch (e) {}
+    } catch {}
   }
 
   sw.lap('.mat の読み取り');
@@ -2249,7 +2285,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   }
   sw.lap('表示の準備（内訳は「表示の準備」の行）');
   sw.end();
-  if(mountCount!==mountBefore)avatarSources.set(currentAvatarRoot,{entries:fileEntries});
+  if (mountCount !== mountBefore) avatarSources.set(currentAvatarRoot, { entries: fileEntries });
   // 表示できたアバターだけを保管する（復元時は保管済みのため不要）
   if (!restoring && mountCount !== mountBefore) {
     saveAvatarSession(fileEntries).catch((e) => console.warn('アバターの保管に失敗しました', e));
@@ -2291,156 +2327,280 @@ window.addEventListener('drop', (e) => {
   }
 });
 
-export function collectMorphTargets(root,fileName=''){
-  const targets=new Map();
-    let isNemesis = NEMESIS_NAME.test(fileName);
-    root.traverse((obj) => {
-      isNemesis ||= NEMESIS_NAME.test(obj.name);
+export function collectMorphTargets(root, fileName = '') {
+  const targets = new Map();
+  let isNemesis = NEMESIS_NAME.test(fileName);
+  root.traverse((obj) => {
+    isNemesis ||= NEMESIS_NAME.test(obj.name);
+  });
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.morphTargetDictionary || obj.userData.isBrowOverlay) return;
+    const entries = Object.entries(obj.morphTargetDictionary);
+    const nemesisEntries = isNemesis ? new Map(entries.map((entry) => [entry[0].split('|').at(-1), entry])) : null;
+    EXPRESSION_PRESETS.forEach((p) => {
+      let hits = entries.filter(([name]) => p.pattern.test(name));
+      if (nemesisEntries) {
+        // 完成済みの表情を使い、まぶた・口などの別バリエーションが同時に動くのを防ぐ
+        const preset = NEMESIS_PRESET_NAMES[p.id].map((name) => nemesisEntries.get(name)).find(Boolean);
+        if (preset) hits = [preset];
+      }
+      // 左右で分かれたものと両目用があれば両目用を使う。ウィンクは片目だけ使う
+      const both = hits.filter(([name]) => !SIDED_MORPH.test(name));
+      if (p.single) hits = hits.slice(0, 1);
+      else if (both.length) hits = both;
+      if (!hits.length) return;
+      const list = targets.get(p.id) || [];
+      hits.forEach(([, index]) => list.push({ mesh: obj, index, base: obj.morphTargetInfluences[index] }));
+      targets.set(p.id, list);
     });
-    root.traverse((obj) => {
-      if (!obj.isMesh || !obj.morphTargetDictionary || obj.userData.isBrowOverlay) return;
-      const entries = Object.entries(obj.morphTargetDictionary);
-      const nemesisEntries = isNemesis ? new Map(entries.map((entry) => [entry[0].split('|').at(-1), entry])) : null;
-      EXPRESSION_PRESETS.forEach((p) => {
-        let hits = entries.filter(([name]) => p.pattern.test(name));
-        if (nemesisEntries) {
-          // 完成済みの表情を使い、まぶた・口などの別バリエーションが同時に動くのを防ぐ
-          const preset = NEMESIS_PRESET_NAMES[p.id].map((name) => nemesisEntries.get(name)).find(Boolean);
-          if (preset) hits = [preset];
-        }
-        // 左右で分かれたものと両目用があれば両目用を使う。ウィンクは片目だけ使う
-        const both = hits.filter(([name]) => !SIDED_MORPH.test(name));
-        if (p.single) hits = hits.slice(0, 1);
-        else if (both.length) hits = both;
-        if (!hits.length) return;
-        const list = targets.get(p.id) || [];
-        hits.forEach(([, index]) => list.push({ mesh: obj, index, base: obj.morphTargetInfluences[index] }));
-        targets.set(p.id, list);
+  });
+  const explicit = new Map();
+  root.traverse((mesh) => {
+    if (!mesh.morphTargetInfluences || !Array.isArray(mesh.userData.sharedExpressions)) return;
+    for (const b of mesh.userData.sharedExpressions) {
+      if (
+        !EXPRESSION_PRESETS.some((p) => p.id === b.id) ||
+        !Number.isInteger(b.index) ||
+        b.index < 0 ||
+        b.index >= mesh.morphTargetInfluences.length
+      )
+        continue;
+      const list = explicit.get(b.id) || [];
+      list.push({
+        mesh,
+        index: b.index,
+        base: Number.isFinite(b.base) ? b.base : 0,
+        weight: Number.isFinite(b.weight) ? Math.max(0, Math.min(1, b.weight)) : 1
       });
-    });
-  const explicit=new Map();root.traverse(mesh=>{if(!mesh.morphTargetInfluences||!Array.isArray(mesh.userData.sharedExpressions))return;for(const b of mesh.userData.sharedExpressions){if(!EXPRESSION_PRESETS.some(p=>p.id===b.id)||!Number.isInteger(b.index)||b.index<0||b.index>=mesh.morphTargetInfluences.length)continue;const list=explicit.get(b.id)||[];list.push({mesh,index:b.index,base:Number.isFinite(b.base)?b.base:0,weight:Number.isFinite(b.weight)?Math.max(0,Math.min(1,b.weight)):1});explicit.set(b.id,list);}});let authoritative=false;root.traverse(o=>{if(o.userData.sharedExpressionSchema===1)authoritative=true;});if(authoritative)targets.clear();for(const [id,list] of explicit)targets.set(id,list);
+      explicit.set(b.id, list);
+    }
+  });
+  let authoritative = false;
+  root.traverse((o) => {
+    if (o.userData.sharedExpressionSchema === 1) authoritative = true;
+  });
+  if (authoritative) targets.clear();
+  for (const [id, list] of explicit) targets.set(id, list);
   return targets;
 }
-export function getFaceTrackingState(){return Object.fromEntries(faceTrackingWeights);}
+export function getFaceTrackingState() {
+  return Object.fromEntries(faceTrackingWeights);
+}
 
 // Portable VRM semantics: annotate raw render bones and morph bindings, not runtime objects.
 // Capture model-local transforms before any frame animation or spring simulation.
-let sharedRestTransforms=new WeakMap();
-function captureSharedRestPose(root){
-  sharedRestTransforms=new WeakMap();
-  root.traverse(node=>sharedRestTransforms.set(node,{
-    position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone(),morph:node.morphTargetInfluences?.slice()
-  }));
+let sharedRestTransforms = new WeakMap();
+function captureSharedRestPose(root) {
+  sharedRestTransforms = new WeakMap();
+  root.traverse((node) =>
+    sharedRestTransforms.set(node, {
+      position: node.position.clone(),
+      quaternion: node.quaternion.clone(),
+      scale: node.scale.clone(),
+      morph: node.morphTargetInfluences?.slice()
+    })
+  );
 }
-export function annotateSharedVrm(source,target){
-  if(source!==currentAvatarRoot)return;
-  const src=[],dst=[];source.traverse(o=>src.push(o));target.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));
-  for(const [original,node] of map){const rest=sharedRestTransforms.get(original);if(rest){node.position.copy(rest.position);node.quaternion.copy(rest.quaternion);node.scale.copy(rest.scale);node.updateMatrix();if(rest.morph&&node.morphTargetInfluences?.length===rest.morph.length)node.morphTargetInfluences=rest.morph.slice();}}
-  target.position.set(0,0,0);target.rotation.set(0,0,0);
-  for(const [id,bindings] of expressionTargets){if(!Array.isArray(bindings))continue;for(const b of bindings){const node=map.get(b.mesh);if(!node?.morphTargetInfluences)continue;node.morphTargetInfluences[b.index]=b.base;(node.userData.sharedExpressions??=[]).push({id,index:b.index,base:b.base,weight:1});}}
-  target.userData.sharedExpressionSchema=1;
-  for(const [original,node] of map){if(original.isMesh&&node.morphTargetInfluences)node.userData.sharedMorphWeights=node.morphTargetInfluences.slice();}
-  for(const [original,node] of map){if(original.userData.isBrowOverlay)node.userData.isBrowOverlay=true;}
-  if(!currentVrm){
+export function annotateSharedVrm(source, target) {
+  if (source !== currentAvatarRoot) return;
+  const src = [],
+    dst = [];
+  source.traverse((o) => src.push(o));
+  target.traverse((o) => dst.push(o));
+  const map = new Map(src.map((o, i) => [o, dst[i]]));
+  for (const [original, node] of map) {
+    const rest = sharedRestTransforms.get(original);
+    if (rest) {
+      node.position.copy(rest.position);
+      node.quaternion.copy(rest.quaternion);
+      node.scale.copy(rest.scale);
+      node.updateMatrix();
+      if (rest.morph && node.morphTargetInfluences?.length === rest.morph.length)
+        node.morphTargetInfluences = rest.morph.slice();
+    }
+  }
+  target.position.set(0, 0, 0);
+  target.rotation.set(0, 0, 0);
+  for (const [id, bindings] of expressionTargets) {
+    if (!Array.isArray(bindings)) continue;
+    for (const b of bindings) {
+      const node = map.get(b.mesh);
+      if (!node?.morphTargetInfluences) continue;
+      node.morphTargetInfluences[b.index] = b.base;
+      (node.userData.sharedExpressions ??= []).push({ id, index: b.index, base: b.base, weight: 1 });
+    }
+  }
+  target.userData.sharedExpressionSchema = 1;
+  for (const [original, node] of map) {
+    if (original.isMesh && node.morphTargetInfluences)
+      node.userData.sharedMorphWeights = node.morphTargetInfluences.slice();
+  }
+  for (const [original, node] of map) {
+    if (original.userData.isBrowOverlay) node.userData.isBrowOverlay = true;
+  }
+  if (!currentVrm) {
     // The exact FBX rig chosen at import time must survive glTF renaming
     // (FBX can contain several distinct bones with the same name).
-    annotateSharedPoseRig(target,map,riggedBones||defaultAvatarParts);
+    annotateSharedPoseRig(target, map, riggedBones || defaultAvatarParts);
     return;
   }
-  const humanoid=currentVrm.humanoid;
-  const model=map.get(currentVrm.scene);
-  if(model&&humanoid){
-    model.userData.sharedVrmModel=1;
-    for(const [name,bone] of Object.entries(humanoid.humanBones)){
-      const node=map.get(bone.node),rest=humanoid.rawRestPose[name];
-      if(!node)continue;
-      node.userData.sharedHumanoid=name;
-      if(rest?.position)node.position.fromArray(rest.position);
-      if(rest?.rotation)node.quaternion.fromArray(rest.rotation);
+  const humanoid = currentVrm.humanoid;
+  const model = map.get(currentVrm.scene);
+  if (model && humanoid) {
+    model.userData.sharedVrmModel = 1;
+    for (const [name, bone] of Object.entries(humanoid.humanBones)) {
+      const node = map.get(bone.node),
+        rest = humanoid.rawRestPose[name];
+      if (!node) continue;
+      node.userData.sharedHumanoid = name;
+      if (rest?.position) node.position.fromArray(rest.position);
+      if (rest?.rotation) node.quaternion.fromArray(rest.rotation);
       node.updateMatrix();
     }
     // The recipient reconstructs a fresh normalized rig rather than exporting animated helpers.
     map.get(humanoid.normalizedHumanBonesRoot)?.removeFromParent();
   }
-  if(!model)return;
-  const definitions=[];
-  for(const p of EXPRESSION_PRESETS){
-    const expression=currentVrm.expressionManager?.getExpression(p.vrm);
-    if(!expression)continue;
-    definitions.push({id:p.id,name:p.vrm,binary:expression.isBinary,blink:expression.overrideBlink,mouth:expression.overrideMouth,look:expression.overrideLookAt});
+  if (!model) return;
+  const definitions = [];
+  for (const p of EXPRESSION_PRESETS) {
+    const expression = currentVrm.expressionManager?.getExpression(p.vrm);
+    if (!expression) continue;
+    definitions.push({
+      id: p.id,
+      name: p.vrm,
+      binary: expression.isBinary,
+      blink: expression.overrideBlink,
+      mouth: expression.overrideMouth,
+      look: expression.overrideLookAt
+    });
     // three-vrm 3.1.5 stores its binds in _binds.
-    for(const bind of expression.binds??expression._binds??[]){
-      if(!Number.isInteger(bind.index))continue;
-      for(const mesh of bind.primitives||[]){
-        const node=map.get(mesh);
-        if(!node?.morphTargetInfluences||bind.index<0||bind.index>=node.morphTargetInfluences.length)continue;
-        node.morphTargetInfluences[bind.index]=0;
-        (node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});
+    for (const bind of expression.binds ?? expression._binds ?? []) {
+      if (!Number.isInteger(bind.index)) continue;
+      for (const mesh of bind.primitives || []) {
+        const node = map.get(mesh);
+        if (!node?.morphTargetInfluences || bind.index < 0 || bind.index >= node.morphTargetInfluences.length) continue;
+        node.morphTargetInfluences[bind.index] = 0;
+        (node.userData.sharedExpressions ??= []).push({
+          id: p.id,
+          index: bind.index,
+          weight: Number.isFinite(bind.weight) ? bind.weight : 1
+        });
       }
     }
   }
-  for(const node of map.values())if(node.isMesh&&node.morphTargetInfluences)node.userData.sharedMorphWeights=node.morphTargetInfluences.slice();
-  model.userData.sharedVrmExpressions=definitions;
-  annotateSharedSprings(currentVrm,model,map);
-
+  for (const node of map.values())
+    if (node.isMesh && node.morphTargetInfluences)
+      node.userData.sharedMorphWeights = node.morphTargetInfluences.slice();
+  model.userData.sharedVrmExpressions = definitions;
+  annotateSharedSprings(currentVrm, model, map);
 }
 
-export function getAutoBlinkEnabled(){return autoBlinkEnabled;}
+export function getAutoBlinkEnabled() {
+  return autoBlinkEnabled;
+}
 
-function annotateSharedSprings(vrm,model,map){
-  const manager=vrm.springBoneManager;
-  if(!manager)return;
-  let next=1;
-  const idFor=original=>{
-    const node=map.get(original);if(!node)return null;
-    return node.userData.sharedSpringId??=(next++);
+function annotateSharedSprings(vrm, model, map) {
+  const manager = vrm.springBoneManager;
+  if (!manager) return;
+  let next = 1;
+  const idFor = (original) => {
+    const node = map.get(original);
+    if (!node) return null;
+    return (node.userData.sharedSpringId ??= next++);
   };
-  const colliders=[],colliderIds=new Map(),joints=[];
-  for(const joint of manager.joints){
-    const bone=idFor(joint.bone);if(bone===null)continue;
-    const groups=[];
-    for(const group of joint.colliderGroups){
-      const ids=[];
-      for(const collider of group.colliders){
-        if(!colliderIds.has(collider)){
-          const parent=idFor(collider.parent),shape=collider.shape;
-          if(parent===null||!['sphere','capsule'].includes(shape.type))continue;
-          const id=colliders.length;
-          colliderIds.set(collider,id);
-          colliders.push({parent,type:shape.type,offset:shape.offset.toArray(),tail:shape.tail?.toArray(),radius:shape.radius,inside:shape.inside,position:collider.position.toArray(),rotation:collider.quaternion.toArray(),scale:collider.scale.toArray()});
+  const colliders = [],
+    colliderIds = new Map(),
+    joints = [];
+  for (const joint of manager.joints) {
+    const bone = idFor(joint.bone);
+    if (bone === null) continue;
+    const groups = [];
+    for (const group of joint.colliderGroups) {
+      const ids = [];
+      for (const collider of group.colliders) {
+        if (!colliderIds.has(collider)) {
+          const parent = idFor(collider.parent),
+            shape = collider.shape;
+          if (parent === null || !['sphere', 'capsule'].includes(shape.type)) continue;
+          const id = colliders.length;
+          colliderIds.set(collider, id);
+          colliders.push({
+            parent,
+            type: shape.type,
+            offset: shape.offset.toArray(),
+            tail: shape.tail?.toArray(),
+            radius: shape.radius,
+            inside: shape.inside,
+            position: collider.position.toArray(),
+            rotation: collider.quaternion.toArray(),
+            scale: collider.scale.toArray()
+          });
         }
         ids.push(colliderIds.get(collider));
       }
       groups.push(ids);
     }
-    const {hitRadius,stiffness,gravityPower,gravityDir,dragForce}=joint.settings;
-    joints.push({bone,child:idFor(joint.child),center:idFor(joint.center),groups,hitRadius,stiffness,gravityPower,gravityDir:gravityDir.toArray(),dragForce});
+    const { hitRadius, stiffness, gravityPower, gravityDir, dragForce } = joint.settings;
+    joints.push({
+      bone,
+      child: idFor(joint.child),
+      center: idFor(joint.center),
+      groups,
+      hitRadius,
+      stiffness,
+      gravityPower,
+      gravityDir: gravityDir.toArray(),
+      dragForce
+    });
   }
-  model.userData.sharedSprings={colliders,joints};
+  model.userData.sharedSprings = { colliders, joints };
 }
 
-const SHARED_POSE_JOINTS=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head'];
-export function annotateSharedPoseRig(target,map,rig){
-  if(!rig)return;
-  let next=1;
-  const idFor=bone=>{
-    const node=map.get(bone);
-    if(!node)return null;
-    return node.userData.sharedPoseBoneId??=next++;
+const SHARED_POSE_JOINTS = [
+  'leftUpperArm',
+  'rightUpperArm',
+  'leftLowerArm',
+  'rightLowerArm',
+  'leftUpperLeg',
+  'rightUpperLeg',
+  'leftLowerLeg',
+  'rightLowerLeg',
+  'spine',
+  'chest',
+  'neck',
+  'head'
+];
+export function annotateSharedPoseRig(target, map, rig) {
+  if (!rig) return;
+  let next = 1;
+  const idFor = (bone) => {
+    const node = map.get(bone);
+    if (!node) return null;
+    return (node.userData.sharedPoseBoneId ??= next++);
   };
-  const encodeJoint=joint=>{
-    if(!joint?.bone)return null;
-    const id=idFor(joint.bone);
-    if(id===null)return null;
-    return {id,base:joint.baseQuat.toArray(),axis:joint.axis?.toArray(),thumb:joint.thumb===true,index:joint.index===true};
+  const encodeJoint = (joint) => {
+    if (!joint?.bone) return null;
+    const id = idFor(joint.bone);
+    if (id === null) return null;
+    return {
+      id,
+      base: joint.baseQuat.toArray(),
+      axis: joint.axis?.toArray(),
+      thumb: joint.thumb === true,
+      index: joint.index === true
+    };
   };
-  const joints={};
-  for(const key of SHARED_POSE_JOINTS)if(rig[key])joints[key]=encodeJoint(rig[key]);
-  target.userData.sharedPoseRig={
-    version:1,joints,
-    leftHand:idFor(rig.leftHand),rightHand:idFor(rig.rightHand),torsoPivot:idFor(rig.torsoPivot),
-    leftPalm:rig.leftPalm?.toArray(),rightPalm:rig.rightPalm?.toArray(),
-    rightFingers:(rig.rightFingers||[]).map(encodeJoint).filter(Boolean),
-    hipY:rig.hipY
+  const joints = {};
+  for (const key of SHARED_POSE_JOINTS) if (rig[key]) joints[key] = encodeJoint(rig[key]);
+  target.userData.sharedPoseRig = {
+    version: 1,
+    joints,
+    leftHand: idFor(rig.leftHand),
+    rightHand: idFor(rig.rightHand),
+    torsoPivot: idFor(rig.torsoPivot),
+    leftPalm: rig.leftPalm?.toArray(),
+    rightPalm: rig.rightPalm?.toArray(),
+    rightFingers: (rig.rightFingers || []).map(encodeJoint).filter(Boolean),
+    hipY: rig.hipY
   };
 }

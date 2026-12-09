@@ -95,12 +95,29 @@ export const SIT_POSE = {
   chair: { hip: 88 * DEG, knee: 90 * DEG, upperArm: 22 * DEG, lowerArm: 45 * DEG },
   floor: { hip: 130 * DEG, knee: 98 * DEG, upperArm: 28 * DEG, lowerArm: 20 * DEG, lean: 14 * DEG }
 };
-export function getLocalPoseContext(){
-  return {root:currentAvatarRoot,actor:playerGroup,rig:riggedBones||(!currentVrm?defaultAvatarParts:null),emote:emoteState,crouch:crouchBlend,deep:deepCrouchBlend,prone:proneBlend,tuck:jumpTuck(),floor:!!sitState.seat?.floor,hipY:currentHipY(),height:avatarHeight,hands:trackedHands,local:true,firstPerson:viewMode===VIEW.FIRST,firstPersonSwing:isFirstPersonSwing(),debugGrip:debugPose.grip};
+export function getLocalPoseContext() {
+  return {
+    root: currentAvatarRoot,
+    actor: playerGroup,
+    rig: riggedBones || (!currentVrm ? defaultAvatarParts : null),
+    emote: emoteState,
+    crouch: crouchBlend,
+    deep: deepCrouchBlend,
+    prone: proneBlend,
+    tuck: jumpTuck(),
+    floor: !!sitState.seat?.floor,
+    hipY: currentHipY(),
+    height: avatarHeight,
+    hands: trackedHands,
+    local: true,
+    firstPerson: viewMode === VIEW.FIRST,
+    firstPersonSwing: isFirstPersonSwing(),
+    debugGrip: debugPose.grip
+  };
 }
-export function applyBodyPose(phase,walkAmt,runAmt,sprintAmt,sitAmt,dt,context=getLocalPoseContext()){
-  if(context.local)firstPersonHands.length=0;
-  const {root,actor,emote,crouch=0,deep=0,prone=0,tuck:tuckValue=0,rig}=context;
+export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, context = getLocalPoseContext()) {
+  if (context.local) firstPersonHands.length = 0;
+  const { root, actor, emote, crouch = 0, deep = 0, prone = 0, tuck: tuckValue = 0, rig } = context;
   if (!rig) return;
   const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
   const l = legAngles(u, runAmt, sprintAmt);
@@ -136,8 +153,14 @@ export function applyBodyPose(phase,walkAmt,runAmt,sprintAmt,sitAmt,dt,context=g
   const proneMix = (normal, degrees) => THREE.MathUtils.lerp(normal, degrees * DEG, proneAmt);
   setJoint(rig.leftUpperLeg, proneMix(-(mix(l.hip, sit.hip) + crouchHip + tuckHip), 4 * crawlSwing));
   setJoint(rig.rightUpperLeg, proneMix(-(mix(r.hip, sit.hip) + crouchHip + tuckHip * 0.8), -4 * crawlSwing));
-  setJoint(rig.leftLowerLeg, proneMix(mix(l.knee, sit.knee) + crouchKnee + tuckKnee, 12 + 13 * Math.max(0, crawlSwing)));
-  setJoint(rig.rightLowerLeg, proneMix(mix(r.knee, sit.knee) + crouchKnee + tuckKnee, 12 + 13 * Math.max(0, -crawlSwing)));
+  setJoint(
+    rig.leftLowerLeg,
+    proneMix(mix(l.knee, sit.knee) + crouchKnee + tuckKnee, 12 + 13 * Math.max(0, crawlSwing))
+  );
+  setJoint(
+    rig.rightLowerLeg,
+    proneMix(mix(r.knee, sit.knee) + crouchKnee + tuckKnee, 12 + 13 * Math.max(0, -crawlSwing))
+  );
   // 肘は歩行中も軽く曲げ、座ると手を膝に置く程度に曲げる
   const arms = {
     leftUpper: mix(armL, sit.upperArm) + jumpArm,
@@ -162,7 +185,7 @@ export function applyBodyPose(phase,walkAmt,runAmt,sprintAmt,sitAmt,dt,context=g
   const amp = THREE.MathUtils.lerp(0.015, THREE.MathUtils.lerp(0.035, 0.05, sprintAmt), runAmt);
   const dip = (1 + Math.cos(Math.PI * 4 * (u - low))) / 2;
   // しゃがむ量に応じて、脚が縮んだ分だけ体を下げる（太もも・すねを脚の長さの半分ずつとみなす）
-  const hipY = context.hipY??.8;
+  const hipY = context.hipY ?? 0.8;
   const legDrop = hipY * (1 - (Math.cos(crouchHip) + Math.cos(crouchHip - crouchKnee)) / 2);
   const standingY = -amp * walkAmt * (1 - sitAmt) * dip - legDrop;
   // 走るときは上体を前へ傾ける（小走り約5°、全力約20°）。
@@ -180,12 +203,13 @@ export function applyBodyPose(phase,walkAmt,runAmt,sprintAmt,sitAmt,dt,context=g
   root.rotation.x = tilt;
   // 腰を支点にして体を倒し、頭と足を前後に伸ばす
   const proneHipY = 0.18 - actor.position.y;
-  root.position.y = THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, proneHipY, proneAmt)
-    - hipY * Math.cos(tilt);
+  root.position.y =
+    THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, proneHipY, proneAmt) - hipY * Math.cos(tilt);
   root.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
-  if ((!proneAmt || emote.def?.allowProne) && !context.firstPersonSwing) applyEmoteAim(rig,emote,actor,!context.local);
-  applyTrackedHandPose(rig, dt, proneAmt,context);
+  if ((!proneAmt || emote.def?.allowProne) && !context.firstPersonSwing)
+    applyEmoteAim(rig, emote, actor, !context.local);
+  applyTrackedHandPose(rig, dt, proneAmt, context);
 }
 
 const floorSampleCache = new WeakMap();
@@ -204,16 +228,18 @@ function getFloorSamples(root) {
   const samplesPerMesh = Math.max(16, Math.floor(1200 / Math.max(1, meshes.length)));
   const samples = meshes.map((mesh) => {
     const { index, groups, attributes } = mesh.geometry;
-    const ranges = Array.isArray(mesh.material) ? groups.filter(({ materialIndex }) => {
-      const material = mesh.material[materialIndex];
-      return material && material.visible && material.opacity > 0;
-    }) : [{ start: 0, count: index?.count ?? attributes.position.count }];
+    const ranges = Array.isArray(mesh.material)
+      ? groups.filter(({ materialIndex }) => {
+          const material = mesh.material[materialIndex];
+          return material && material.visible && material.opacity > 0;
+        })
+      : [{ start: 0, count: index?.count ?? attributes.position.count }];
     const vertices = new Set();
     const count = Math.max(4, Math.floor(samplesPerMesh / Math.max(1, ranges.length)));
     for (const range of ranges) {
       const size = Math.min(count, range.count);
       for (let i = 0; i < size; i++) {
-        const offset = Math.floor(i * (range.count - 1) / Math.max(1, size - 1));
+        const offset = Math.floor((i * (range.count - 1)) / Math.max(1, size - 1));
         const vertex = range.start + offset;
         vertices.add(index ? index.getX(vertex) : vertex);
       }
@@ -239,7 +265,8 @@ export function keepProneAboveFloor() {
         break;
       }
     }
-    if (!visible || (!Array.isArray(mesh.material) && (!mesh.material.visible || mesh.material.opacity === 0))) continue;
+    if (!visible || (!Array.isArray(mesh.material) && (!mesh.material.visible || mesh.material.opacity === 0)))
+      continue;
     for (const vertex of vertices) {
       mesh.getVertexPosition(vertex, floorSample).applyMatrix4(mesh.matrixWorld);
       if (Number.isFinite(floorSample.y)) lowestY = Math.min(lowestY, floorSample.y);
@@ -359,11 +386,9 @@ export function foregroundHandTarget(target, side, depth = 0.32) {
   const direction = camera.getWorldDirection(handViewDirection);
   const lookingDown = THREE.MathUtils.smoothstep(-direction.y, 0.4, 0.94);
   // 見下ろすほど手を少し前に送る。手首が肩の真下に折れ込むのを防ぐ。
-  target.set(
-    sign * 0.15,
-    depth * THREE.MathUtils.lerp(-0.38, 0.28, lookingDown),
-    -depth * (1 + 0.18 * lookingDown)
-  ).multiplyScalar(scale);
+  target
+    .set(sign * 0.15, depth * THREE.MathUtils.lerp(-0.38, 0.28, lookingDown), -depth * (1 + 0.18 * lookingDown))
+    .multiplyScalar(scale);
   return camera.localToWorld(target);
 }
 export function isFirstPersonSwing() {
@@ -387,7 +412,7 @@ const swingPose = {
   duration: SWING_DURATION,
   showHands: true,
   blendTime: 0.08,
-  aim(t,context=null) {
+  aim(t, context = null) {
     const extension = swingExtension(t);
     const palm = [0.44 * (1 - Math.max(0, extension)), -1, 0];
     const rig = context?.rig || riggedBones || defaultAvatarParts;
@@ -420,8 +445,8 @@ const swingPose = {
       THREE.MathUtils.lerp(-0.35, 0.04, extension),
       THREE.MathUtils.lerp(0.31, 0.91, extension)
     );
-    (context?.actor||playerGroup).getWorldQuaternion(bodyRotation);
-    const facing=context?.params?.facing||[swingFacing.yaw,swingFacing.pitch];
+    (context?.actor || playerGroup).getWorldQuaternion(bodyRotation);
+    const facing = context?.params?.facing || [swingFacing.yaw, swingFacing.pitch];
     swingAngles.set(facing[1], facing[0], 0);
     swingRotation.setFromEuler(swingAngles).premultiply(bodyRotation);
     swingOffset.multiplyScalar(armLength).applyQuaternion(swingRotation);
@@ -436,10 +461,10 @@ export function startSwing() {
   const face = viewMode !== VIEW.FIRST && riggedBones?.head ? headLook : null;
   swingFacing.yaw = face?.yaw ?? 0;
   swingFacing.pitch = face?.pitch ?? 0;
-  playEmote('swing', swingPose,{facing:[swingFacing.yaw,swingFacing.pitch]});
+  playEmote('swing', swingPose, { facing: [swingFacing.yaw, swingFacing.pitch] });
 }
-export function playEmote(id, def = resolveSharedEmote(id), params=null) {
-  emoteState.params=params;
+export function playEmote(id, def = resolveSharedEmote(id), params = null) {
+  emoteState.params = params;
   emoteState.id = id;
   emoteState.def = def;
   emoteState.t = 0;
@@ -452,11 +477,11 @@ export function firstPersonActionFocusWeight() {
   return emoteState.blend * (emoteState.def?.viewWeight?.(emoteState.t) ?? 1);
 }
 // 右手の握り具合（0: 開く 〜 1: 握る）
-function emoteGrip(emote=emoteState) {
+function emoteGrip(emote = emoteState) {
   if (!emote.def || !emote.def.grip) return 0;
   return emote.def.grip(emote.t) * emote.blend;
 }
-function emoteBody(emote=emoteState) {
+function emoteBody(emote = emoteState) {
   if (!emote.def || !emote.def.body) return { lean: 0, crouch: 0 };
   const { lean = 0, crouch = 0 } = emote.def.body(emote.t);
   return { lean: lean * DEG * emote.blend, crouch: crouch * emote.blend };
@@ -519,7 +544,7 @@ function aimBoneWorld(bone, child, direction, weight) {
   aimTmp.q.slerp(IDENTITY_QUAT, 1 - weight);
   rotateBoneWorld(bone, aimTmp.q);
 }
-function aimBone(bone, child, dir, weight,actor=playerGroup) {
+function aimBone(bone, child, dir, weight, actor = playerGroup) {
   actor.getWorldQuaternion(aimTmp.body);
   aimTmp.dir.set(dir[0], dir[1], dir[2]).applyQuaternion(aimTmp.body);
   aimBoneWorld(bone, child, aimTmp.dir, weight);
@@ -581,10 +606,11 @@ export function setTrackedHandPose(hands) {
     state.targetZ = THREE.MathUtils.clamp(hand.z, -0.5, 0.5);
   });
 }
-function applyTrackedHandPose(rig, dt, proneAmt,context=null) {
-  const height = Math.max(context.height??1.6, 0.1);
+function applyTrackedHandPose(rig, dt, proneAmt, context = null) {
+  const height = Math.max(context.height ?? 1.6, 0.1);
   trackedHandSides.forEach((side) => {
-    const state = context.hands?.[side];if(!state)return;
+    const state = context.hands?.[side];
+    if (!state) return;
     state.weight = THREE.MathUtils.damp(state.weight, state.targetWeight, 12, dt);
     state.x = THREE.MathUtils.damp(state.x, state.targetX, 12, dt);
     state.y = THREE.MathUtils.damp(state.y, state.targetY, 12, dt);
@@ -619,7 +645,7 @@ const twistTmp = {
   a: new THREE.Vector3(),
   q: new THREE.Quaternion()
 };
-function twistToPalm(lower, hand, palmLocal, dir, weight,actor=playerGroup) {
+function twistToPalm(lower, hand, palmLocal, dir, weight, actor = playerGroup) {
   if (!lower || !hand || !palmLocal || weight <= 0) return;
   lower.getWorldPosition(twistTmp.a);
   hand.getWorldPosition(twistTmp.axis).sub(twistTmp.a);
@@ -640,9 +666,9 @@ function twistToPalm(lower, hand, palmLocal, dir, weight,actor=playerGroup) {
   twistTmp.q.setFromAxisAngle(twistTmp.axis, angle * weight);
   rotateBoneWorld(lower, twistTmp.q);
 }
-function applyEmoteAim(rig,emote=emoteState,actor=playerGroup,remote=false) {
+function applyEmoteAim(rig, emote = emoteState, actor = playerGroup, remote = false) {
   if (!emote.def || !emote.def.aim) return;
-  const pose = emote.def.aim(emote.t,remote?{rig,actor,params:emote.params,prone:emote.prone}:null);
+  const pose = emote.def.aim(emote.t, remote ? { rig, actor, params: emote.params, prone: emote.prone } : null);
   const w = emote.blend * (pose.weight ?? 1);
   const firstChild = (entry) => entry && entry.bone.children.find((c) => c.isBone || c.type === 'Object3D' || c.isMesh);
   [
@@ -655,16 +681,24 @@ function applyEmoteAim(rig,emote=emoteState,actor=playerGroup,remote=false) {
     const target = pose[`${side}Target`];
     const upperDirection = pose[`${side}Upper`];
     const lowerDirection = pose[`${side}Lower`];
-    if (!remote && emote.def.showHands && w > 0 && upper && lower && wrist && (target || upperDirection || lowerDirection)) {
+    if (
+      !remote &&
+      emote.def.showHands &&
+      w > 0 &&
+      upper &&
+      lower &&
+      wrist &&
+      (target || upperDirection || lowerDirection)
+    ) {
       firstPersonHands.push(side);
     }
     if (target && upper && lower && wrist) {
       reachHand(upper.bone, lower.bone, wrist, target, w, pose[`${side}Bend`]);
     } else {
-      if (upperDirection && upper && lower) aimBone(upper.bone, lower.bone, upperDirection, w,actor);
-      if (lowerDirection && lower) aimBone(lower.bone, wrist, lowerDirection, w,actor);
+      if (upperDirection && upper && lower) aimBone(upper.bone, lower.bone, upperDirection, w, actor);
+      if (lowerDirection && lower) aimBone(lower.bone, wrist, lowerDirection, w, actor);
     }
-    if (pose[`${side}Palm`] && lower) twistToPalm(lower.bone, hand, rig[`${side}Palm`], pose[`${side}Palm`], w,actor);
+    if (pose[`${side}Palm`] && lower) twistToPalm(lower.bone, hand, rig[`${side}Palm`], pose[`${side}Palm`], w, actor);
   });
 }
 
@@ -695,7 +729,7 @@ export function setTrackedHeadPose(pose) {
 // 上下・左右とも可動域を制限し、首が裏返ったり真後ろへ回ったりしないようにする
 export function getLocalHeadLookTarget() {
   const rig = riggedBones;
-  if (!rig || !rig.head) return {yaw:0,pitch:0};
+  if (!rig || !rig.head) return { yaw: 0, pitch: 0 };
   // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
   const target =
@@ -708,8 +742,7 @@ export function getLocalHeadLookTarget() {
           : null;
   let yaw = 0;
   let pitch = 0;
-  const useTrackedPose =
-    trackedHeadPose && viewMode !== VIEW.FIRST && proneBlend <= 0 && !inspecting && !emoteState.id;
+  const useTrackedPose = trackedHeadPose && viewMode !== VIEW.FIRST && proneBlend <= 0 && !inspecting && !emoteState.id;
   if (useTrackedPose) {
     yaw = THREE.MathUtils.clamp(trackedHeadPose.yaw, -HEAD_YAW_MAX, HEAD_YAW_MAX);
     pitch = THREE.MathUtils.clamp(trackedHeadPose.pitch, -HEAD_PITCH_UP, HEAD_PITCH_DOWN);
@@ -731,18 +764,19 @@ export function getLocalHeadLookTarget() {
   }
   // 全力で走っている間は前を向く（「走る」に近づくほど、カメラの方を見る量を減らす）
   const focus = emoteState.id === 'swing' ? 1 : 1 - sprintBlend * walkBlend;
-  return {yaw:yaw*focus,pitch:pitch*focus};
+  return { yaw: yaw * focus, pitch: pitch * focus };
 }
-export function updateAvatarHeadLook(state,target,dt,context){
-  state.yaw=THREE.MathUtils.damp(state.yaw,target.yaw,8,dt);
-  state.pitch=THREE.MathUtils.damp(state.pitch,target.pitch,8,dt);
-  applyAvatarHeadLook(context.rig,context.actor,context.root,state.yaw,state.pitch,context.prone);
+export function updateAvatarHeadLook(state, target, dt, context) {
+  state.yaw = THREE.MathUtils.damp(state.yaw, target.yaw, 8, dt);
+  state.pitch = THREE.MathUtils.damp(state.pitch, target.pitch, 8, dt);
+  applyAvatarHeadLook(context.rig, context.actor, context.root, state.yaw, state.pitch, context.prone);
 }
-export function updateHeadLook(dt){
-  updateAvatarHeadLook(headLook,getLocalHeadLookTarget(),dt,getLocalPoseContext());
+export function updateHeadLook(dt) {
+  updateAvatarHeadLook(headLook, getLocalHeadLookTarget(), dt, getLocalPoseContext());
 }
-export function getLocalHeadLookState(){return headLook;}
-
+export function getLocalHeadLookState() {
+  return headLook;
+}
 
 export let walkCycle = 0; // 歩行の位相（ラジアン）
 export let walkBlend = 0;
@@ -769,9 +803,11 @@ export function advanceGait(dt, speed) {
   if (after !== before) playFootstep(runBlend, after % 2 === 0 ? -1 : 1);
 }
 
-export function getHeadLookState(){return {yaw:headLook.yaw,pitch:headLook.pitch};}
-export function applyAvatarHeadLook(rig,actor,root,yaw,pitch,prone=0){
-  if(!rig?.head)return;
+export function getHeadLookState() {
+  return { yaw: headLook.yaw, pitch: headLook.pitch };
+}
+export function applyAvatarHeadLook(rig, actor, root, yaw, pitch, prone = 0) {
+  if (!rig?.head) return;
   const parts = [rig.neck, rig.head].filter(Boolean);
   parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
   if (prone > 0) {
@@ -788,54 +824,87 @@ export function applyAvatarHeadLook(rig,actor,root,yaw,pitch,prone=0){
   }
 
   actor.getWorldQuaternion(headTmp.body);
-  for(const p of parts){
-    const share=parts.length===1?1:p===rig.neck ? .4 : .6;
-    headTmp.axis.set(0,1,0).applyQuaternion(headTmp.body);
-    headTmp.q.setFromAxisAngle(headTmp.axis,yaw*share);rotateBoneWorld(p.bone,headTmp.q);
-    headTmp.axis.set(1,0,0).applyQuaternion(headTmp.body);
-    headTmp.q.setFromAxisAngle(headTmp.axis,pitch*share);rotateBoneWorld(p.bone,headTmp.q);
+  for (const p of parts) {
+    const share = parts.length === 1 ? 1 : p === rig.neck ? 0.4 : 0.6;
+    headTmp.axis.set(0, 1, 0).applyQuaternion(headTmp.body);
+    headTmp.q.setFromAxisAngle(headTmp.axis, yaw * share);
+    rotateBoneWorld(p.bone, headTmp.q);
+    headTmp.axis.set(1, 0, 0).applyQuaternion(headTmp.body);
+    headTmp.q.setFromAxisAngle(headTmp.axis, pitch * share);
+    rotateBoneWorld(p.bone, headTmp.q);
   }
 }
 
-export function getHandTrackingState(){return Object.fromEntries(trackedHandSides.filter(side=>trackedHands[side].targetWeight>0).map(side=>{const h=trackedHands[side];return [side,[h.targetX,h.targetY,h.targetZ].map(v=>Math.round(v*1000)/1000)];}));}
-export function updateRemoteHandTargets(states,input){for(const side of trackedHandSides){const h=input?.[side];const state=states[side]??=( {weight:0,x:.5,y:.7,z:0,targetX:.5,targetY:.7,targetZ:0});state.targetWeight=h?1:0;if(h)[state.targetX,state.targetY,state.targetZ]=h;}}
+export function getHandTrackingState() {
+  return Object.fromEntries(
+    trackedHandSides
+      .filter((side) => trackedHands[side].targetWeight > 0)
+      .map((side) => {
+        const h = trackedHands[side];
+        return [side, [h.targetX, h.targetY, h.targetZ].map((v) => Math.round(v * 1000) / 1000)];
+      })
+  );
+}
+export function updateRemoteHandTargets(states, input) {
+  for (const side of trackedHandSides) {
+    const h = input?.[side];
+    const state = (states[side] ??= { weight: 0, x: 0.5, y: 0.7, z: 0, targetX: 0.5, targetY: 0.7, targetZ: 0 });
+    state.targetWeight = h ? 1 : 0;
+    if (h) [state.targetX, state.targetY, state.targetZ] = h;
+  }
+}
 
-const INTERNAL_ACTIONS={
-  swing:swingPose,
-  inspect:{duration:1.6,aim:()=>({}),body:t=>({lean:10*Math.sin(Math.min(1,t/1.6)*Math.PI)})}
+const INTERNAL_ACTIONS = {
+  swing: swingPose,
+  inspect: { duration: 1.6, aim: () => ({}), body: (t) => ({ lean: 10 * Math.sin(Math.min(1, t / 1.6) * Math.PI) }) }
 };
-export function pickupEmote(params={}){
-  const low=params.low||0,position=Array.isArray(params.position)?new THREE.Vector3(...params.position):null;
-  const target=new THREE.Vector3(),rotation=new THREE.Quaternion();
-  const mix=(a,b,k)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],k));
+export function pickupEmote(params = {}) {
+  const low = params.low || 0,
+    position = Array.isArray(params.position) ? new THREE.Vector3(...params.position) : null;
+  const target = new THREE.Vector3(),
+    rotation = new THREE.Quaternion();
+  const mix = (a, b, k) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], k));
   return {
-    duration:1.5,allowProne:true,showHands:true,
-    face:position?{x:position.x,z:position.z}:null,
-    viewTarget:()=>position,
-    viewWeight:t=>1-THREE.MathUtils.smoothstep(t,.45,.78),
-    body:()=>({lean:THREE.MathUtils.lerp(10,40,low),crouch:.55*low}),
-    grip:t=>THREE.MathUtils.smoothstep(t,.4,.57),
-    aim(t,context=null){
-      const pull=THREE.MathUtils.smoothstep(t,.55,.95),rightPalm=mix([0,-1,.2],[.6,0,-.4],pull);
-      const rig=context?.rig||riggedBones||defaultAvatarParts,actor=context?.actor||playerGroup;
-      if(position&&!context&&viewMode===VIEW.FIRST)return {rightTarget:foregroundHandTarget(target,'right').lerp(position,1-pull),rightPalm};
-      if(position&&(context?context.prone>0.01:proneBlend>0.01)){
-        if(!rig?.rightHand)return {rightTarget:position,rightPalm};
-        return {rightTarget:rig.rightHand.getWorldPosition(target).lerp(position,1-pull),rightPalm};
+    duration: 1.5,
+    allowProne: true,
+    showHands: true,
+    face: position ? { x: position.x, z: position.z } : null,
+    viewTarget: () => position,
+    viewWeight: (t) => 1 - THREE.MathUtils.smoothstep(t, 0.45, 0.78),
+    body: () => ({ lean: THREE.MathUtils.lerp(10, 40, low), crouch: 0.55 * low }),
+    grip: (t) => THREE.MathUtils.smoothstep(t, 0.4, 0.57),
+    aim(t, context = null) {
+      const pull = THREE.MathUtils.smoothstep(t, 0.55, 0.95),
+        rightPalm = mix([0, -1, 0.2], [0.6, 0, -0.4], pull);
+      const rig = context?.rig || riggedBones || defaultAvatarParts,
+        actor = context?.actor || playerGroup;
+      if (position && !context && viewMode === VIEW.FIRST)
+        return { rightTarget: foregroundHandTarget(target, 'right').lerp(position, 1 - pull), rightPalm };
+      if (position && (context ? context.prone > 0.01 : proneBlend > 0.01)) {
+        if (!rig?.rightHand) return { rightTarget: position, rightPalm };
+        return { rightTarget: rig.rightHand.getWorldPosition(target).lerp(position, 1 - pull), rightPalm };
       }
-      let reach=params.target||[0,-.5,1];
-      if(position&&rig?.rightUpperArm&&t<.45){
-        rig.rightUpperArm.bone.getWorldPosition(target);target.subVectors(position,target);
-        actor.getWorldQuaternion(rotation).invert();reach=target.applyQuaternion(rotation).toArray();
+      let reach = params.target || [0, -0.5, 1];
+      if (position && rig?.rightUpperArm && t < 0.45) {
+        rig.rightUpperArm.bone.getWorldPosition(target);
+        target.subVectors(position, target);
+        actor.getWorldQuaternion(rotation).invert();
+        reach = target.applyQuaternion(rotation).toArray();
       }
-      return {rightUpper:mix(reach,[-.25,-.75,.35],pull),rightLower:mix(reach,[.45,.55,.7],pull),rightPalm};
+      return {
+        rightUpper: mix(reach, [-0.25, -0.75, 0.35], pull),
+        rightLower: mix(reach, [0.45, 0.55, 0.7], pull),
+        rightPalm
+      };
     }
   };
 }
 // Internal interactions are synchronized but are not selectable emotes.
-export function isSharedEmote(id){return id==='pickup'||Object.hasOwn(INTERNAL_ACTIONS,id)||Object.hasOwn(EMOTES,id);}
-export function resolveSharedEmote(id,params){
-  if(id==='pickup')return pickupEmote(params??{});
-  if(Object.hasOwn(INTERNAL_ACTIONS,id))return INTERNAL_ACTIONS[id];
-  return Object.hasOwn(EMOTES,id)?EMOTES[id]:null;
+export function isSharedEmote(id) {
+  return id === 'pickup' || Object.hasOwn(INTERNAL_ACTIONS, id) || Object.hasOwn(EMOTES, id);
+}
+export function resolveSharedEmote(id, params) {
+  if (id === 'pickup') return pickupEmote(params ?? {});
+  if (Object.hasOwn(INTERNAL_ACTIONS, id)) return INTERNAL_ACTIONS[id];
+  return Object.hasOwn(EMOTES, id) ? EMOTES[id] : null;
 }

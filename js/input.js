@@ -88,7 +88,10 @@ const controls = {
 const DEFAULT_BINDINGS = Object.fromEntries(Object.entries(controls).map(([action, [key]]) => [action, key]));
 const BINDINGS_KEY = 'clubroom-walkthrough:key-bindings';
 const keyOptions = [
-  'Control', 'Shift', 'Alt', 'Space',
+  'Control',
+  'Shift',
+  'Alt',
+  'Space',
   ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => 'Key' + letter),
   ...'1234567890'.split('').map((digit) => 'Digit' + digit)
 ];
@@ -99,7 +102,7 @@ const movementKeys = (action) => [bindings[action], arrowKeys[action]];
 const matchesMovement = (code, actions) =>
   actions.some((action) => movementKeys(action).some((key) => matchesBinding(code, key)));
 export const isMovementKey = (code) => matchesMovement(code, Object.keys(arrowKeys));
-const isSprintTapKey = (code) => viewMode === VIEW.FIRST ? matchesMovement(code, ['forward']) : isMovementKey(code);
+const isSprintTapKey = (code) => (viewMode === VIEW.FIRST ? matchesMovement(code, ['forward']) : isMovementKey(code));
 let bindings = { ...DEFAULT_BINDINGS };
 try {
   const saved = JSON.parse(localStorage.getItem(BINDINGS_KEY)) || {};
@@ -111,8 +114,8 @@ try {
     }
   }
   for (const action of actions) {
-    assigned[action] ??= [DEFAULT_BINDINGS[action], ...keyOptions].find((code) =>
-      !Object.values(assigned).includes(code)
+    assigned[action] ??= [DEFAULT_BINDINGS[action], ...keyOptions].find(
+      (code) => !Object.values(assigned).includes(code)
     );
   }
   bindings = assigned;
@@ -215,15 +218,23 @@ canvas.addEventListener('pointerup', (e) => {
 function isRoomClick(e) {
   return e.target === canvas || document.pointerLockElement === canvas || e.target.closest?.('#btn-sit');
 }
-window.addEventListener('pointerdown', (e) => {
-  if (e.button !== 2 || radial.open || monitorOpen || pcSelectionOpen || !isRoomClick(e)) return;
-  e.preventDefault();
-  runAction();
-}, true);
-window.addEventListener('contextmenu', (e) => {
-  // 選択画面を開いた右クリックは、パーツ選択側に contextmenu が届くことがある。
-  if (pcSelectionOpen || isRoomClick(e)) e.preventDefault();
-}, true);
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.button !== 2 || radial.open || monitorOpen || pcSelectionOpen || !isRoomClick(e)) return;
+    e.preventDefault();
+    runAction();
+  },
+  true
+);
+window.addEventListener(
+  'contextmenu',
+  (e) => {
+    // 選択画面を開いた右クリックは、パーツ選択側に contextmenu が届くことがある。
+    if (pcSelectionOpen || isRoomClick(e)) e.preventDefault();
+  },
+  true
+);
 const topBar = document.getElementById('top-bar');
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
@@ -236,8 +247,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') {
-    const showTopBar =
-      document.pointerLockElement !== canvas && (e.clientY <= 56 || topBar.matches(':hover'));
+    const showTopBar = document.pointerLockElement !== canvas && (e.clientY <= 56 || topBar.matches(':hover'));
     document.body.classList.toggle('top-bar-visible', showTopBar);
   }
   if (monitorOpen || pcSelectionOpen || radial.open) {
@@ -409,11 +419,17 @@ let whiteboardRevision = 0;
 let whiteboardSnapshot = whiteboardCanvas.toDataURL('image/png');
 export const readWhiteboard = () => whiteboardSnapshot;
 export function applyWhiteboard(value) {
-  whiteboardSnapshot=value;
-  const revision=++whiteboardRevision;
-  const img=new Image();
-  img.onload=()=>{if(revision!==whiteboardRevision)return;if(img.width!==whiteboardCanvas.width||img.height!==whiteboardCanvas.height)return;whiteboardCtx.drawImage(img,0,0);whiteboardTex.needsUpdate=true;window.dispatchEvent(new Event('whiteboard-remote-update'));};
-  img.src=value;
+  whiteboardSnapshot = value;
+  const revision = ++whiteboardRevision;
+  const img = new Image();
+  img.onload = () => {
+    if (revision !== whiteboardRevision) return;
+    if (img.width !== whiteboardCanvas.width || img.height !== whiteboardCanvas.height) return;
+    whiteboardCtx.drawImage(img, 0, 0);
+    whiteboardTex.needsUpdate = true;
+    window.dispatchEvent(new Event('whiteboard-remote-update'));
+  };
+  img.src = value;
 }
 try {
   const saved = localStorage.getItem(WHITEBOARD_KEY);
@@ -423,26 +439,46 @@ try {
       if (whiteboardRevision !== 0) return;
       whiteboardCtx.drawImage(img, 0, 0, whiteboardCanvas.width, whiteboardCanvas.height);
       whiteboardTex.needsUpdate = true;
-      whiteboardSnapshot=whiteboardCanvas.toDataURL('image/png');
+      whiteboardSnapshot = whiteboardCanvas.toDataURL('image/png');
     };
     img.src = saved;
   }
 } catch {}
 function saveWhiteboard() {
   whiteboardTex.needsUpdate = true;
-  whiteboardSnapshot=whiteboardCanvas.toDataURL('image/png');
-  try { localStorage.setItem(WHITEBOARD_KEY, whiteboardSnapshot); }
-  catch { showToast('ホワイトボードの保存に失敗しました'); }
+  whiteboardSnapshot = whiteboardCanvas.toDataURL('image/png');
+  try {
+    localStorage.setItem(WHITEBOARD_KEY, whiteboardSnapshot);
+  } catch {
+    showToast('ホワイトボードの保存に失敗しました');
+  }
 }
 export function openWhiteboard() {
   if (uiModal || radial.open || buildState.phase !== 'none') return;
   const panel = createElement('div', '');
   const toolbar = createElement('div', '');
-  Object.assign(toolbar.style, { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px' });
+  Object.assign(toolbar.style, {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+    alignItems: 'center',
+    marginBottom: '8px'
+  });
   const canvas = document.createElement('canvas');
   canvas.width = whiteboardCanvas.width;
   canvas.height = whiteboardCanvas.height;
-  Object.assign(canvas.style, { display: 'block', width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '48dvh', margin: 'auto', background: '#f8fafc', touchAction: 'none', cursor: 'crosshair', border: '1px solid #94a3b8' });
+  Object.assign(canvas.style, {
+    display: 'block',
+    width: 'auto',
+    height: 'auto',
+    maxWidth: '100%',
+    maxHeight: '48dvh',
+    margin: 'auto',
+    background: '#f8fafc',
+    touchAction: 'none',
+    cursor: 'crosshair',
+    border: '1px solid #94a3b8'
+  });
   canvas.setAttribute('aria-label', 'ホワイトボードの描画領域');
   const ctx = canvas.getContext('2d');
   ctx.drawImage(whiteboardCanvas, 0, 0);
@@ -457,7 +493,12 @@ export function openWhiteboard() {
   color.setAttribute('aria-label', 'ペンの色');
   const size = document.createElement('select');
   size.setAttribute('aria-label', 'ペンの太さ');
-  for (const [value, label] of [[2, '細'], [4, '中'], [8, '太'], [16, '極太']]) {
+  for (const [value, label] of [
+    [2, '細'],
+    [4, '中'],
+    [8, '太'],
+    [16, '極太']
+  ]) {
     size.add(new Option(label, value));
   }
   size.value = '4';
@@ -482,17 +523,40 @@ export function openWhiteboard() {
     undo.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
     if (undo.length > 20) undo.shift();
   };
-  const commit = () => { sync(); saveWhiteboard(); };
-  toolbar.append(color, size, eraser,
-    button('元に戻す', () => { if (undo.length) { ctx.putImageData(undo.pop(), 0, 0); commit(); } }),
-    button('全消去', () => { remember(); ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, canvas.width, canvas.height); commit(); }),
-    button('初期状態', () => { remember(); ctx.putImageData(whiteboardDefault, 0, 0); commit(); })
+  const commit = () => {
+    sync();
+    saveWhiteboard();
+  };
+  toolbar.append(
+    color,
+    size,
+    eraser,
+    button('元に戻す', () => {
+      if (undo.length) {
+        ctx.putImageData(undo.pop(), 0, 0);
+        commit();
+      }
+    }),
+    button('全消去', () => {
+      remember();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      commit();
+    }),
+    button('初期状態', () => {
+      remember();
+      ctx.putImageData(whiteboardDefault, 0, 0);
+      commit();
+    })
   );
   let pointer = null;
   let last = null;
   const point = (e) => {
     const rect = canvas.getBoundingClientRect();
-    return [(e.clientX - rect.left) * canvas.width / rect.width, (e.clientY - rect.top) * canvas.height / rect.height];
+    return [
+      ((e.clientX - rect.left) * canvas.width) / rect.width,
+      ((e.clientY - rect.top) * canvas.height) / rect.height
+    ];
   };
   const draw = (p) => {
     ctx.strokeStyle = erasing ? '#f8fafc' : color.value;
@@ -524,9 +588,16 @@ export function openWhiteboard() {
     saveWhiteboard();
   };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, finish);
-  const refresh=()=>{if(pointer===null){ctx.drawImage(whiteboardCanvas,0,0);undo.length=0;}};
-  window.addEventListener('whiteboard-remote-update',refresh);
-  gameDialog.addEventListener('close',()=>window.removeEventListener('whiteboard-remote-update',refresh),{once:true});
+  const refresh = () => {
+    if (pointer === null) {
+      ctx.drawImage(whiteboardCanvas, 0, 0);
+      undo.length = 0;
+    }
+  };
+  window.addEventListener('whiteboard-remote-update', refresh);
+  gameDialog.addEventListener('close', () => window.removeEventListener('whiteboard-remote-update', refresh), {
+    once: true
+  });
   panel.append(toolbar, canvas);
   openDialog('whiteboard', 'ホワイトボード', panel);
 }
@@ -561,7 +632,9 @@ function dialogIcon(icon) {
   return element;
 }
 export function confirmItemReset(count, reset) {
-  const message = createElement('p', '', { textContent: '取り付け済みのパーツを除く ' + count + ' 個のアイテムを元の場所に戻します。' });
+  const message = createElement('p', '', {
+    textContent: '取り付け済みのパーツを除く ' + count + ' 個のアイテムを元の場所に戻します。'
+  });
   const confirm = createElement('button', 'btn game-dialog-confirm', { type: 'button', textContent: 'アイテムを戻す' });
   confirm.addEventListener('click', () => {
     gameDialog.close();
@@ -590,7 +663,8 @@ export function openKeySettings() {
   for (const [action, [, label]] of Object.entries(controls)) {
     const row = createElement('label', '', { textContent: label });
     const select = createElement('select');
-    for (const code of keyOptions) select.append(createElement('option', '', { value: code, textContent: keyLabel(code) }));
+    for (const code of keyOptions)
+      select.append(createElement('option', '', { value: code, textContent: keyLabel(code) }));
     select.value = bindings[action];
     selects.set(action, select);
     select.addEventListener('change', () => {

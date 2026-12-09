@@ -1,12 +1,39 @@
 import * as THREE from 'three';
-import { entranceDoor, entranceHandle, rackDoor, rackHandle, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
+import {
+  entranceDoor,
+  entranceHandle,
+  rackDoor,
+  rackHandle,
+  ROOM_H,
+  halfW,
+  worldMinZ,
+  worldMaxZ
+} from '../structure/room.js';
 import { adjacentRooms } from '../structure/corridor.js';
 import { avatarHeight } from '../avatar-loader.js';
-import { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, halfCorrL, doorCenterX } from '../structure/layout.js';
+import {
+  doorHingeX,
+  doorPassageX,
+  doorPivotZ,
+  doorSeamX,
+  corrNorthZ,
+  corrSouthZ,
+  halfCorrL
+} from '../structure/layout.js';
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
-import { bindingHeld, joyVec, movementKeyHeld, setSprintHeld, showTouchCrouch, showTouchProne, sneakKeyHeld, sprintKeyHeld, sprintHeld } from './input.js';
+import {
+  bindingHeld,
+  joyVec,
+  movementKeyHeld,
+  setSprintHeld,
+  showTouchCrouch,
+  showTouchProne,
+  sneakKeyHeld,
+  sprintKeyHeld,
+  sprintHeld
+} from './input.js';
 import { advanceGait, playEmote } from './pose.js';
 import { playFootstep, playSfx } from './audio.js';
 import { sitState, standUp } from './sitting.js';
@@ -37,8 +64,8 @@ export const getAdjacentRoomX = () => adjacentRooms[adjacentRoomNumber].group.po
 let usingEmptyDoor = false;
 export const isInEmptyRoom = () => inEmptyRoom;
 export const isUsingEmptyDoor = () => usingEmptyDoor && isUsingEntrance();
-const activeDoor = () => usingEmptyDoor ? adjacentRooms[adjacentRoomNumber].door : entranceDoor;
-const activeHandle = () => usingEmptyDoor ? adjacentRooms[adjacentRoomNumber].handle : entranceHandle;
+const activeDoor = () => (usingEmptyDoor ? adjacentRooms[adjacentRoomNumber].door : entranceDoor);
+const activeHandle = () => (usingEmptyDoor ? adjacentRooms[adjacentRoomNumber].handle : entranceHandle);
 let entrancePhase = 'closed';
 let rackPhase = 'idle';
 let reachTime = 0;
@@ -55,20 +82,39 @@ function doorHandleDistance(handle) {
 
 export const rackHandleDistance = () => doorHandleDistance(rackHandle);
 export function canUseRack() {
-  return !isUsingDoor() && !isProne() && !jump.active && !sitState.active && playerGroup.position.y === 0 &&
-    rackHandleDistance() <= HANDLE_REACH;
+  return (
+    !isUsingDoor() &&
+    !isProne() &&
+    !jump.active &&
+    !sitState.active &&
+    playerGroup.position.y === 0 &&
+    rackHandleDistance() <= HANDLE_REACH
+  );
 }
 
 export function canUseEntrance() {
-  return !isUsingDoor() && !isProne() && !jump.active && playerGroup.position.y === 0 &&
-    !inEmptyRoom && doorHandleDistance(entranceHandle) <= HANDLE_REACH;
+  return (
+    !isUsingDoor() &&
+    !isProne() &&
+    !jump.active &&
+    playerGroup.position.y === 0 &&
+    !inEmptyRoom &&
+    doorHandleDistance(entranceHandle) <= HANDLE_REACH
+  );
 }
 function nearbyAdjacentRoom() {
   const numbers = inEmptyRoom ? [adjacentRoomNumber] : [7, 9];
-  return numbers.find(n => doorHandleDistance(adjacentRooms[n].handle) <= HANDLE_REACH);
+  return numbers.find((n) => doorHandleDistance(adjacentRooms[n].handle) <= HANDLE_REACH);
 }
 export function canUseEmptyDoor() {
-  return (inCorridor || inEmptyRoom) && !isUsingDoor() && !isProne() && !jump.active && playerGroup.position.y === 0 && nearbyAdjacentRoom() !== undefined;
+  return (
+    (inCorridor || inEmptyRoom) &&
+    !isUsingDoor() &&
+    !isProne() &&
+    !jump.active &&
+    playerGroup.position.y === 0 &&
+    nearbyAdjacentRoom() !== undefined
+  );
 }
 
 export function useEntrance() {
@@ -103,7 +149,7 @@ function reachForDoor(handle, localX, localZ, holdTime) {
       weight: 1 - THREE.MathUtils.smoothstep(t, REACH_TIME + holdTime, REACH_TIME + holdTime + 0.18)
     }),
     body: () => ({ lean: 12 }),
-    grip: (t) => t >= REACH_TIME * 0.75 && t < REACH_TIME + holdTime ? 0.7 : 0
+    grip: (t) => (t >= REACH_TIME * 0.75 && t < REACH_TIME + holdTime ? 0.7 : 0)
   });
 }
 
@@ -152,8 +198,8 @@ function walkToDoor(dt, dx, dz) {
   const distance = Math.hypot(dx, dz);
   const step = Math.min(distance, PASSAGE_SPEED * dt);
   if (distance > 0) {
-    pos.x += dx * step / distance;
-    pos.z += dz * step / distance;
+    pos.x += (dx * step) / distance;
+    pos.z += (dz * step) / distance;
     const yaw = viewMode === VIEW.FIRST ? camYaw : Math.atan2(dx, dz);
     playerGroup.rotation.y += wrapAngle(yaw - playerGroup.rotation.y) * Math.min(1, dt * 12);
     advanceGait(dt, PASSAGE_SPEED);
@@ -179,7 +225,7 @@ function moveThroughEntrance(dt) {
   if (entrancePhase === 'turn') turnToDoor(dt, false);
   if (entrancePhase !== 'crossing') return false;
 
-  const destinationZ = inCorridor ? (insideDoorStopZ) : corrNorthZ + 0.75;
+  const destinationZ = inCorridor ? insideDoorStopZ : corrNorthZ + 0.75;
   const passageX = doorPassageX + (usingEmptyDoor ? getAdjacentRoomX() : 0);
   const dx = passageX - pos.x;
   // 開口部へ斜めに寄り、体が枠をかわせる位置に来てから敷居をまたぐ
@@ -442,7 +488,7 @@ function crawl(dt, moveLen) {
   if (!moving) return false;
 
   const speed = CRAWL_SPEED * Math.min(1, moveLen);
-  proneCandidate.copy(pos).addScaledVector(tmpMove, speed * dt / moveLen);
+  proneCandidate.copy(pos).addScaledVector(tmpMove, (speed * dt) / moveLen);
   if (!hasProneSpace(proneCandidate, turnYaw)) return false;
   pos.copy(proneCandidate);
   advanceGait(dt, speed);
@@ -491,15 +537,15 @@ export function updatePlayerMovement(dt, input) {
 
 // Remote door state must not start the local player interaction sequence.
 export function applyRemoteRack(open) {
-  rackDoor.userData.open=open;
-  if(rackPhase==='idle')rackDoor.rotation.y=open?-Math.PI/2:0;
+  rackDoor.userData.open = open;
+  if (rackPhase === 'idle') rackDoor.rotation.y = open ? -Math.PI / 2 : 0;
 }
 export function readEntranceOpen(number) {
-  const door=number===8?entranceDoor:adjacentRooms[number].door;
+  const door = number === 8 ? entranceDoor : adjacentRooms[number].door;
   return door.rotation.y < -0.01;
 }
-export function applyRemoteEntrance(number,open) {
-  const door=number===8?entranceDoor:adjacentRooms[number].door;
-  if(entrancePhase!=='closed'&&activeDoor()===door)return;
-  door.rotation.y=open?-Math.PI/2:0;
+export function applyRemoteEntrance(number, open) {
+  const door = number === 8 ? entranceDoor : adjacentRooms[number].door;
+  if (entrancePhase !== 'closed' && activeDoor() === door) return;
+  door.rotation.y = open ? -Math.PI / 2 : 0;
 }

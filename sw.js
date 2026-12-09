@@ -58,7 +58,10 @@ async function networkFirst(event) {
   const key = keyOf(event.request);
   try {
     const response = await fetch(event.request, { cache: 'no-cache' });
-    if(!response.ok){const saved=await lookup(key);if(saved&&response.status>=500)return saved;}
+    if (!response.ok) {
+      const saved = await lookup(key);
+      if (saved && response.status >= 500) return saved;
+    }
     event.waitUntil(save(key, response.clone()).catch(() => {}));
     return response;
   } catch (err) {

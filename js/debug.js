@@ -20,7 +20,7 @@ export function setupDebugPanel() {
     debugTextArea.value = buildDebugSummary();
     try {
       await navigator.clipboard.writeText(debugTextArea.value);
-    } catch (e) {
+    } catch {
       debugTextArea.select();
       document.execCommand('copy');
     }
@@ -43,7 +43,7 @@ export function setupDebugPanel() {
     debugTextArea.value = buildDebugText();
     try {
       await navigator.clipboard.writeText(debugTextArea.value);
-    } catch (e) {}
+    } catch {}
     fullBtn.textContent = '詳細コピー済み';
     setTimeout(() => {
       fullBtn.textContent = '詳細';

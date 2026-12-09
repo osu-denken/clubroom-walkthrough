@@ -43,14 +43,18 @@ export function movePhotoCamera(forward, right) {
 export const PHOTO_LIFT_SPEED = 0.9;
 const photoBar = createElement('div', 'center-x', { id: 'photo-bar' });
 const shutterBtn = createElement('button', 'is-primary', { textContent: '撮影' });
-const photoExitBtn = createElement('button', '', { innerHTML: '終了<span class="key-hint">（<span data-binding="photo">P</span>）</span>' });
+const photoExitBtn = createElement('button', '', {
+  innerHTML: '終了<span class="key-hint">（<span data-binding="photo">P</span>）</span>'
+});
 // 移動キーで動かす対象（カメラ／本人）の切り替え
 const photoMoveBtn = createElement('button');
 const photoDownBtn = createElement('button', 'touch-controls', { type: 'button', textContent: '下へ' });
 const photoUpBtn = createElement('button', 'touch-controls', { type: 'button', textContent: '上へ' });
 export let photoMovesAvatar = false;
 function renderPhotoMoveBtn() {
-  photoMoveBtn.innerHTML = photoMovesAvatar ? '移動: 本人' : '移動: カメラ<span class="key-hint">（<span data-binding="photoAvatar">Alt</span> で本人）</span>';
+  photoMoveBtn.innerHTML = photoMovesAvatar
+    ? '移動: 本人'
+    : '移動: カメラ<span class="key-hint">（<span data-binding="photoAvatar">Alt</span> で本人）</span>';
 }
 function togglePhotoMoveTarget() {
   if (!photoMode) return;

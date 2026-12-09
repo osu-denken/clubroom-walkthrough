@@ -9,8 +9,29 @@ import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.
 import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../structure/room.js';
 import { createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
-import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights, emptyLightsOn, toggleEmptyLights } from './scene.js';
-import { canUseEntrance, canUseEmptyDoor, useEmptyDoor, isInEmptyRoom, getAdjacentRoomNumber, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
+import {
+  distToPlayer,
+  playerGroup,
+  roomArea,
+  roomLightsOn,
+  toggleRoomLights,
+  emptyLightsOn,
+  toggleEmptyLights
+} from './scene.js';
+import {
+  canUseEntrance,
+  canUseEmptyDoor,
+  useEmptyDoor,
+  isInEmptyRoom,
+  getAdjacentRoomNumber,
+  canUseRack,
+  isInCorridor,
+  isProne,
+  isUsingDoor,
+  rackHandleDistance,
+  setRackOpen,
+  useEntrance
+} from './movement.js';
 import { playEmote, pickupEmote, resolveSharedEmote } from './pose.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
@@ -40,15 +61,28 @@ const COLLECT_KEY = 'clubroom-walkthrough:collected';
 let collected = new Set();
 try {
   collected = new Set(JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]').filter((id) => persistentIds.has(id)));
-} catch (e) {}
+} catch {}
 export function hasPcPart(id) {
   return !missingPcParts.has(id) || collected.has('pc-' + id);
 }
 const itemIcons = {
-  usb: 'plug', resistor: 'bolt', sticker: 'note-sticky', raspi: 'microchip',
-  cat: 'cat', battery: 'battery-full', iron: 'screwdriver', cable: 'ethernet',
-  board: 'microchip', cpu: 'microchip', ram1: 'memory', ram2: 'memory',
-  ssd: 'hard-drive', hdd: 'hard-drive', cooler: 'fan', gpu: 'server', psu: 'plug'
+  usb: 'plug',
+  resistor: 'bolt',
+  sticker: 'note-sticky',
+  raspi: 'microchip',
+  cat: 'cat',
+  battery: 'battery-full',
+  iron: 'screwdriver',
+  cable: 'ethernet',
+  board: 'microchip',
+  cpu: 'microchip',
+  ram1: 'memory',
+  ram2: 'memory',
+  ssd: 'hard-drive',
+  hdd: 'hard-drive',
+  cooler: 'fan',
+  gpu: 'server',
+  psu: 'plug'
 };
 export function inventoryEntries() {
   const items = COLLECTIBLES.filter((item) => collected.has(item.id)).map((item) => ({
@@ -61,7 +95,7 @@ export function inventoryEntries() {
 const saveCollected = () => {
   try {
     localStorage.setItem(COLLECT_KEY, JSON.stringify([...collected].filter((id) => persistentIds.has(id))));
-  } catch (e) {}
+  } catch {}
 };
 // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く
 const collectibleGroup = new THREE.Group();
@@ -76,10 +110,12 @@ const sparkleGeo = new THREE.OctahedronGeometry(0.03);
 function addCollectible(c, model) {
   const g = new THREE.Group();
   g.position.set(c.x, c.y + 0.04, toWorldZ(c.z));
-  const body = model || new THREE.Mesh(
-    new THREE.BoxGeometry(...c.size),
-    new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.35 })
-  );
+  const body =
+    model ||
+    new THREE.Mesh(
+      new THREE.BoxGeometry(...c.size),
+      new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.35 })
+    );
   const sparkle = new THREE.Mesh(sparkleGeo, sparkleMat);
   const bounds = new THREE.Box3().setFromObject(body);
   body.position.y -= bounds.min.y;
@@ -133,8 +169,8 @@ function collectItem(c) {
   // 高さ 0（床）で 1、腰の高さ以上で 0
   const low = THREE.MathUtils.clamp((avatarHeight * 0.55 - c.baseY) / (avatarHeight * 0.5), 0, 1);
   const pickupPosition = c.group.getWorldPosition(new THREE.Vector3());
-  const params={low,target:pickupReachDir(c,true),position:pickupPosition.toArray()};
-  playEmote('pickup',pickupEmote(params),params);
+  const params = { low, target: pickupReachDir(c, true), position: pickupPosition.toArray() };
+  playEmote('pickup', pickupEmote(params), params);
   pickups.push({ item: c, t: 0, from: c.group.position.clone() });
   collected.add(c.id);
   saveCollected();
@@ -180,7 +216,9 @@ export function resetCollectibles(confirmReset) {
   }
   const returnable = COLLECTIBLES.filter((c) => collected.has(c.id) && !pcBuild.isInstalled(c.pcPart));
   if (!returnable.length) {
-    return showToast(collected.size ? '取り付け済みのパーツを戻すには、先にPCを分解してください' : 'まだアイテムを拾っていません');
+    return showToast(
+      collected.size ? '取り付け済みのパーツを戻すには、先にPCを分解してください' : 'まだアイテムを拾っていません'
+    );
   }
   confirmReset(returnable.length, () => {
     pickups.length = 0;
@@ -209,7 +247,7 @@ export let inspecting = null;
 // 調べる動作: 物の方を向き、少しのぞき込むように前かがみになる（顔は物を見続ける）
 function showInspect(it) {
   inspecting = it;
-  playEmote('inspect',{...resolveSharedEmote('inspect'),face:{x:it.x,z:it.wz}});
+  playEmote('inspect', { ...resolveSharedEmote('inspect'), face: { x: it.x, z: it.wz } });
   inspectCard.innerHTML = '';
   const h = createElement('div', 'inspect-card-title', { textContent: it.title });
   const b = document.createElement('div');
@@ -302,25 +340,40 @@ const actionTargets = [
     available: () => playerGroup.position.y <= 0,
     run: () => sitDown(seat)
   })),
-  ...inspectables.filter((it) => it !== fanTarget).map((it) => ({
-    target: it,
-    margin: 0.15,
-    verb: it.title === 'ホワイトボード' ? '編集する' : '調べる',
-    opensUi: true,
-    name: it.title,
-    run: () => it.title === 'ホワイトボード' ? openWhiteboard() : (inspecting === it ? hideInspect() : showInspect(it))
-  }))
+  ...inspectables
+    .filter((it) => it !== fanTarget)
+    .map((it) => ({
+      target: it,
+      margin: 0.15,
+      verb: it.title === 'ホワイトボード' ? '編集する' : '調べる',
+      opensUi: true,
+      name: it.title,
+      run: () =>
+        it.title === 'ホワイトボード' ? openWhiteboard() : inspecting === it ? hideInspect() : showInspect(it)
+    }))
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
   if (isUsingDoor() || buildState.phase !== 'none') return null;
-  if (!sitState.active && !isInCorridor() && !isInEmptyRoom() && !isProne() && playerGroup.position.y <= 0 &&
-      distToPlayer(roomLightSwitch) < 0.65) {
+  if (
+    !sitState.active &&
+    !isInCorridor() &&
+    !isInEmptyRoom() &&
+    !isProne() &&
+    playerGroup.position.y <= 0 &&
+    distToPlayer(roomLightSwitch) < 0.65
+  ) {
     return roomLightsOn ? LIGHT_OFF_ACTION : LIGHT_ON_ACTION;
   }
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (!sitState.active && !photoMode && canUseEmptyDoor()) return EMPTY_DOOR_ACTION;
-  if (isInEmptyRoom() && !sitState.active && !isProne() && playerGroup.position.y <= 0 && distToPlayer(adjacentRooms[getAdjacentRoomNumber()].lightSwitch) < 0.65) {
+  if (
+    isInEmptyRoom() &&
+    !sitState.active &&
+    !isProne() &&
+    playerGroup.position.y <= 0 &&
+    distToPlayer(adjacentRooms[getAdjacentRoomNumber()].lightSwitch) < 0.65
+  ) {
     return emptyLightsOn(getAdjacentRoomNumber()) ? EMPTY_LIGHT_OFF_ACTION : EMPTY_LIGHT_ON_ACTION;
   }
   if (isInCorridor() || isInEmptyRoom()) return null;
@@ -367,7 +420,10 @@ function renderActionPrompt(el, icon, verb, name = '') {
   el.classList.add('prompt-enter');
 }
 export function updateInteraction() {
-  furnitureButton.style.display=!uiModal&&!sitState.active&&!isInCorridor()&&!isInEmptyRoom()&&!photoMode&&nearestMovable()?'block':'none';
+  furnitureButton.style.display =
+    !uiModal && !sitState.active && !isInCorridor() && !isInEmptyRoom() && !photoMode && nearestMovable()
+      ? 'block'
+      : 'none';
   // 写真モードでも、画面を出さない操作（拾う・組み立てる・座る）は案内を出さずに使える
   currentAction = pcSelectionOpen || (uiModal && !photoMode) ? null : findAction();
   if (photoMode && currentAction && currentAction.opensUi) currentAction = null;
@@ -401,10 +457,47 @@ btnSitSub.addEventListener('click', () => {
 });
 
 // Share session PC parts only; personal achievements remain local.
-export function readSharedItems(){return JSON.stringify(COLLECTIBLES.filter(c=>c.pcPart&&collected.has(c.id)).map(c=>c.id).sort());}
-export function validateSharedItems(value){try{if(typeof value!=='string'||value.length>4096)return false;const ids=JSON.parse(value);return Array.isArray(ids)&&new Set(ids).size===ids.length&&ids.every(id=>COLLECTIBLES.some(c=>c.pcPart&&c.id===id));}catch{return false;}}
-export function applySharedItems(value){const ids=new Set(JSON.parse(value));for(const c of COLLECTIBLES){if(!c.pcPart)continue;if(ids.has(c.id))collected.add(c.id);else collected.delete(c.id);c.group.visible=!collected.has(c.id);}}
+export function readSharedItems() {
+  return JSON.stringify(
+    COLLECTIBLES.filter((c) => c.pcPart && collected.has(c.id))
+      .map((c) => c.id)
+      .sort()
+  );
+}
+export function validateSharedItems(value) {
+  try {
+    if (typeof value !== 'string' || value.length > 4096) return false;
+    const ids = JSON.parse(value);
+    return (
+      Array.isArray(ids) &&
+      new Set(ids).size === ids.length &&
+      ids.every((id) => COLLECTIBLES.some((c) => c.pcPart && c.id === id))
+    );
+  } catch {
+    return false;
+  }
+}
+export function applySharedItems(value) {
+  const ids = new Set(JSON.parse(value));
+  for (const c of COLLECTIBLES) {
+    if (!c.pcPart) continue;
+    if (ids.has(c.id)) collected.add(c.id);
+    else collected.delete(c.id);
+    c.group.visible = !collected.has(c.id);
+  }
+}
 
-const furnitureButton=document.createElement('button');furnitureButton.textContent='家具配置';furnitureButton.className='btn';furnitureButton.style.display='none';document.querySelector('.toolbar').append(furnitureButton);
-function nearestMovable(){return [...movableFurniture.values()].filter(f=>distToPlayer(f.seat)<1.2).sort((a,b)=>distToPlayer(a.seat)-distToPlayer(b.seat))[0];}
-furnitureButton.onclick=()=>{const f=nearestMovable();if(f&&!sitState.active)editFurniture(f.id);};
+const furnitureButton = document.createElement('button');
+furnitureButton.textContent = '家具配置';
+furnitureButton.className = 'btn';
+furnitureButton.style.display = 'none';
+document.querySelector('.toolbar').append(furnitureButton);
+function nearestMovable() {
+  return [...movableFurniture.values()]
+    .filter((f) => distToPlayer(f.seat) < 1.2)
+    .sort((a, b) => distToPlayer(a.seat) - distToPlayer(b.seat))[0];
+}
+furnitureButton.onclick = () => {
+  const f = nearestMovable();
+  if (f && !sitState.active) editFurniture(f.id);
+};

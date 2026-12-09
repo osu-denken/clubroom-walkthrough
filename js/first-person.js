@@ -13,12 +13,8 @@ function armBones(sides) {
   const headBones = new Set();
   head?.traverse((object) => headBones.add(object));
   for (const side of sides) {
-    const arm = currentVrm
-      ? currentVrm.humanoid.getRawBoneNode(side + 'UpperArm')
-      : rig?.[side + 'UpperArm']?.bone;
-    const elbow = currentVrm
-      ? currentVrm.humanoid.getRawBoneNode(side + 'LowerArm')
-      : rig?.[side + 'LowerArm']?.bone;
+    const arm = currentVrm ? currentVrm.humanoid.getRawBoneNode(side + 'UpperArm') : rig?.[side + 'UpperArm']?.bone;
+    const elbow = currentVrm ? currentVrm.humanoid.getRawBoneNode(side + 'LowerArm') : rig?.[side + 'LowerArm']?.bone;
     if (!arm) continue;
     const shoulder = { arm, elbow };
     shoulders.push(shoulder);
@@ -135,12 +131,15 @@ function fadeMaterial(source) {
   material.transparent = true;
   material.onBeforeCompile = (shader, renderer) => {
     source.onBeforeCompile(shader, renderer);
-    shader.vertexShader = 'attribute float armFade; varying float vArmFade;\n' +
+    shader.vertexShader =
+      'attribute float armFade; varying float vArmFade;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvArmFade = armFade;');
-    shader.fragmentShader = 'varying float vArmFade;\n' + shader.fragmentShader.replace(
-      '#include <alphatest_fragment>',
-      '#include <alphatest_fragment>\nif (vArmFade <= 0.015) discard;\ndiffuseColor.a *= clamp(vArmFade, 0.0, 1.0);'
-    );
+    shader.fragmentShader =
+      'varying float vArmFade;\n' +
+      shader.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        '#include <alphatest_fragment>\nif (vArmFade <= 0.015) discard;\ndiffuseColor.a *= clamp(vArmFade, 0.0, 1.0);'
+      );
   };
   material.customProgramCacheKey = () => source.customProgramCacheKey() + ':shoulder-alpha';
   return material;
@@ -166,9 +165,20 @@ function prepareArms(root, sides) {
     const shoulder = arms.bones.get(mesh);
     const geometry = mesh.isSkinnedMesh
       ? armGeometry(mesh, arms)
-      : !currentVrm && !riggedBones ? defaultShoulderGeometry(mesh, shoulder) : null;
-    const material = geometry ? (Array.isArray(mesh.material) ? mesh.material.map(fadeMaterial) : fadeMaterial(mesh.material)) : null;
-    meshViews.push({ mesh, geometry, material, show: Boolean(geometry) || (!mesh.isSkinnedMesh && arms.bones.has(mesh)) });
+      : !currentVrm && !riggedBones
+        ? defaultShoulderGeometry(mesh, shoulder)
+        : null;
+    const material = geometry
+      ? Array.isArray(mesh.material)
+        ? mesh.material.map(fadeMaterial)
+        : fadeMaterial(mesh.material)
+      : null;
+    meshViews.push({
+      mesh,
+      geometry,
+      material,
+      show: Boolean(geometry) || (!mesh.isSkinnedMesh && arms.bones.has(mesh))
+    });
   });
   armViews.set(key, meshViews);
   return meshViews;

@@ -356,7 +356,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
   // 広げたラッチはトレイの底より下に出る。最下部をマットの表面から離す。
   const hddBottom = new THREE.Box3().setFromObject(hdd).min.y;
   const hddMatY = matTopY - hddBottom + 0.0005;
-  addPart('hdd', hdd, pose(-0.31, hddMatY, 0.70, 0, 90 * DEG), {
+  addPart('hdd', hdd, pose(-0.31, hddMatY, 0.7, 0, 90 * DEG), {
     pos: new THREE.Vector3(bayX, trayRailY + 0.019, driveZ),
     quat: new THREE.Quaternion()
   });
@@ -548,7 +548,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
         dur: 0.5,
         sounds: [[0.42, 'click']],
         run: (t) => {
-          hddLatch.rotation.x = Math.PI / 2 * (1 - ease(phase(t, 0, 0.42)));
+          hddLatch.rotation.x = (Math.PI / 2) * (1 - ease(phase(t, 0, 0.42)));
         }
       }
     },
@@ -625,7 +625,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
 
   // 1つの手順の時間割（秒）。reach はアバターが手を伸ばす時間で、その間パーツは動かない
   const T = { reach: 0.55, lift: 0.45, carry: 1.1, insert: 0.5, settle: 0.15 };
-  const holdEnd = (s) => T.reach + T.lift + T.carry + T.insert + T.settle;
+  const holdEnd = () => T.reach + T.lift + T.carry + T.insert + T.settle;
   const durationOf = (s) => (s.before ? s.before.dur : 0) + holdEnd(s) + (s.after ? s.after.dur : 0);
 
   const installed = new Set();
@@ -830,10 +830,21 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       if (part) return { pickup: part.home.pos, fit: part.fit.pos };
       return { pickup: powerButton.position, fit: powerButton.position };
     },
-    readSharedState: () => JSON.stringify({parts:steps.filter(s=>installed.has(s.id)).map(s=>s.id),powered}),
+    readSharedState: () =>
+      JSON.stringify({ parts: steps.filter((s) => installed.has(s.id)).map((s) => s.id), powered }),
     applySharedState(value) {
-      const state=JSON.parse(value);if(current||powerAnim>=0)return;
-      reset();for(const step of steps){if(!state.parts.includes(step.id))continue;installed.add(step.id);step.part.object.position.copy(step.part.fit.pos);step.part.object.quaternion.copy(step.part.fit.quat);if(step.before)step.before.run(step.before.dur);if(step.id==='gpu')gpuSlotCovers.visible=false;}powered=state.powered;
+      const state = JSON.parse(value);
+      if (current || powerAnim >= 0) return;
+      reset();
+      for (const step of steps) {
+        if (!state.parts.includes(step.id)) continue;
+        installed.add(step.id);
+        step.part.object.position.copy(step.part.fit.pos);
+        step.part.object.quaternion.copy(step.part.fit.quat);
+        if (step.before) step.before.run(step.before.dur);
+        if (step.id === 'gpu') gpuSlotCovers.visible = false;
+      }
+      powered = state.powered;
     },
     isInstalled: (id) => installed.has(id),
     get powered() {
@@ -842,9 +853,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
     get unfoundParts() {
       const hasInstalledMemory = memorySteps.some((part) => installed.has(part.id));
       return steps
-        .filter(
-          (s) => !installed.has(s.id) && !hasPart(s.id) && !(memorySteps.includes(s) && hasInstalledMemory)
-        )
+        .filter((s) => !installed.has(s.id) && !hasPart(s.id) && !(memorySteps.includes(s) && hasInstalledMemory))
         .map((s) => s.label);
     },
     get remainingParts() {

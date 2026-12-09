@@ -173,7 +173,9 @@ body.monitor-open > .face-tracking-panel {
   color: #cbd5e1;
 }
 @keyframes panel-in {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 .mouse-right-icon {
   position: relative;
@@ -202,9 +204,15 @@ body.monitor-open > .face-tracking-panel {
   background: currentColor;
 }
 @media (prefers-reduced-motion: reduce) {
-  .game-dialog[open] { animation: none; }
-  #radial-menu { transition: none; }
-  #top-bar { transition: none; }
+  .game-dialog[open] {
+    animation: none;
+  }
+  #radial-menu {
+    transition: none;
+  }
+  #top-bar {
+    transition: none;
+  }
 }
 
 .key-settings {
@@ -1031,7 +1039,9 @@ body.monitor-open > #action-buttons {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+  transition:
+    opacity 0.18s ease,
+    visibility 0s linear 0.18s;
 }
 #radial-menu.is-open {
   opacity: 1;
@@ -1281,12 +1291,54 @@ body.monitor-open > #action-buttons {
   }
 }
 
-.game-dialog[data-kind="multiplayer"],.game-dialog[data-kind="furniture"]{width:min(460px,calc(100% - 32px));box-sizing:border-box;overflow:auto;}
-.multiplayer-form{display:grid;gap:10px;}
-.multiplayer-form p{margin:0;}
-.multiplayer-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
-.multiplayer-row input,.multiplayer-row select,.furniture-field input{min-width:0;flex:1;padding:8px;border:1px solid var(--panel-border);border-radius:6px;background:var(--panel-bg);color:var(--panel-text);font:inherit;color-scheme:dark;}
-.furniture-field{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0;}
-.furniture-field input{max-width:110px;}
-.furniture-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0;}
-.furniture-controls .btn{justify-content:center;}
+.game-dialog[data-kind="multiplayer"],
+.game-dialog[data-kind="furniture"] {
+  width: min(460px, calc(100% - 32px));
+  box-sizing: border-box;
+  overflow: auto;
+}
+.multiplayer-form {
+  display: grid;
+  gap: 10px;
+}
+.multiplayer-form p {
+  margin: 0;
+}
+.multiplayer-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.multiplayer-row input,
+.multiplayer-row select,
+.furniture-field input {
+  min-width: 0;
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font: inherit;
+  color-scheme: dark;
+}
+.furniture-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.furniture-field input {
+  max-width: 110px;
+}
+.furniture-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.furniture-controls .btn {
+  justify-content: center;
+}

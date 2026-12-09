@@ -43,7 +43,7 @@ export function toggleRoomLights() {
   roomLightSwitchMat.color.setHex(roomLightsOn ? 0xe2e8f0 : 0x94a3b8);
 }
 const adjacentLights = { 7: true, 9: true };
-export const emptyLightsOn = n => adjacentLights[n];
+export const emptyLightsOn = (n) => adjacentLights[n];
 export function toggleEmptyLights(n) {
   adjacentLights[n] = !adjacentLights[n];
   adjacentRooms[n].barMat.color.setHex(adjacentLights[n] ? 0xffffff : 0x777b80);
@@ -59,7 +59,10 @@ export function updateRoomLighting(inCorridor, inEmptyRoom = false, roomNumber =
 export const roomArea = new THREE.Group();
 roomArea.add(roomGroup);
 corridorGroup.visible = false;
-for (const room of Object.values(adjacentRooms)) { room.group.visible = false; scene.add(room.group); }
+for (const room of Object.values(adjacentRooms)) {
+  room.group.visible = false;
+  scene.add(room.group);
+}
 scene.add(roomArea, entranceGroup, corridorGroup);
 
 // ==========================================

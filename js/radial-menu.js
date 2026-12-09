@@ -19,7 +19,16 @@ import {
   toggleFirstPersonHands,
   viewMode
 } from './camera.js';
-import { confirmItemReset, gameKeyboardLocked, helpCard, isMovementKey, openKeySettings, requestLookLock, toggleGameFullscreen, toggleInventory } from './input.js';
+import {
+  confirmItemReset,
+  gameKeyboardLocked,
+  helpCard,
+  isMovementKey,
+  openKeySettings,
+  requestLookLock,
+  toggleGameFullscreen,
+  toggleInventory
+} from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
