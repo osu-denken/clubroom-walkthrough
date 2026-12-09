@@ -48,8 +48,8 @@ function transferKey(m){return m.id+':'+m.hash;}
 function nextHop(to){return host?links.get(to):links.values().next().value;}
 const avatarUploads=new Map(),MAX_UPLOADS=2;
 const uploadQueue=[];
-function drainUploads(){while(avatarUploads.size<MAX_UPLOADS&&uploadQueue.length){const {id,hash}=uploadQueue.shift();if(members.has(id)&&localAvatar?.hash===hash)startUpload(id,hash).catch(()=>{});}}
-async function startUpload(id,hash){if(avatarUploads.has(id)||localAvatar?.hash!==hash)return;const a=localAvatar,job={hash};avatarUploads.set(id,job);try{const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};if(localAvatar===a&&avatarUploads.get(id)===job)await sendAvatarChunks(id,a,payload,job);}finally{if(avatarUploads.get(id)===job)avatarUploads.delete(id);drainUploads();}}
+function drainUploads(){while(avatarUploads.size<MAX_UPLOADS&&uploadQueue.length){const {id,hash}=uploadQueue.shift();if(members.has(id)&&localAvatar?.hash===hash)startUpload(id,hash).catch(error=>{avatarProgress('送信失敗: '+String(error?.message||error));if(peer?.open)routeAvatar({type:'avatar-failed',id:peer.id,to:id,hash});});}}
+async function startUpload(id,hash){if(avatarUploads.has(id)||localAvatar?.hash!==hash)return;const a=localAvatar,job={hash,acked:0};avatarUploads.set(id,job);try{const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};if(localAvatar===a&&avatarUploads.get(id)===job)await sendAvatarChunks(id,a,payload,job);}finally{if(avatarUploads.get(id)===job)avatarUploads.delete(id);drainUploads();}}
 function cancelUpload(id,hash){if(avatarUploads.get(id)?.hash===hash)avatarUploads.delete(id);for(let i=uploadQueue.length-1;i>=0;i--)if(uploadQueue[i].id===id&&uploadQueue[i].hash===hash)uploadQueue.splice(i,1);drainUploads();}
 async function sendAvatarChunks(to,a,payload,job){
   const c=nextHop(to);if(!c?.open)return;
@@ -60,6 +60,7 @@ async function sendAvatarChunks(to,a,payload,job){
   let lastProgress=0;
   for(let offset=0;offset<bytes.length;offset+=CHUNK){
     const deadline=performance.now()+30000;
+    while(active()&&offset-job.acked>=CHUNK*8){if(performance.now()>deadline)throw Error('受信確認が30秒間ありません');await new Promise(r=>setTimeout(r,20));}
     while(active()&&(c.bufferSize>8||(c.dataChannel?.bufferedAmount||0)>512*1024)){
       if(performance.now()>deadline)throw Error('送信バッファが30秒間解放されませんでした');
       await new Promise(r=>setTimeout(r,30));
@@ -69,9 +70,11 @@ async function sendAvatarChunks(to,a,payload,job){
     if(!send(c,{...base,type:'avatar-chunk',offset,bytes:chunk.buffer}))throw Error('チャンク送信失敗');
     if(offset%(CHUNK*8)===0)await new Promise(resolve=>setTimeout(resolve,0));
     const now=performance.now();
-    if(now-lastProgress>250||offset+chunk.length===bytes.length){lastProgress=now;avatarProgress('送信中: '+Math.floor((offset+chunk.length)/bytes.length*100)+'%');}
+    if(now-lastProgress>250||offset+chunk.length===bytes.length){lastProgress=now;avatarProgress('送信中: '+Math.floor(job.acked/bytes.length*100)+'%');}
   }
-  avatarProgress('アバター送信キューへの追加完了');
+  const deadline=performance.now()+30000;
+  while(active()&&job.acked<bytes.length){if(performance.now()>deadline)throw Error('最終チャンクの受信確認がありません');await new Promise(r=>setTimeout(r,20));}
+  if(active())avatarProgress('全チャンク受信確認済み・モデル展開待ち');
 }
 const members = new Set(), outgoing = new Map(), incoming = new Map();
 let screenStream = null;
@@ -293,6 +296,7 @@ async function handleAvatar(c,m){
   }
   if(typeof m.to!=='string'||!members.has(m.id))return;
   if(m.to!==peer?.id){if(host&&links.has(m.to))send(links.get(m.to),m);return;}
+  if(m.type==='avatar-chunk-ack'){const job=avatarUploads.get(m.id);if(job?.hash===m.hash&&Number.isSafeInteger(m.offset)&&m.offset>=job.acked&&m.offset<=MAX_AVATAR_BYTES+16)job.acked=m.offset;return;}
   if(m.type==='avatar-cancel'){cancelUpload(m.id,m.hash);return;}
   if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
     if(avatarUploads.has(m.id)||uploadQueue.some(j=>j.id===m.id))return;
@@ -315,6 +319,7 @@ async function handleAvatar(c,m){
     if(ArrayBuffer.isView(m.bytes))m.bytes=m.bytes.buffer.slice(m.bytes.byteOffset,m.bytes.byteOffset+m.bytes.byteLength);
     if(!t||!(m.bytes instanceof ArrayBuffer)||m.offset!==t.offset||m.bytes.byteLength!==Math.min(CHUNK,t.bytes.length-t.offset))return;
     t.bytes.set(new Uint8Array(m.bytes),t.offset);t.offset+=m.bytes.byteLength;refreshTransferTimer(k,t);
+    if(t.offset%(CHUNK*8)===0||t.offset===t.bytes.length)routeAvatar({type:'avatar-chunk-ack',id:peer.id,to:m.id,hash:m.hash,offset:t.offset});
     avatarProgress('受信中: '+Math.floor(t.offset/t.bytes.length*100)+'% ('+(t.bytes.length/1048576).toFixed(1)+' MiB)');
     if(t.offset!==t.bytes.length)return;
     clearTimeout(t.timer);transfers.delete(k);
