@@ -1,10 +1,10 @@
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
-const MAGIC=0x4357,VERSION=2;
+const MAGIC=0x4357,VERSION=3;
 export function encodeState(m){
   const id=encoder.encode(m.id||''),hash=encoder.encode(m.hash||'');
-  const nodes=Array.isArray(m.animation)?m.animation.map(([key,v])=>[encoder.encode(key),v]):[];
+  const nodes=Array.isArray(m.animation)?m.animation:[];
   if(id.length>255||hash.length>64||nodes.length>256)return null;
-  const size=42+id.length+hash.length+nodes.reduce((n,[k,v])=>n+3+k.length+2*v.length,0);
+  const size=40+id.length+hash.length+nodes.reduce((n,[k,v])=>n+5+2*v.length,0);
   if(size>262144)return null;
   const b=new ArrayBuffer(size),d=new DataView(b),u=new Uint8Array(b);let o=0;
   const u8=v=>{d.setUint8(o,v);o++;},u16=v=>{d.setUint16(o,v,true);o+=2;},i16=v=>{d.setInt16(o,v,true);o+=2;},f32=v=>{d.setFloat32(o,v,true);o+=4;},put=v=>{u.set(v,o);o+=v.length;};
@@ -12,12 +12,12 @@ export function encodeState(m){
   for(let i=0;i<3;i++)i16(Math.round(m.p[i]*1000));f32(m.p[3]);
   for(let i=0;i<7;i++)i16(Math.round((m.pose?.[i]||0)*10000));f32(m.pose?.[7]||0);
   put(id);put(hash);
-  for(const [k,v] of nodes){u16(k.length);u8(v.length);put(k);for(const x of v)i16(Math.round(Math.max(-1.001,Math.min(1.001,x))*30000));}
+  for(const [k,v] of nodes){d.setUint32(o,k,true);o+=4;u8(v.length);for(const x of v)i16(Math.round(Math.max(-1.001,Math.min(1.001,x))*30000));}
   return b;
 }
 export function decodeState(b){
   try{
-    if(!(b instanceof ArrayBuffer)||b.byteLength<42||b.byteLength>262144)return null;
+    if(!(b instanceof ArrayBuffer)||b.byteLength<40||b.byteLength>262144)return null;
     const d=new DataView(b),u=new Uint8Array(b);let o=0;
     const u8=()=>d.getUint8(o++),u16=()=>{const v=d.getUint16(o,true);o+=2;return v;},i16=()=>{const v=d.getInt16(o,true);o+=2;return v;},f32=()=>{const v=d.getFloat32(o,true);o+=4;return v;},str=n=>{if(o+n>u.length)throw Error('truncated');const v=decoder.decode(u.subarray(o,o+n));o+=n;return v;};
     if(u16()!==MAGIC||u8()!==VERSION)return null;
@@ -25,7 +25,7 @@ export function decodeState(b){
     const seq=d.getUint32(o,true);o+=4;
     const p=[i16()/1000,i16()/1000,i16()/1000,f32()],pose=Array.from({length:7},()=>i16()/10000);pose.push(f32());
     const id=str(il),hash=str(hl),animation=[];
-    for(let i=0;i<count;i++){const n=u16(),len=u8();if(n>640||len>64)return null;const key=str(n);animation.push([key,Array.from({length:len},()=>i16()/30000)]);}
+    for(let i=0;i<count;i++){const key=d.getUint32(o,true);o+=4;const len=u8();if(len>64)return null;animation.push([key,Array.from({length:len},()=>i16()/30000)]);}
     if(o!==u.length)return null;
     return {type:'state',seq,id,hash:hash||null,p,pose:flags&2?pose:null,animation:flags&4?animation:null,full:!!(flags&1)};
   }catch{return null;}
