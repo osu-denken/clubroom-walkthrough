@@ -3,6 +3,15 @@ import { scene, playerGroup } from './scene.js';
 
 let peer, host = false, elapsed = 0;
 const links = new Map(), remotes = new Map();
+const calls = new Map();
+let screenStream = null;
+const screenEvent = (stream, id) => window.dispatchEvent(new CustomEvent('multiplayer-screen', {detail:{stream,id}}));
+function closeCall(id) { const c=calls.get(id); calls.delete(id); c?.close(); screenEvent(null,id); }
+function callScreen(id) { if(!screenStream || calls.has(id) || !peer?.open)return; const c=peer.call(id,screenStream,{metadata:{kind:'screen'}}); if(c) bindCall(c); }
+function bindCall(c) { calls.set(c.peer,c); c.on('stream',stream=>screenEvent(stream,c.peer)); c.on('close',()=>{if(calls.get(c.peer)===c){calls.delete(c.peer);screenEvent(null,c.peer);}}); c.on('error',()=>closeCall(c.peer)); }
+export function shareScreen(stream) { for(const id of calls.keys())closeCall(id); screenStream=stream; if(stream)for(const id of links.keys())callScreen(id); }
+export function shareDisplayUrl(url) { if(!peer?.open)return; broadcast({type:'display',url}); }
+function safeUrl(value) { try { if(typeof value!=='string'||value.length>2048)return null; const u=new URL(value); if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null; return u.href; } catch{return null;} }
 const panel = document.createElement('dialog');
 panel.style.cssText = 'max-width:90vw;color:inherit;background:#20252e;border:1px solid #64748b;border-radius:12px;padding:16px';
 panel.innerHTML = '<h3>マルチプレイ（試験版）</h3><p>現在は標準アバターのみ表示される。</p><label>招待コード <input autocomplete="off" maxlength="80"></label><p><button data-host>ホスト</button> <button data-join>参加</button> <button data-leave>退出</button> <button data-close>閉じる</button></p><p data-status>未接続</p>';
@@ -24,6 +33,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
+  shareScreen(null);
   for (const c of links.values()) c.close();
   links.clear(); old?.destroy();
   for (const id of remotes.keys()) remove(id);
@@ -50,16 +60,17 @@ function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
   let last=0;
-  c.on('open',()=>say('接続中: '+links.size+' 接続'));
+  c.on('open',()=>{say('接続中: '+links.size+' 接続');callScreen(c.peer);});
   c.on('data',m=>{
     if (!m || typeof m !== 'object') return;
+    if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
     if (m.type==='state') {
       const now=performance.now(); if(now-last<30)return; last=now;
       if(host) { if(!valid(m.p))return; receive(c.peer,m.p); broadcast({type:'state',id:c.peer,p:m.p},c.peer); }
       else if(typeof m.id==='string' && m.id.length<=80) receive(m.id,m.p);
     } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
   });
-  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); remove(c.peer); if(host)broadcast({type:'leave',id:c.peer}); else leave(); });
+  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); closeCall(c.peer); remove(c.peer); if(host)broadcast({type:'leave',id:c.peer}); else leave(); });
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
@@ -70,6 +81,7 @@ async function start(asHost) {
     const {Peer}=await import('https://esm.sh/peerjs@1.5.5');
     const p=new Peer(); peer=p;
     p.on('open',id=>{if(peer!==p)return;if(asHost){input.value=id;say('招待コードを共有して参加を待つ');}else attach(p.connect(code,{reliable:true}));});
+    p.on('call',c=>{if(peer!==p||!links.get(c.peer)?.open||c.metadata?.kind!=='screen'||calls.has(c.peer)){c.close();return;}bindCall(c);c.answer();});
     p.on('connection',c=>{if(peer!==p||!asHost)c.close();else attach(c);});
     p.on('error',e=>{if(peer===p){leave();say('接続エラー: '+e.type);}});
   } catch {say('PeerJSの読み込みに失敗');}
