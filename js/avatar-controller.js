@@ -1,12 +1,11 @@
-import * as THREE from 'three';
-import { applyBodyPose, getLocalPoseContext, applyAvatarHeadLook, updateHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
+import { applyBodyPose, getLocalPoseContext, getLocalHeadLookTarget, getLocalHeadLookState, updateAvatarHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
 import { createExpressionController } from './avatar-expression.js';
 import { collectMorphTargets, updateExpression } from '../avatar-loader.js';
 
 export class AvatarController {
   constructor({root,actor=root,rig=null,height=1.6,local=false}={}){
     this.root=root;this.actor=actor;this.rig=rig;this.height=height;this.local=local;
-    this.hands={};this.look=[0,0];
+    this.hands={};this.look=local?getLocalHeadLookState():{yaw:0,pitch:0};
     this.expression=local?null:createExpressionController(collectMorphTargets(root));
   }
   getPoseContext(action,pose,actionAge){
@@ -27,12 +26,12 @@ export class AvatarController {
         if(!context.local){context.root.position.set(0,0,0);context.root.rotation.set(0,0,0);}
         applyBodyPose(phase,walk,run,sprint,sit,dt,context);
       }
-      if(!this.local&&context.rig){
-        for(let i=0;i<2;i++)this.look[i]=THREE.MathUtils.damp(this.look[i],action.look?.[i]||0,12,dt);
-        applyAvatarHeadLook(context.rig,context.actor,context.root,this.look[0],this.look[1],context.prone);
+      if(context.rig){
+        const target=this.local?getLocalHeadLookTarget():{yaw:action.look?.[0]||0,pitch:action.look?.[1]||0};
+        updateAvatarHeadLook(this.look,target,dt,context);
       }
     }
-    if(this.local){updateHeadLook(dt);updateExpression(dt);}
+    if(this.local){updateExpression(dt);}
     else this.expression.update(dt,{expression:action.expression,face:action.face||{},blink:action.blink!==false});
   }
 }
