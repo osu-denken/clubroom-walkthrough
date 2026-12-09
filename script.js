@@ -1,3 +1,4 @@
+import { updateMultiplayer } from './js/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm, updateExpression } from './avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
@@ -78,6 +79,7 @@ function animate() {
   if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
   keepProneAboveFloor();
 
+  updateMultiplayer(dt);
   updateCamera(dt);
   if (firstPersonSwing) {
     applyFirstPersonSwing();
