@@ -619,7 +619,6 @@ const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp
 // UnityPackage (tar.gz) 展開
 // data は ArrayBuffer か Uint8Array（ZIP 内の .unitypackage はコピーせずにそのまま受け取る）
 
-
 // 衣装テクスチャ切替ボタン処理
 btnCycleClothTex.addEventListener('click', () => {
   if (clothMaterialTargets.length === 0) return;
@@ -635,7 +634,6 @@ btnCycleClothTex.addEventListener('click', () => {
   });
   showToast(`衣装テクスチャ: ${[...names].join(', ')}`);
 });
-
 
 // マテリアルが参照する画像のデコード完了を待つ
 function waitForTextures(root, timeoutMs = 8000) {
@@ -786,7 +784,6 @@ function buildSymmetricBrowGeometry(geo, materialIndices) {
   out.boundingSphere = geo.boundingSphere;
   return out;
 }
-
 
 // ==========================================
 // Unity のシェイプキー既定値の読み取り
