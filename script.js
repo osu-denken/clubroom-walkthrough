@@ -99,6 +99,7 @@ function animate() {
   const playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
   renderRoom(scene, renderCamera);
+  if(document.documentElement.dataset.roomReady!=='true')document.documentElement.dataset.roomReady='true';
   playerGroup.visible = playerVisible;
   if (monitorOpen) placeScreenFrame();
   else projectLiveScreen(renderCamera);
