@@ -27,7 +27,7 @@ import {
 } from '../avatar/pose.js';
 import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar/avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
-import { rackDoor } from '../../structure/room.js';
+import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from '../player/input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
@@ -144,6 +144,12 @@ export function initMultiplayer() {
     apply: applyRemoteRack,
     validate: (v) => typeof v === 'boolean'
   });
+  for (const part of ['upper', 'lower'])
+    stateSync.register('room.8.fridge.' + part, {
+      read: () => readFridgeOpen(part),
+      apply: value => setFridgeOpen(part, value),
+      validate: value => typeof value === 'boolean'
+    });
   for (const n of [7, 8, 9])
     stateSync.register('room.' + n + '.door', {
       read: () => readEntranceOpen(n),
