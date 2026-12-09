@@ -60,6 +60,30 @@ function estimateModelBytes(root){
   });return total;
 }
 export const AVATAR_MEMORY_BUDGET=(navigator.deviceMemory&&navigator.deviceMemory<=4?256:512)*1024*1024;
+// Inspect embedded image headers before decoding to reject oversized textures.
+function imageDimensions(b){
+  const d=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  if(b.length>=24&&d.getUint32(0)===0x89504e47&&d.getUint32(4)===0x0d0a1a0a)return [d.getUint32(16),d.getUint32(20)];
+  if(b.length>=4&&b[0]===255&&b[1]===216){
+    let p=2;while(p+4<=b.length){if(b[p++]!==255)break;while(b[p]===255)p++;const marker=b[p++];if(marker===0xd9||marker===0xda)break;if(marker===1||(marker>=0xd0&&marker<=0xd7))continue;if(p+2>b.length)break;const n=d.getUint16(p);if(n<2||p+n>b.length)break;if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&n>=7)return [d.getUint16(p+5),d.getUint16(p+3)];p+=n;}
+  }
+  throw Error('未対応または不正な画像形式');
+}
+function preflight(j,bytes,jsonLength){
+  const d=new DataView(bytes),offset=20+jsonLength;
+  if(offset+8>bytes.byteLength||d.getUint32(offset+4,true)!==0x004e4942)throw Error('Invalid GLB buffer');
+  const length=d.getUint32(offset,true);if(offset+8+length!==bytes.byteLength)throw Error('Invalid GLB length');
+  if((j.nodes||[]).length>10000||(j.accessors||[]).length>20000||(j.images||[]).length>256)throw Error('モデル構造が複雑すぎます');
+  let estimate=length;
+  for(const image of j.images||[]){
+    const v=j.bufferViews?.[image.bufferView],start=v?.byteOffset||0,n=v?.byteLength;
+    if(!v||v.buffer!==0||!Number.isSafeInteger(start)||!Number.isSafeInteger(n)||start<0||n<1||start+n>length)throw Error('Invalid image buffer');
+    const [w,h]=imageDimensions(new Uint8Array(bytes,offset+8+start,n));
+    if(!w||!h||w>8192||h>8192)throw Error('テクスチャが大きすぎます');
+    estimate+=Math.ceil(w*h*4*4/3);
+  }
+  return estimate;
+}
 export class AvatarPool {
   entries=new Map();
   get estimatedBytes(){return [...this.entries.values()].reduce((n,e)=>n+(e.bytes||0),0);}
@@ -75,8 +99,10 @@ export class AvatarPool {
         if(bytes.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==bytes.byteLength||v.getUint32(16,true)!==0x4e4f534a||v.getUint32(12,true)>bytes.byteLength-20)throw Error('Invalid GLB');
         const j=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,v.getUint32(12,true))));
         if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri))throw Error('External resources prohibited');
-        e={refs:0,bytes:0,promise:null};
-        e.promise=new GLTFLoader().parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
+        const reserved=preflight(j,bytes,v.getUint32(12,true));
+        if(this.estimatedBytes+reserved>AVATAR_MEMORY_BUDGET)throw Error('アバターの展開前メモリ予算を超えています');
+        e={refs:0,bytes:reserved,promise:null};
+        e.promise=new GLTFLoader().parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes-e.bytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
         this.entries.set(hash,e);
       }
     }
