@@ -1,3 +1,4 @@
+import { sharedLocks } from './multiplayer.js';
 import { createPcBuild } from '../pc-build.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
@@ -249,7 +250,13 @@ export function startBuildStep() {
   markers[0].button.focus();
 }
 
-function moveToBuildWork(id) {
+let pcLockPending=false,pcLockHeld=false;
+async function moveToBuildWork(id) {
+  if(pcLockPending||pcLockHeld)return;
+  pcLockPending=true;const granted=await sharedLocks.acquire('room.8.pc');pcLockPending=false;
+  if(!granted){showToast('他の参加者がPCを操作中です');return;}
+  if(pcBuild.busy||buildState.phase!=='none'){sharedLocks.release('room.8.pc');return;}
+  pcLockHeld=true;
   selectedPart = id;
   seatedForWork = false;
   if (sitState.phase === 'seated') {
@@ -347,6 +354,8 @@ function beginBuildWork() {
   });
 }
 export function updateBuild(dt, wantsToMove) {
+  if(pcLockHeld&&buildState.phase==='none'&&!pcBuild.busy){sharedLocks.release('room.8.pc');pcLockHeld=false;}
+  if(pcLockHeld)sharedLocks.renew('room.8.pc');
   if (buildState.phase === 'seat') {
     if (!sitState.active || wantsToMove || sitState.phase === 'rise') {
       buildState.phase = 'none';
@@ -401,8 +410,11 @@ export function updateBuild(dt, wantsToMove) {
   }
   return false;
 }
-export function resetPcBuild() {
-  if (pcBuild.busy) return;
+export async function resetPcBuild() {
+  if (pcBuild.busy||pcLockPending||pcLockHeld) return;
+  pcLockPending=true;const granted=await sharedLocks.acquire('room.8.pc');pcLockPending=false;
+  if(!granted){showToast('他の参加者がPCを操作中です');return;}
+  pcLockHeld=true;
   if (pcSelectionOpen) closePcSelection();
   pcBuild.reset();
   if (buildState.phase !== 'none') restoreWorkPosture();
