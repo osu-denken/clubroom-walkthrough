@@ -253,7 +253,7 @@ panel.querySelector('[data-apply]').onclick=async()=>{
   if(mode==='local')return;
   if(!confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？')){panel.querySelector('[data-avatar]').value='local';return;}
   approvedRoot=root;
-  try{const a=await encodeAvatar(root);if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();say('アバター共有を設定した');}catch{if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗した');}}
+  try{const a=await encodeAvatar(root);if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();say('アバター共有を設定した');}catch(error){console.error('Avatar export failed',error);if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗: '+String(error?.message||error).slice(0,180));}}
 };
 function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
 function requestAvatar(id){
