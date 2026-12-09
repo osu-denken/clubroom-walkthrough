@@ -286,7 +286,7 @@ async function installAvatar(id,hash,bytes,poolHash=hash){
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
   avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
-  r.mesh.visible=false;scene.add(ref.root);pending.delete(id);
+  ref.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});r.mesh.visible=false;scene.add(ref.root);pending.delete(id);
 }
 async function handleAvatar(c,m){
   if(host)m={...m,id:c.peer};
