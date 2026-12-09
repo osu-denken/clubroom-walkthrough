@@ -1,10 +1,10 @@
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
 import * as THREE from 'three';
 import { corrSouthZ, halfCorrL , emptyRoomX } from '../structure/layout.js';
-import { isInCorridor, isInEmptyRoom, isUsingEntrance, proneBlend } from './movement.js';
+import { isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
 import { firstPersonActionFocus, firstPersonActionFocusWeight, firstPersonHands, proneFloorLift } from './pose.js';
-import { corridorSurfaces, emptyRoomSurfaces } from '../structure/corridor.js';
+import { corridorSurfaces, adjacentRooms } from '../structure/corridor.js';
 import {
   roomSurfaces,
   entranceGroup,
@@ -165,12 +165,16 @@ export function updateWallCutaway(camPos) {
   wallSides.back.visible = camPos.z > worldMinZ;
   const aboveCeiling = camPos.y > ROOM_H;
   const belowFloor = camPos.y < 0;
+  for (const room of Object.values(adjacentRooms)) {
+  const emptyRoomSurfaces = room.surfaces;
+  const centerX = room.group.position.x;
   emptyRoomSurfaces.floor.visible = !belowFloor;
   emptyRoomSurfaces.ceiling.visible = !aboveCeiling;
-  emptyRoomSurfaces.left.visible = camPos.x > emptyRoomX - halfW;
-  emptyRoomSurfaces.right.visible = camPos.x < emptyRoomX + halfW;
+  emptyRoomSurfaces.left.visible = camPos.x > centerX - halfW;
+  emptyRoomSurfaces.right.visible = camPos.x < centerX + halfW;
   emptyRoomSurfaces.back.visible = camPos.z > worldMinZ;
   emptyRoomSurfaces.front.visible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
+  }
   // 視点に近い面だけを外し、反対側の床や天井は残す。
   roomSurfaces.floor.visible = !belowFloor;
   corridorSurfaces.floor.visible = !belowFloor;
@@ -258,7 +262,7 @@ function updateThirdPersonCamera(headPos) {
 export function updateCamera(dt) {
   // 扉の通過中は、部室と廊下で異なるカメラの可動範囲も滑らかに切り替える
   const corridor = isInCorridor() || isUsingEntrance();
-  roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? emptyRoomX : 0, 6, dt);
+  roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? getAdjacentRoomX() : 0, 6, dt);
   cameraHalfWidth = THREE.MathUtils.damp(cameraHalfWidth, corridor ? halfCorrL : halfW, 6, dt);
   cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
