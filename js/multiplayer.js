@@ -96,7 +96,14 @@ function remove(id) {
   r.mesh.geometry.dispose(); r.mesh.material.dispose();
   remotes.delete(id);
 }
+let reconnectTimer=null,reconnectAttempt=0,joinCode=null;
+function scheduleReconnect(){
+  if(host||!peer||!joinCode||reconnectTimer)return;
+  const p=peer;const delay=Math.min(30000,1000*2**Math.min(reconnectAttempt++,5));say('再接続待機中');
+  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true}));}catch{scheduleReconnect();}}},delay);
+}
 function leave() {
+  clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;joinCode=null;
   const old = peer; peer = undefined;
   sharedLocks.reset();stateSync.reset();sharedDisplay=null;previousAnimation.clear();previousAnimationHash=null;lastFullAnimation=0;
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
@@ -132,7 +139,7 @@ function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
   let last=0;const sequences=new Map();
-  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
+  c.on('open',()=>{clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;lastFullAnimation=0;say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if(m instanceof ArrayBuffer)m=decodeState(m);
     if (!m || typeof m !== 'object') return;
@@ -148,12 +155,13 @@ function attach(c) {
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
-  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
+  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);previousAnimation.clear();lastFullAnimation=0;scheduleReconnect();} });
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
   leave(); host=asHost; const code=input.value.trim();
   if(!host && !/^[a-zA-Z0-9_-]{1,80}$/.test(code)){say('招待コードを入力');return;}
+  joinCode=host?null:code;
   say('接続準備中');
   try {
     const {Peer}=await import('https://esm.sh/peerjs@1.5.5');
@@ -161,7 +169,8 @@ async function start(asHost) {
     p.on('open',id=>{if(peer!==p)return;if(asHost){input.value=id;say('招待コードを共有して参加を待つ');}else attach(p.connect(code,{reliable:true}));});
     p.on('call',c=>{if(peer!==p||c.metadata?.kind!=='screen'){c.close();return;} const accept=()=>{if(peer!==p||!members.has(c.peer)||incoming.has(c.peer)){c.close();return;}bindCall(c,incoming);c.answer();}; if(members.has(c.peer))accept();else setTimeout(accept,1200);});
     p.on('connection',c=>{if(peer!==p||!asHost)c.close();else attach(c);});
-    p.on('error',e=>{if(peer===p){leave();say('接続エラー: '+e.type);}});
+    p.on('disconnected',()=>{if(peer!==p)return;if(asHost){try{p.reconnect();}catch{}}else scheduleReconnect();});
+    p.on('error',e=>{if(peer!==p)return;if(!asHost&&!p.destroyed){for(const c of links.values())if(!c.open)c.close();scheduleReconnect();}else say('接続エラー: '+e.type);});
   } catch {say('PeerJSの読み込みに失敗');}
 }
 panel.querySelector('[data-host]').onclick=()=>start(true);
