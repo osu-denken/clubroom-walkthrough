@@ -13,7 +13,7 @@ export function validateFurniture(id, v) {
     r = f.radius || 0.34;
   if (Math.abs(x) + r > halfW || Math.abs(z) + r > halfD || z > halfD - 0.85) return false;
   if (colliders.some((c) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ)) return false;
-  return !seats.some((seat) => seat !== f.seat && !isFurnitureCarried(seat) && Math.hypot(x - seat.x, z - seat.z) < r + 0.28) &&
+  return !seats.some((seat) => seat !== f.seat && Math.hypot(x - seat.x, z - seat.z) < r + 0.28) &&
     ![...movableFurniture.values()].some(other => other !== f && !other.seat &&
       Math.hypot(x-other.target.x, z-other.target.z) < r+other.radius);
 }
@@ -221,6 +221,11 @@ export function isFurnitureCarried(seat) {
   for (const [id, f] of movableFurniture)
     if (f.seat === seat) return isFurnitureIdCarried(id);
   return false;
+}
+export function portableFurnitureColliders() {
+  return [...movableFurniture.values()].filter(f=>!f.seat&&!isFurnitureIdCarried(f.id)).map(f=>({
+    minX:f.target.x-f.radius,maxX:f.target.x+f.radius,minZ:f.target.wz-f.radius,maxZ:f.target.wz+f.radius
+  }));
 }
 export const furnitureCarryBusy = () => !!carryingFurniture && (carryingFurniture.phase !== 'hold' || carryingFurniture.finishing);
 const smooth = t => { t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
