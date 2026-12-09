@@ -51,8 +51,18 @@ function dispose(root) {
   root.traverse(o=>{if(o.geometry)resources.add(o.geometry);for(const m of [].concat(o.material||[])){resources.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.add(v);}});
   for(const r of resources)r.dispose?.();
 }
+function estimateModelBytes(root){
+  const buffers=new Set(),textures=new Set();let total=0;
+  const attribute=a=>{const b=a?.array?.buffer||a?.data?.array?.buffer;if(b&&!buffers.has(b)){buffers.add(b);total+=b.byteLength;}};
+  root.traverse(o=>{
+    if(o.geometry){attribute(o.geometry.index);for(const a of Object.values(o.geometry.attributes))attribute(a);for(const list of Object.values(o.geometry.morphAttributes))for(const a of list)attribute(a);}
+    for(const m of [].concat(o.material||[]))for(const t of Object.values(m||{}))if(t?.isTexture&&!textures.has(t)){textures.add(t);const i=t.image;if(i?.width&&i?.height)total+=Math.ceil(i.width*i.height*4*(t.generateMipmaps?4/3:1));}
+  });return total;
+}
+export const AVATAR_MEMORY_BUDGET=(navigator.deviceMemory&&navigator.deviceMemory<=4?256:512)*1024*1024;
 export class AvatarPool {
   entries=new Map();
+  get estimatedBytes(){return [...this.entries.values()].reduce((n,e)=>n+(e.bytes||0),0);}
   async acquire(hash,bytes) {
     if(!/^[a-f0-9]{64}$/.test(hash))throw Error('Invalid hash');
     let e=this.entries.get(hash);
@@ -65,7 +75,8 @@ export class AvatarPool {
         if(bytes.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==bytes.byteLength||v.getUint32(16,true)!==0x4e4f534a||v.getUint32(12,true)>bytes.byteLength-20)throw Error('Invalid GLB');
         const j=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,v.getUint32(12,true))));
         if([...(j.buffers||[]),...(j.images||[])].some(x=>x.uri))throw Error('External resources prohibited');
-        e={refs:0,promise:new GLTFLoader().parseAsync(bytes,'').then(g=>g.scene)};
+        e={refs:0,bytes:0,promise:null};
+        e.promise=new GLTFLoader().parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
         this.entries.set(hash,e);
       }
     }
