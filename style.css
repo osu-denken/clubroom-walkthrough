@@ -1280,3 +1280,13 @@ body.monitor-open > #action-buttons {
     animation: none;
   }
 }
+
+.game-dialog[data-kind="multiplayer"],.game-dialog[data-kind="furniture"]{width:min(460px,calc(100% - 32px));box-sizing:border-box;overflow:auto;}
+.multiplayer-form{display:grid;gap:10px;}
+.multiplayer-form p{margin:0;}
+.multiplayer-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.multiplayer-row input,.multiplayer-row select,.furniture-field input{min-width:0;flex:1;padding:8px;border:1px solid var(--panel-border);border-radius:6px;background:var(--panel-bg);color:var(--panel-text);font:inherit;color-scheme:dark;}
+.furniture-field{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0;}
+.furniture-field input{max-width:110px;}
+.furniture-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0;}
+.furniture-controls .btn{justify-content:center;}
