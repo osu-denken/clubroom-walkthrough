@@ -92,7 +92,7 @@ function animate() {
   const emptyOpen = isUsingEmptyDoor();
   roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
   corridorGroup.visible = corridor || doorOpen || emptyOpen;
-  emptyRoomGroup.visible = empty || emptyOpen;
+  emptyRoomGroup.visible = corridor || empty || emptyOpen;
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
   updatePcAssemblyOutline();
