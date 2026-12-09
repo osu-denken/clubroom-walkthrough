@@ -34,7 +34,7 @@ export function applyFurniture(id, v) {
 
 export async function editFurniture(id) {
   const f = movableFurniture.get(id);
-  if (!f || carryingFurniture || carryPending) return;
+  if (!f || carryingFurniture || carryPending || carriedVisuals.has(id)) return;
   const [{ sharedLocks, flushSharedState }, { sitState }, { playerGroup }, { showToast }] = await Promise.all([
     import('../multiplayer/multiplayer.js'),
     import('../player/sitting.js'),
@@ -191,7 +191,7 @@ export const CARRY_LIFT = 0.32;
 let carryingFurniture = null;
 let carryPending = false;
 const carriedVisuals = new Map();
-export const getFurnitureCarry = () => carryingFurniture && ({ id: carryingFurniture.id, yaw: carryingFurniture.yaw });
+export const getFurnitureCarry = () => carryingFurniture && !carryingFurniture.finishing ? { id: carryingFurniture.id, yaw: carryingFurniture.yaw } : null;
 export function validateFurnitureCarry(value) {
   return value && typeof value === 'object' && movableFurniture.has(value.id) &&
     Number.isFinite(value.yaw) && Math.abs(value.yaw) <= Math.PI
@@ -274,11 +274,12 @@ export async function beginFurnitureCarry(id) {
     if (invalid() || !nearby()) return;
     locked = await locks.acquire(key);
     if (!locked) { showToast('他の参加者が操作中です'); return; }
-    if (invalid() || !nearby() || (self && locks.owner(key) !== self)) return;
+    if (invalid() || !nearby() || (self && locks.owner(key) !== self) || carriedVisuals.has(id)) return;
     interaction.hideInspect();
     carryingFurniture = { id, key, locks, self, player: playerGroup, invalid, flush: flushSharedState,
       yaw: wrapAngle(f.group.rotation.y-playerGroup.rotation.y), finishing: false };
     locked = false;
+    carryVisual(id, playerGroup.position, playerGroup.rotation.y, carryingFurniture.yaw);
     showToast('家具を持ちました。右クリックで置く・Escで戻す');
   } finally {
     carryPending = false;
