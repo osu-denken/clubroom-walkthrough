@@ -402,13 +402,34 @@ export const monitorScreens = [];
 export const seats = [];
 export const movableFurniture = new Map();
 function registerChair(group, seat, label) {
-  const id = 'chair-' + [...movableFurniture.values()].filter(f => f.seat).length;
-  movableFurniture.set(id, { id, group, seat, target: seat, label, radius: 0.34, gripHeight: 0.44, gripWidth: 0.21, lift: 0.32, initial: [group.position.x, group.position.z, group.rotation.y] });
+  const id = 'chair-' + [...movableFurniture.values()].filter((f) => f.seat).length;
+  movableFurniture.set(id, {
+    id,
+    group,
+    seat,
+    target: seat,
+    label,
+    radius: 0.34,
+    gripHeight: 0.44,
+    gripWidth: 0.21,
+    lift: 0.32,
+    initial: [group.position.x, group.position.z, group.rotation.y]
+  });
 }
 function registerPortable(id, group, label, { radius, gripHeight, gripWidth, lift }) {
   const target = { x: group.position.x, z: group.position.z, wz: group.position.z + ROOM_Z_OFFSET };
-  movableFurniture.set(id, { id, group, seat: null, target, label, radius, gripHeight, gripWidth, lift,
-    initial: [group.position.x, group.position.z, group.rotation.y] });
+  movableFurniture.set(id, {
+    id,
+    group,
+    seat: null,
+    target,
+    label,
+    radius,
+    gripHeight,
+    gripWidth,
+    lift,
+    initial: [group.position.x, group.position.z, group.rotation.y]
+  });
 }
 
 // 白フレーム・水色座面のパイプ/シェル椅子（faceDir: 座った人が向く方向 'east' | 'west' | 'north' | 'south'）
@@ -479,7 +500,12 @@ const blueContainer = new THREE.Group();
 blueContainer.position.set(-1.62, 0, 3.4);
 roomGroup.add(blueContainer);
 addBox(0.28, 0.46, 0.36, 0x60a5fa, 0, 0.23, 0, blueContainer);
-registerPortable('blue-container', blueContainer, '青い収納箱', { radius: 0.23, gripHeight: 0.38, gripWidth: 0.14, lift: 0.43 });
+registerPortable('blue-container', blueContainer, '青い収納箱', {
+  radius: 0.23,
+  gripHeight: 0.38,
+  gripWidth: 0.14,
+  lift: 0.43
+});
 
 // 手書きホワイトボード
 const wbGroup = new THREE.Group();
@@ -934,7 +960,12 @@ const takeFreeGroup = new THREE.Group();
 takeFreeGroup.position.set(1.56, 0, -1.68);
 roomGroup.add(takeFreeGroup);
 const takeFreeBox = addBox(0.42, 0.3, 0.48, 0x16a34a, 0, 0.15, 0, takeFreeGroup);
-registerPortable('take-free-container', takeFreeGroup, '緑コンテナ', { radius: 0.32, gripHeight: 0.22, gripWidth: 0.21, lift: 0.55 });
+registerPortable('take-free-container', takeFreeGroup, '緑コンテナ', {
+  radius: 0.32,
+  gripHeight: 0.22,
+  gripWidth: 0.21,
+  lift: 0.55
+});
 const takeFreeLabel = new THREE.Mesh(
   new THREE.PlaneGeometry(0.34, 0.22),
   new THREE.MeshBasicMaterial({ map: takeFreeTex })
