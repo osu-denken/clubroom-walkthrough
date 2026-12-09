@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET } from '../structure/room.js';
 import { colliders } from './util.js';
 export function readFurniture(id){const f=movableFurniture.get(id);return f?[f.group.position.x,f.group.position.z,f.group.rotation.y]:null;}
@@ -23,14 +22,16 @@ export function applyFurniture(id,v){
 export async function editFurniture(id){
   const f=movableFurniture.get(id);if(!f)return;
   const [{sharedLocks,flushSharedState},{sitState},{playerGroup},{showToast}]=await Promise.all([import('./multiplayer.js'),import('./sitting.js'),import('./scene.js'),import('./util.js')]);
-  if(sitState.active)return;
+  const {uiModal,setUiModal,hideInspect}=await import('./interact.js');
+  if(sitState.active||uiModal)return;
   const key='furniture.'+id;
   if(!await sharedLocks.acquire(key)){showToast('他の参加者が操作中です');return;}
   const dialog=document.createElement('dialog');
-  dialog.style.cssText='max-width:90vw;color:inherit;background:#222;padding:16px;border:1px solid #777;border-radius:8px';
+  if(uiModal||sitState.active){sharedLocks.release(key);return;}
+  dialog.className='game-dialog';dialog.dataset.kind='furniture';dialog.setAttribute('aria-label',f.label);
   const title=document.createElement('h3');title.textContent=f.label;dialog.append(title);
   const draft=readFurniture(id);
-  const inputs=['X (m)','Z (m)','回転 (度)'].map((label,i)=>{const row=document.createElement('label');row.style.cssText='display:flex;justify-content:space-between;gap:12px;margin:8px 0';row.textContent=label;const input=document.createElement('input');input.type='number';input.step=i===2?'15':'0.1';input.value=String(i===2?Math.round(draft[i]*180/Math.PI):Math.round(draft[i]*100)/100);input.style.width='90px';row.append(input);dialog.append(row);return input;});
+  const inputs=['X (m)','Z (m)','回転 (度)'].map((label,i)=>{const row=document.createElement('label');row.className='furniture-field';row.textContent=label;const input=document.createElement('input');input.type='number';input.step=i===2?'15':'0.1';input.value=String(i===2?Math.round(draft[i]*180/Math.PI):Math.round(draft[i]*100)/100);row.append(input);dialog.append(row);return input;});
   const preview=f.group.clone(true);
   const previewMaterials=new Set();
   preview.traverse(o=>{if(o.isMesh){const make=m=>{const c=m.clone();c.transparent=true;c.opacity=.38;c.depthWrite=false;previewMaterials.add(c);return c;};o.material=Array.isArray(o.material)?o.material.map(make):make(o.material);}});
@@ -39,13 +40,13 @@ export async function editFurniture(id){
   function values(){return inputs.map((input,i)=>i===2?input.valueAsNumber*Math.PI/180:input.valueAsNumber);}
   function refresh(){const v=values();preview.visible=v.every(Number.isFinite);if(!preview.visible)return;preview.position.set(v[0],0,v[1]);preview.rotation.y=v[2];preview.updateMatrix();preview.updateMatrixWorld(true);const ok=validateFurniture(id,v)&&Math.hypot(v[0]-playerGroup.position.x,v[1]+ROOM_Z_OFFSET-playerGroup.position.z)>=.5;for(const m of previewMaterials)if(m.color)m.color.set(ok?0x66ddaa:0xff5555);status.textContent=ok?'配置可能':'配置できない位置';}
   inputs.forEach(input=>input.addEventListener('input',refresh));
-  const controls=document.createElement('div');controls.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0';dialog.append(controls);
-  for(const [label,i,delta] of [['奥',1,-.1],['手前',1,.1],['左',0,-.1],['右',0,.1],['左回転',2,-15],['右回転',2,15]]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{if(finishing)return;inputs[i].value=String(Math.round(((inputs[i].valueAsNumber||0)+delta)*100)/100);refresh();};controls.append(b);}
+  const controls=document.createElement('div');controls.className='furniture-controls';dialog.append(controls);
+  for(const [label,i,delta] of [['奥',1,-.1],['手前',1,.1],['左',0,-.1],['右',0,.1],['左回転',2,-15],['右回転',2,15]]){const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=()=>{if(finishing)return;inputs[i].value=String(Math.round(((inputs[i].valueAsNumber||0)+delta)*100)/100);refresh();};controls.append(b);}
   refresh();
-  function button(label,fn){const b=document.createElement('button');b.textContent=label;b.style.margin='4px';b.onclick=fn;dialog.append(b);return b;}
+  function button(label,fn){const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=fn;dialog.append(b);return b;}
   let finishing=false;
   const timer=setInterval(()=>sharedLocks.renew(key),1000);
-  dialog.addEventListener('close',()=>{clearInterval(timer);preview.removeFromParent();for(const m of previewMaterials)m.dispose();sharedLocks.release(key);dialog.remove();},{once:true});
+  dialog.addEventListener('close',()=>{setUiModal(false);clearInterval(timer);preview.removeFromParent();for(const m of previewMaterials)m.dispose();sharedLocks.release(key);dialog.remove();},{once:true});
   dialog.addEventListener('cancel',e=>{if(finishing)e.preventDefault();});
   button('初期位置',()=>{f.initial.forEach((v,i)=>inputs[i].value=String(i===2?v*180/Math.PI:v));refresh();});
   const cancel=button('キャンセル',()=>dialog.close());
@@ -58,5 +59,5 @@ export async function editFurniture(id){
     dialog.close();
   });
   if(document.pointerLockElement)document.exitPointerLock();
-  document.body.append(dialog);dialog.showModal();
+  hideInspect();setUiModal(true);document.body.append(dialog);dialog.showModal();
 }
