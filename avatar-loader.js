@@ -96,6 +96,7 @@ function buildDefaultAvatar() {
 
 export let currentAvatarRoot = null;
 const avatarSources = new WeakMap();
+export function hasAvatarSource(root) { return avatarSources.has(root); }
 export async function avatarSourceIdentity(root) {
   const source = avatarSources.get(root);
   if (!source) return null;
