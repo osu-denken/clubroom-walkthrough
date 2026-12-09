@@ -51,6 +51,24 @@ try{
   });
   assert.equal(sharedMaterialResult.Hair_Outline.visible,false);
   assert.deepEqual(sharedMaterialResult.Hair,{type:'MeshLambertMaterial',visible:true,side:1,alphaTest:.01,transparent:true,depthWrite:false,order:4});
+  const weightsResult=await page.evaluate(async()=>{
+    const THREE=await import('three');
+    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const geometry=new THREE.BoxGeometry();
+    geometry.morphTargetsRelative=true;
+    const delta=new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.array.length),3);
+    delta.name='HairShape';
+    geometry.morphAttributes.position=[delta];
+    const mat=new THREE.MeshLambertMaterial({color:new THREE.Color(.18,.4,.7),toneMapped:false});
+    const a=new THREE.Mesh(geometry,mat),b=new THREE.Mesh(geometry,mat);
+    a.name='HairA';b.name='HairB';a.morphTargetInfluences[0]=.15;b.morphTargetInfluences[0]=.85;
+    const root=new THREE.Group();root.add(a,b);
+    const {hash,bytes}=await encodeAvatar(root,'low');
+    const ref=await new AvatarPool().acquire(hash,bytes);
+    const result={};ref.root.traverse(o=>{if(o.isMesh)result[o.name]={weight:o.morphTargetInfluences[0],color:o.material.color.toArray(),toneMapped:o.material.toneMapped,culled:o.frustumCulled};});
+    ref.release();geometry.dispose();mat.dispose();return result;
+  });
+  assert.deepEqual(weightsResult,{HairA:{weight:.15,color:[.18,.4,.7],toneMapped:false,culled:false},HairB:{weight:.85,color:[.18,.4,.7],toneMapped:false,culled:false}});
   const archiveResult=await page.evaluate(async()=>{
     const {readZipEntries,readUnityPackage}=await import('/js/avatar-archive.js');
     const fflate=window.fflate,enc=new TextEncoder();
