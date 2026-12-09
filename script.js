@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm, updateExpression } from './avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
-import { corridorGroup } from './structure/corridor.js';
+import { corridorGroup, emptyRoomGroup, emptyDoor } from './structure/corridor.js';
 import './js/util.js';
 import './js/achievement.js';
 import './js/debug-log.js';
@@ -21,7 +21,7 @@ import './js/pc-station.js';
 import { setupDebugPanel } from './js/debug.js';
 import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/scene.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
-import { isInCorridor, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
+import { isInCorridor, isInEmptyRoom, isUsingEmptyDoor, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
 import {
   applyBodyPose,
   applyFirstPersonSwing,
@@ -87,9 +87,12 @@ function animate() {
   const renderCamera = workbenchCamera || camera;
   const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
-  updateRoomLighting(corridor);
-  roomArea.visible = !corridor || doorOpen;
-  corridorGroup.visible = corridor || doorOpen;
+  updateRoomLighting(corridor || isInEmptyRoom());
+  const empty = isInEmptyRoom();
+  const emptyOpen = isUsingEmptyDoor();
+  roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
+  corridorGroup.visible = corridor || doorOpen || emptyOpen;
+  emptyRoomGroup.visible = empty || emptyOpen;
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
   updatePcAssemblyOutline();
@@ -102,10 +105,10 @@ function animate() {
 }
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
-for (const group of [roomGroup, entranceGroup, corridorGroup]) {
+for (const group of [roomGroup, entranceGroup, corridorGroup, emptyRoomGroup]) {
   group.updateMatrixWorld(true);
   group.traverse((obj) => {
-    obj.matrixAutoUpdate = obj === entranceDoor || obj === rackDoor || obj === fanRotor;
+    obj.matrixAutoUpdate = obj === entranceDoor || obj === rackDoor || obj === fanRotor || obj === emptyDoor;
   });
 }
 
