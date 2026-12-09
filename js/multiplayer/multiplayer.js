@@ -689,7 +689,7 @@ const OPTIONAL_ACTION_FIELDS = [
   ['params', null]
 ];
 // 共有された衣装テクスチャは data URL だけを受け付ける（外部への読み込みをさせない）
-const SAFE_IMAGE_URL = /^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const SAFE_IMAGE_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 const clothTextureLoader = new THREE.TextureLoader();
 function applyClothVariants(ref, indices) {
   for (const [target, entry] of ref.clothTargets) {

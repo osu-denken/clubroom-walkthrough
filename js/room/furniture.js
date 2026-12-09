@@ -13,9 +13,14 @@ export function validateFurniture(id, v) {
     r = f.radius || 0.34;
   if (Math.abs(x) + r > halfW || Math.abs(z) + r > halfD || z > halfD - 0.85) return false;
   if (colliders.some((c) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ)) return false;
-  return !seats.some((seat) => seat !== f.seat && !isFurnitureCarried(seat) && Math.hypot(x - seat.x, z - seat.z) < r + 0.28) &&
-    ![...movableFurniture.values()].some(other => other !== f && !other.seat &&
-      Math.hypot(x-other.target.x, z-other.target.z) < r+other.radius);
+  return (
+    !seats.some(
+      (seat) => seat !== f.seat && !isFurnitureCarried(seat) && Math.hypot(x - seat.x, z - seat.z) < r + 0.28
+    ) &&
+    ![...movableFurniture.values()].some(
+      (other) => other !== f && !other.seat && Math.hypot(x - other.target.x, z - other.target.z) < r + other.radius
+    )
+  );
 }
 export function applyFurniture(id, v) {
   if (!validateFurniture(id, v)) return false;
@@ -195,15 +200,21 @@ let carryingFurniture = null;
 let carryPending = false;
 const carriedVisuals = new Map();
 export const getFurnitureCarry = () =>
-  carryingFurniture && !carryingFurniture.finishing ? { id: carryingFurniture.id, yaw: carryingFurniture.yaw, phase: carryingFurniture.phase, t: carryingFurniture.t } : null;
+  carryingFurniture && !carryingFurniture.finishing
+    ? { id: carryingFurniture.id, yaw: carryingFurniture.yaw, phase: carryingFurniture.phase, t: carryingFurniture.t }
+    : null;
 export function validateFurnitureCarry(value) {
   return value &&
     typeof value === 'object' &&
     movableFurniture.has(value.id) &&
     Number.isFinite(value.yaw) &&
     Math.abs(value.yaw) <= Math.PI
-    ? { id: value.id, yaw: value.yaw, phase: ['lift','hold','lower'].includes(value.phase)?value.phase:'hold',
-      t: Number.isFinite(value.t)?Math.max(0,Math.min(1,value.t)):1 }
+    ? {
+        id: value.id,
+        yaw: value.yaw,
+        phase: ['lift', 'hold', 'lower'].includes(value.phase) ? value.phase : 'hold',
+        t: Number.isFinite(value.t) ? Math.max(0, Math.min(1, value.t)) : 1
+      }
     : null;
 }
 export function carryPlacement(position, heading, offset) {
@@ -218,35 +229,42 @@ export function isFurnitureIdCarried(id) {
 }
 export function isFurnitureCarried(seat) {
   if (!seat) return false;
-  for (const [id, f] of movableFurniture)
-    if (f.seat === seat) return isFurnitureIdCarried(id);
+  for (const [id, f] of movableFurniture) if (f.seat === seat) return isFurnitureIdCarried(id);
   return false;
 }
-export const furnitureCarryBusy = () => !!carryingFurniture && (carryingFurniture.phase !== 'hold' || carryingFurniture.finishing);
-const smooth = t => { t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
-const lerp = (a,b,t) => a+(b-a)*t;
+export const furnitureCarryBusy = () =>
+  !!carryingFurniture && (carryingFurniture.phase !== 'hold' || carryingFurniture.finishing);
+const smooth = (t) => {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a, b, t) => a + (b - a) * t;
 // Shared by both the object animation and the avatar's hand IK.
 export function sampleFurnitureCarry(carry, position, heading) {
   const f = movableFurniture.get(carry?.id);
   if (!f) return null;
-  const phase=carry.phase||'hold',t=carry.t??1;
-  let [x,z,yaw]=carryPlacement(position,heading,carry.yaw);
-  let y=position.y+f.lift, bend=0, weight=1;
-  if (phase==='lift') {
-    const u=smooth((t-.28)/.72);
-    const from=readFurniture(f.id);
-    x=lerp(from[0],x,u);z=lerp(from[1],z,u);
-    yaw=from[2]+wrapAngle(yaw-from[2])*u;
-    y*=u;
-    bend=Math.sin(Math.PI*smooth(t)) * (f.gripHeight<.3?.75:.48);
-    weight=smooth(t/.24);
-  } else if(phase==='lower'){
-    const u=smooth(t/.78);
-    y*=1-u;
-    bend=Math.sin(Math.PI*smooth(t))*(f.gripHeight<.3?.75:.48);
-    weight=1-smooth((t-.78)/.22);
+  const phase = carry.phase || 'hold',
+    t = carry.t ?? 1;
+  let [x, z, yaw] = carryPlacement(position, heading, carry.yaw);
+  let y = position.y + f.lift,
+    bend = 0,
+    weight = 1;
+  if (phase === 'lift') {
+    const u = smooth((t - 0.28) / 0.72);
+    const from = readFurniture(f.id);
+    x = lerp(from[0], x, u);
+    z = lerp(from[1], z, u);
+    yaw = from[2] + wrapAngle(yaw - from[2]) * u;
+    y *= u;
+    bend = Math.sin(Math.PI * smooth(t)) * (f.gripHeight < 0.3 ? 0.75 : 0.48);
+    weight = smooth(t / 0.24);
+  } else if (phase === 'lower') {
+    const u = smooth(t / 0.78);
+    y *= 1 - u;
+    bend = Math.sin(Math.PI * smooth(t)) * (f.gripHeight < 0.3 ? 0.75 : 0.48);
+    weight = 1 - smooth((t - 0.78) / 0.22);
   }
-  return {x,y,z,yaw,bend,weight,gripHeight:f.gripHeight,gripWidth:f.gripWidth,radius:f.radius};
+  return { x, y, z, yaw, bend, weight, gripHeight: f.gripHeight, gripWidth: f.gripWidth, radius: f.radius };
 }
 function carryVisual(id, position, heading, carry) {
   const f = movableFurniture.get(id);
@@ -260,9 +278,9 @@ function carryVisual(id, position, heading, carry) {
     carriedVisuals.set(id, entry);
     f.group.visible = false;
   }
-  const sample=sampleFurnitureCarry(carry,position,heading);
-  entry.model.position.set(sample.x,sample.y,sample.z);
-  entry.model.rotation.y=sample.yaw;
+  const sample = sampleFurnitureCarry(carry, position, heading);
+  entry.model.position.set(sample.x, sample.y, sample.z);
+  entry.model.rotation.y = sample.yaw;
   entry.model.updateMatrix();
   entry.model.updateMatrixWorld(true);
 }
@@ -273,7 +291,7 @@ function removeCarryVisual(id) {
   entry.original.visible = entry.wasVisible;
   carriedVisuals.delete(id);
 }
-export function updateCarriedFurniture(remote = [], dt=0) {
+export function updateCarriedFurniture(remote = [], dt = 0) {
   const active = new Set();
   const c = carryingFurniture;
   if (c && !c.finishing) {
@@ -281,15 +299,23 @@ export function updateCarriedFurniture(remote = [], dt=0) {
       cancelFurnitureCarry();
     } else {
       c.locks.renew(c.key);
-      if(c.phase==='lift'){
-        c.t=Math.min(1,c.t+dt/.9);
-        c.player.rotation.y+=wrapAngle(c.heading-c.player.rotation.y)*Math.min(1,dt*12);
-        if(c.t===1){c.player.rotation.y=c.heading;c.phase='hold';}
-      }else if(c.phase==='lower'){
-        c.t=Math.min(1,c.t+dt/.8);
-        if(c.t===1){void commitFurniturePlacement(c); }
+      if (c.phase === 'lift') {
+        c.t = Math.min(1, c.t + dt / 0.9);
+        c.player.rotation.y += wrapAngle(c.heading - c.player.rotation.y) * Math.min(1, dt * 12);
+        if (c.t === 1) {
+          c.player.rotation.y = c.heading;
+          c.phase = 'hold';
+        }
+      } else if (c.phase === 'lower') {
+        c.t = Math.min(1, c.t + dt / 0.8);
+        if (c.t === 1) {
+          void commitFurniturePlacement(c);
+        }
       }
-      if(!c.finishing){active.add(c.id);carryVisual(c.id,c.player.position,c.player.rotation.y,c);}
+      if (!c.finishing) {
+        active.add(c.id);
+        carryVisual(c.id, c.player.position, c.player.rotation.y, c);
+      }
     }
   }
   for (const item of remote) {
@@ -337,7 +363,7 @@ export async function beginFurnitureCarry(id) {
     }
     if (invalid() || !nearby() || (self && locks.owner(key) !== self) || carriedVisuals.has(id)) return;
     interaction.hideInspect();
-    const heading=Math.atan2(f.target.x-playerGroup.position.x,f.target.wz-playerGroup.position.z);
+    const heading = Math.atan2(f.target.x - playerGroup.position.x, f.target.wz - playerGroup.position.z);
     carryingFurniture = {
       id,
       key,
@@ -346,7 +372,10 @@ export async function beginFurnitureCarry(id) {
       player: playerGroup,
       invalid,
       flush: flushSharedState,
-      yaw: wrapAngle(f.group.rotation.y - heading), heading, phase:'lift', t:0,
+      yaw: wrapAngle(f.group.rotation.y - heading),
+      heading,
+      phase: 'lift',
+      t: 0,
       finishing: false
     };
     locked = false;
@@ -358,17 +387,17 @@ export async function beginFurnitureCarry(id) {
   }
 }
 export function rotateCarriedFurniture(angle) {
-  if (carryingFurniture?.phase==='hold' && !carryingFurniture.finishing)
+  if (carryingFurniture?.phase === 'hold' && !carryingFurniture.finishing)
     carryingFurniture.yaw = wrapAngle(carryingFurniture.yaw + angle);
 }
 export function canPlaceCarriedFurniture() {
   const c = carryingFurniture;
-  if (!c || c.finishing || c.phase!=='hold' || c.invalid()) return false;
+  if (!c || c.finishing || c.phase !== 'hold' || c.invalid()) return false;
   return validateFurniture(c.id, carryPlacement(c.player.position, c.player.rotation.y, c.yaw));
 }
 export async function placeCarriedFurniture() {
   const c = carryingFurniture;
-  if (!c || c.finishing || c.phase!=='hold') return;
+  if (!c || c.finishing || c.phase !== 'hold') return;
   if ((c.self && c.locks.owner(c.key) !== c.self) || c.invalid()) {
     cancelFurnitureCarry();
     return;
@@ -378,12 +407,19 @@ export async function placeCarriedFurniture() {
     showToast('この位置には置けません');
     return;
   }
-  c.phase='lower';c.t=0;c.placement=v;
+  c.phase = 'lower';
+  c.t = 0;
+  c.placement = v;
 }
 async function commitFurniturePlacement(c) {
-  if(carryingFurniture!==c||c.finishing)return;
-  const v=c.placement;
-  if(!validateFurniture(c.id,v)){c.phase='hold';c.t=1;showToast('この位置には置けません');return;}
+  if (carryingFurniture !== c || c.finishing) return;
+  const v = c.placement;
+  if (!validateFurniture(c.id, v)) {
+    c.phase = 'hold';
+    c.t = 1;
+    showToast('この位置には置けません');
+    return;
+  }
   c.finishing = true;
   const previous = readFurniture(c.id);
   removeCarryVisual(c.id);

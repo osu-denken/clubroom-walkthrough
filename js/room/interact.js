@@ -366,7 +366,14 @@ function collectibleAction(c) {
   };
 }
 const fanTarget = movableFurniture.get('fan').target;
-const FAN_ON_ACTION = { target: fanTarget, margin: 0.15, verb: '電源を入れる', name: '扇風機', run: toggleFan, available: () => !isFurnitureIdCarried('fan') };
+const FAN_ON_ACTION = {
+  target: fanTarget,
+  margin: 0.15,
+  verb: '電源を入れる',
+  name: '扇風機',
+  run: toggleFan,
+  available: () => !isFurnitureIdCarried('fan')
+};
 const FAN_OFF_ACTION = { ...FAN_ON_ACTION, verb: '電源を切る' };
 const actionTargets = [
   PC_ACTION,
