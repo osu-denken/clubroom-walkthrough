@@ -17,6 +17,7 @@ const SITE_URL = 'https://osu-denken.net/';
 const CODE_URL = 'https://christianjann.github.io/vscode-web/';
 const CODE_ORIGIN = new URL(CODE_URL).origin;
 const SCREEN_PX_W = 1280; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
+let screenPxH = 720; // 画面要素の解像度（縦）。毎フレームのレイアウト計算を避けるため、画面を開くときに求めて保持する
 export let monitorOpen = false;
 // 画面の中身を入れる枠。カメラが画面の正面に来るため、3D の画面の4隅を画面座標へ変換した
 // 長方形にそのまま重ねる（3D 変形を使わないので、クリックや入力が通常のページと同じく効く）
@@ -271,7 +272,7 @@ function hookFrame(tab) {
       },
       true
     );
-  } catch (e) {
+  } catch {
     // 別ドメイン
   }
   if (tab === activeBrowserTab) addressForm.url.value = tab.url;
@@ -315,7 +316,7 @@ window.addEventListener('message', (e) => {
     const url = new URL(data.url, e.origin).href;
     if (!/^https?:/i.test(url)) return;
     openBrowserTab(url);
-  } catch (err) {}
+  } catch {}
 });
 // monitor-fullscreen.js を入れたページからの、全画面の開始・終了の知らせ
 window.addEventListener('message', (e) => {
@@ -363,7 +364,7 @@ export function setMonitorFullscreen(on, requestedByPage = false) {
   monitorFullscreen = on;
   fullscreenByPage = on && byPage;
   // ページ側の全画面も一緒に終える
-  if (!on && activeBrowserTab) {
+  if (!on && activeBrowserTab?.frame.contentWindow) {
     activeBrowserTab.frame.contentWindow.postMessage({ type: 'clubroom:exit-fullscreen' }, '*');
   }
   fullscreenBtn.textContent = on ? '全画面を終了' : '全画面';
@@ -478,7 +479,7 @@ function placeShrunkPage(x, y, w, h) {
 // モニター内のページが全画面を求めた・終えたとき
 function setPageFullscreen(tab, on) {
   if (on && (!monitorOpen || tab !== activeBrowserTab)) {
-    tab.frame.contentWindow.postMessage({ type: 'clubroom:exit-fullscreen' }, '*');
+    tab.frame.contentWindow?.postMessage({ type: 'clubroom:exit-fullscreen' }, '*');
     return;
   }
   // 「全画面」ボタンで全画面にしている間は、そのままにする
@@ -529,7 +530,8 @@ export function openMonitor() {
   best.getWorldQuaternion(tmpScreenQuat);
   tmpScreenNormal.set(0, 0, 1).applyQuaternion(tmpScreenQuat);
   // 画面の縦横比に合わせた解像度で中身を作る
-  screenEl.style.height = `${Math.round((SCREEN_PX_W * sh) / sw)}px`;
+  screenPxH = Math.round((SCREEN_PX_W * sh) / sw);
+  screenEl.style.height = `${screenPxH}px`;
   monitorView.size = [sw, sh];
   monitorView.quat.copy(tmpScreenQuat);
   screenFrame.style.display = 'block';
@@ -621,8 +623,22 @@ const liveTmp = {
   q: new THREE.Quaternion(),
   center: new THREE.Vector3(),
   v: new THREE.Vector3(),
-  view: new THREE.Vector3()
+  viewPos: new THREE.Vector3(),
+  view: new THREE.Vector3(),
+  pts: [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+    [0, 0]
+  ]
 };
+// 左上・右上・右下・左下
+const LIVE_CORNERS = [
+  [-1, 1],
+  [1, 1],
+  [1, -1],
+  [-1, -1]
+];
 export function projectLiveScreen(viewCamera = camera) {
   const scr = live.screen;
   if (!scr) return;
@@ -636,26 +652,24 @@ export function projectLiveScreen(viewCamera = camera) {
   // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない
   liveTmp.v.set(0, 0, 1).applyQuaternion(liveTmp.q);
   const facing = liveTmp.view.copy(viewCamera.position).sub(liveTmp.center).dot(liveTmp.v) > 0;
-  const pts = [];
-  for (const [cx, cy] of [
-    [-1, 1],
-    [1, 1],
-    [1, -1],
-    [-1, -1]
-  ]) {
+  const { pts } = liveTmp;
+  for (let i = 0; i < 4; i++) {
+    const [cx, cy] = LIVE_CORNERS[i];
     const v = liveTmp.v
       .set((cx * sw) / 2, (cy * sh) / 2, 0)
       .applyQuaternion(liveTmp.q)
       .add(liveTmp.center);
-    if (v.clone().applyMatrix4(viewCamera.matrixWorldInverse).z > -viewCamera.near) {
+    if (liveTmp.viewPos.copy(v).applyMatrix4(viewCamera.matrixWorldInverse).z > -viewCamera.near) {
       screenFrame.classList.add('is-offscreen');
       return;
     }
     v.project(viewCamera);
-    pts.push([((v.x + 1) / 2) * window.innerWidth, ((1 - v.y) / 2) * window.innerHeight]);
+    pts[i][0] = ((v.x + 1) / 2) * window.innerWidth;
+    pts[i][1] = ((1 - v.y) / 2) * window.innerHeight;
   }
   screenFrame.classList.toggle('is-offscreen', !facing);
-  screenFrame.style.transform = quadTransform(screenFrame.offsetWidth, screenFrame.offsetHeight, pts);
+  // offsetWidth を読むと毎フレームレイアウトが再計算されるため、保持している解像度を使用する
+  screenFrame.style.transform = quadTransform(SCREEN_PX_W, screenPxH, pts);
 }
 
 // 開いている間は、カメラを画面の正面へ滑らかに寄せる
@@ -697,7 +711,7 @@ export function placeScreenFrame() {
     maxY = Math.max(maxY, y);
   }
   const scale = (maxX - minX) / SCREEN_PX_W;
-  screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / ((SCREEN_PX_W * sh) / sw)})`;
+  screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / screenPxH})`;
   updatePageFocus();
   if (shrunkTab) placeShrunkPage(minX, minY, maxX - minX, maxY - minY);
   // カメラが寄り切ってから表示する（移動中は 3D の画面と形がずれるため）
@@ -737,5 +751,10 @@ refreshScreenSelector();
 const shareUrlButton=document.createElement('button');
 shareUrlButton.textContent='URL共有';
 monitorBar.append(shareUrlButton);
-shareUrlButton.onclick=()=>{if(activeBrowserTab && window.confirm('現在のURLを参加者に共有する？（クエリ・フラグメント付きURLは共有不可）'))shareDisplayUrl(activeBrowserTab.url);};
-window.addEventListener('multiplayer-display',({detail:url})=>{if(window.confirm('共有URLを開く？\\n'+url))openBrowserTab(url);});
+shareUrlButton.onclick=()=>{
+  if(!activeBrowserTab||!window.confirm('現在のURLを参加者に共有する？（クエリ・フラグメント付きURLは共有不可）'))return;
+  const result=shareDisplayUrl(activeBrowserTab.url);
+  if(result==='offline')showToast('ルームに接続していないため共有できません');
+  else if(result==='invalid')showToast('このURLは共有できません（https のみ、クエリ・フラグメントなし）');
+};
+window.addEventListener('multiplayer-display',({detail:url})=>{if(window.confirm('共有URLを開く？\n'+url))openBrowserTab(url);});

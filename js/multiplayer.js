@@ -134,7 +134,8 @@ export function shareScreen(stream) {
   for(const id of outgoing.keys())closeMedia(outgoing,id);
   screenStream=stream;if(stream)for(const id of members)callScreen(id);
 }
-export function shareDisplayUrl(url) { if(!peer?.open)return;const safe=safeUrl(url);if(safe)sharedDisplay=safe; }
+// 共有したときは 'ok'、未接続のときは 'offline'、共有できない URL のときは 'invalid' を返す
+export function shareDisplayUrl(url) { if(!peer?.open)return 'offline';const safe=safeUrl(url);if(!safe)return 'invalid';sharedDisplay=safe;return 'ok'; }
 function safeUrl(value) { try { if(typeof value!=='string'||value.length>2048)return null; const u=new URL(value); if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null; return u.href; } catch{return null;} }
 const panel = document.createElement('dialog');
 panel.className='game-dialog';

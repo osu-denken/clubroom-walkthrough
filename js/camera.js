@@ -1,6 +1,6 @@
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
 import * as THREE from 'three';
-import { corrSouthZ, halfCorrL , emptyRoomX } from '../structure/layout.js';
+import { corrSouthZ, halfCorrL } from '../structure/layout.js';
 import { isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
 import { firstPersonActionFocus, firstPersonActionFocusWeight, firstPersonHands, proneFloorLift } from './pose.js';
@@ -157,23 +157,26 @@ let roomCenterX = 0;
 const roomCenterZ = ROOM_Z_OFFSET;
 let cameraHalfWidth = halfW;
 let cameraFrontLimitZ = roomCenterZ + halfD;
+const adjacentRoomList = Object.values(adjacentRooms);
 export function updateWallCutaway(camPos) {
+  const frontVisible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
+  const backVisible = camPos.z > worldMinZ;
   wallSides.left.visible = camPos.x > -halfW;
   wallSides.right.visible = camPos.x < halfW;
-  wallSides.front.visible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
-  entranceGroup.visible = wallSides.front.visible;
-  wallSides.back.visible = camPos.z > worldMinZ;
+  wallSides.front.visible = frontVisible;
+  entranceGroup.visible = frontVisible;
+  wallSides.back.visible = backVisible;
   const aboveCeiling = camPos.y > ROOM_H;
   const belowFloor = camPos.y < 0;
-  for (const room of Object.values(adjacentRooms)) {
-  const emptyRoomSurfaces = room.surfaces;
-  const centerX = room.group.position.x;
-  emptyRoomSurfaces.floor.visible = !belowFloor;
-  emptyRoomSurfaces.ceiling.visible = !aboveCeiling;
-  emptyRoomSurfaces.left.visible = camPos.x > centerX - halfW;
-  emptyRoomSurfaces.right.visible = camPos.x < centerX + halfW;
-  emptyRoomSurfaces.back.visible = camPos.z > worldMinZ;
-  emptyRoomSurfaces.front.visible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
+  for (const room of adjacentRoomList) {
+    const surfaces = room.surfaces;
+    const centerX = room.group.position.x;
+    surfaces.floor.visible = !belowFloor;
+    surfaces.ceiling.visible = !aboveCeiling;
+    surfaces.left.visible = camPos.x > centerX - halfW;
+    surfaces.right.visible = camPos.x < centerX + halfW;
+    surfaces.back.visible = backVisible;
+    surfaces.front.visible = frontVisible;
   }
   // 視点に近い面だけを外し、反対側の床や天井は残す。
   roomSurfaces.floor.visible = !belowFloor;
@@ -265,7 +268,8 @@ export function updateCamera(dt) {
   roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? getAdjacentRoomX() : 0, 6, dt);
   cameraHalfWidth = THREE.MathUtils.damp(cameraHalfWidth, corridor ? halfCorrL : halfW, 6, dt);
   cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
-  if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
+  // モニターを見ている間はアバターを隠す（openMonitor の指定を毎フレーム上書きしない）
+  if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST && !monitorOpen;
   // しゃがんで腰を落とした分だけ、目の高さも下げる
   const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y - proneFloorLift) : 0;
   const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);

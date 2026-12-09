@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { entranceDoor, entranceHandle, rackDoor, rackHandle, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
 import { adjacentRooms } from '../structure/corridor.js';
 import { avatarHeight } from '../avatar-loader.js';
-import { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, halfCorrL, emptyRoomX, doorCenterX } from '../structure/layout.js';
+import { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, halfCorrL, doorCenterX } from '../structure/layout.js';
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
 import { playerGroup } from './scene.js';
 import { camYaw, viewMode } from './camera.js';
