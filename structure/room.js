@@ -304,9 +304,10 @@ const baseMat = new THREE.MeshLambertMaterial({ color: 0x262930 });
   wallSides[side].add(m);
 });
 
+export const roomLightBarMat = lightBarMat.clone();
 // 天井蛍光灯＆カセットエアコン（部室内）
 [-2.8, 0.0, 2.8].forEach((zPos) => {
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 1.35), lightBarMat);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 1.35), roomLightBarMat);
   bar.position.set(0, ROOM_H - 0.03, zPos);
   roomGroup.add(bar);
 });
@@ -367,7 +368,10 @@ innerNotice.rotation.y = Math.PI;
 innerNotice.position.set(doorCenterX + doorWidth / 2 + 0.18, 1.48, halfD - 0.01);
 wallSides.front.add(innerNotice);
 
-addBox(0.08, 0.12, 0.02, 0xffffff, doorCenterX + doorWidth / 2 + 0.44, 1.38, halfD - 0.01, wallSides.front);
+export const roomLightSwitch = { x: doorCenterX + doorWidth / 2 + 0.44, wz: halfD - 0.01 + ROOM_Z_OFFSET };
+addBox(0.08, 0.12, 0.02, 0xffffff, roomLightSwitch.x, 1.38, halfD - 0.01, wallSides.front);
+export const roomLightSwitchMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+addBox(0.045, 0.075, 0.012, roomLightSwitchMat, roomLightSwitch.x, 1.38, halfD - 0.025, wallSides.front);
 addBox(0.07, 0.11, 0.02, 0xffffff, doorCenterX + doorWidth / 2 + 0.44, 1.18, halfD - 0.01, wallSides.front);
 addBox(0.07, 0.11, 0.02, 0xffffff, doorCenterX + doorWidth / 2 + 0.56, 1.18, halfD - 0.01, wallSides.front);
 
