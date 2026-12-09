@@ -6,7 +6,7 @@ import { readSharedItems, validateSharedItems, applySharedItems, setUiModal, uiM
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from './movement.js';
-import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, applyBodyPose, getHeadLookState, applyRemoteHeadLook, getHandTrackingState, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
+import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, applyBodyPose, getHeadLookState, applyAvatarHeadLook, getHandTrackingState, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
 import { getActiveExpression, collectMorphTargets, getFaceTrackingState, getAutoBlinkEnabled, createExpressionController } from '../avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
 import { rackDoor } from '../structure/room.js';
@@ -267,7 +267,7 @@ export function updateMultiplayer(dt) {
       const blend=active?Math.max(0,Math.min(1,t/(def.blendTime||.25),(def.duration-t)/(def.blendTime||.25))):0;
       applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor,rig:ref.rig,hands:ref.hands,height:ref.height,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:a.tuck||0,floor:a.floor,emote:{id:active?a.id:null,def:active?def:null,t,blend,params:a.params,prone}});
       ref.look??=[0,0];for(let i=0;i<2;i++)ref.look[i]=THREE.MathUtils.damp(ref.look[i],a.look?.[i]||0,12,dt);
-      applyRemoteHeadLook(ref.rig,actor,...ref.look);
+      applyAvatarHeadLook(ref.rig,actor,ref.root,ref.look[0],ref.look[1],prone);
     }
     updateRemoteExpression(ref,a,dt);
   }
