@@ -78,7 +78,7 @@ const panel = document.createElement('dialog');
 panel.className='game-dialog';
 panel.dataset.kind='multiplayer';
 panel.setAttribute('aria-label','マルチプレイ');
-panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="80"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
 const input=panel.querySelector('input'),status=panel.querySelector('[data-status]');
 const button=document.createElement('button');
@@ -162,14 +162,16 @@ function attach(c) {
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
-  leave(); host=asHost; const code=input.value.trim();
-  if(!host && !/^[a-zA-Z0-9_-]{1,80}$/.test(code)){say('招待コードを入力');return;}
-  joinCode=host?null:code;
+  leave(); host=asHost; const code=input.value.trim().toUpperCase();
+  if(!host && !/^[A-HJ-NP-Z2-9]{8}$/.test(code)){say('招待コードを入力');return;}
+  joinCode=host?null:'den-room-'+code;
   say('接続準備中');
   try {
     const {Peer}=await import('https://esm.sh/peerjs@1.5.5');
-    const p=new Peer(); peer=p;
-    p.on('open',id=>{if(peer!==p)return;if(asHost){input.value=id;say('招待コードを共有して参加を待つ');}else attach(p.connect(code,{reliable:true}));});
+    const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const roomCode=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');
+    const p=asHost?new Peer('den-room-'+roomCode):new Peer(); peer=p;
+    p.on('open',id=>{if(peer!==p)return;if(asHost){input.value=roomCode;say('招待コードを共有して参加を待つ');}else attach(p.connect(joinCode,{reliable:true}));});
     p.on('call',c=>{if(peer!==p||c.metadata?.kind!=='screen'){c.close();return;} const accept=()=>{if(peer!==p||!members.has(c.peer)||incoming.has(c.peer)){c.close();return;}bindCall(c,incoming);c.answer();}; if(members.has(c.peer))accept();else setTimeout(accept,1200);});
     p.on('connection',c=>{if(peer!==p||!asHost)c.close();else attach(c);});
     p.on('disconnected',()=>{if(peer!==p)return;if(asHost){try{p.reconnect();}catch{}}else scheduleReconnect();});
