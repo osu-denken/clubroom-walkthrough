@@ -1,4 +1,3 @@
-import { createExpressionController } from './js/avatar-expression.js';
 // アバターの読み込み（VRM / GLB / FBX / MMD / ZIP / UnityPackage）と、表示中のアバターの状態。
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
@@ -1257,7 +1256,6 @@ let activeExpression = null;
 const faceTrackingWeights = new Map();
 
 function collectExpressions(root, vrmInstance, fileName = '') {
-  localExpressionController=null;
   expressionTargets = new Map();
   faceTrackingWeights.clear();
   activeExpression = null;
@@ -1317,10 +1315,11 @@ export function setFaceTrackingWeights(weights) {
 
 
 // 表情を滑らかに切り替える（毎フレーム呼ぶ）
-let localExpressionController=null;
-export function updateExpression(dt){
-  if(!localExpressionController)localExpressionController=createExpressionController(expressionTargets,expressionVrm);
-  localExpressionController.update(dt,{expression:activeExpression,face:Object.fromEntries(faceTrackingWeights),blink:autoBlinkEnabled});
+export function getLocalExpressionBindings(){
+  return {targets:expressionTargets,vrm:expressionVrm};
+}
+export function getLocalExpressionInput(){
+  return {expression:activeExpression,face:Object.fromEntries(faceTrackingWeights),blink:autoBlinkEnabled};
 }
 
 // ==========================================
