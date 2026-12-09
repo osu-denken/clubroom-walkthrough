@@ -161,6 +161,17 @@ let clothMaterialTargets = [];
 const AVATAR_PART_NAME_RE =
   /hat|cap|helmet|headwear|hood|glasses|sunglasses|mask|earring|accessor|ribbon|bow|hairpin|crown|wing|tail|horn|halo|backpack|bag|scarf|coat|jacket|cape|skirt|dress|shoe|boot|glove|sock|outfit|clothing|帽子|眼鏡|メガネ|めがね|マスク|耳飾|ピアス|アクセ|リボン|髪飾|王冠|翼|羽|しっぽ|尻尾|角|バッグ|鞄|マフラー|コート|ジャケット|ケープ|スカート|ドレス|靴|ブーツ|手袋|靴下|衣装/i;
 
+// マルチプレイの共有で、パーツの表示状態を送るために使用する
+export function avatarPartTargets() {
+  return avatarParts.map((part) => part.target);
+}
+export function hiddenAvatarParts() {
+  const hidden = [];
+  avatarParts.forEach((part, index) => {
+    if (!part.target.visible) hidden.push(index);
+  });
+  return hidden;
+}
 export function availableAvatarParts() {
   return avatarParts.map(({ target, label }, index) => ({ index, label, visible: target.visible }));
 }

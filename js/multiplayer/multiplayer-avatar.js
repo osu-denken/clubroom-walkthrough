@@ -1,6 +1,6 @@
 import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from '../avatar/avatar-material.js';
 import { MToonMaterialLoaderPlugin } from '@pixiv/three-vrm';
-import { annotateSharedVrm } from '../avatar/avatar-loader.js';
+import { annotateSharedVrm, avatarPartTargets } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -38,6 +38,19 @@ export async function encodeAvatar(root, quality = 'original', onProgress = () =
   }
   try {
     annotateSharedVrm(root, model);
+    // 着せ替えパーツは、隠している物も含めてすべて書き出し、番号を付ける。表示状態は状態の送信で同期する
+    const sourceNodes = [];
+    const modelNodes = [];
+    root.traverse((o) => sourceNodes.push(o));
+    model.traverse((o) => modelNodes.push(o));
+    if (sourceNodes.length === modelNodes.length) {
+      avatarPartTargets().forEach((target, index) => {
+        const node = modelNodes[sourceNodes.indexOf(target)];
+        if (!node) return;
+        node.visible = true;
+        node.userData.sharedPart = index;
+      });
+    }
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = false;
