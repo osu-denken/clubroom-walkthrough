@@ -117,7 +117,7 @@ function refreshConnectionUi(){const active=starting||!!peer;for(const key of ['
 const say = s => { status.textContent = s;refreshConnectionUi(); };
 refreshConnectionUi();
 panel.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);say('招待コードをコピーした');}catch{input.select();}};
-function releaseAvatar(id) { if(pending.has(id)&&peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:pending.get(id)});avatarUploads.delete(id);clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
+function releaseAvatar(id) { if(pending.has(id)&&peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:pending.get(id)});const upload=avatarUploads.get(id);if(upload)cancelUpload(id,upload.hash);for(let i=uploadQueue.length-1;i>=0;i--)if(uploadQueue[i].id===id)uploadQueue.splice(i,1);clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
 function remove(id) {
   releaseAvatar(id);
   const r = remotes.get(id);
@@ -288,7 +288,7 @@ function requestAvatar(id){
   if(!receiveAvatars||pending.has(id))return;
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
   pending.set(id,o.hash);
-  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)&&!transfers.has(id+':'+o.hash))pending.delete(id);},65000);
+  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)&&!transfers.has(id+':'+o.hash)){pending.delete(id);if(peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:o.hash});}},65000);
   if(pool.entries.has(o.hash)){installAvatar(id,o.hash).catch(()=>{pending.delete(id);});return;}
   routeAvatar({type:'avatar-request',id:peer.id,to:id,hash:o.hash});
 }
@@ -315,11 +315,12 @@ async function handleAvatar(c,m){
   if(m.type==='avatar-cancel'){cancelUpload(m.id,m.hash);return;}
   if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
     if(avatarUploads.has(m.id)||uploadQueue.some(j=>j.id===m.id))return;
-    if(avatarUploads.size>=MAX_UPLOADS){uploadQueue.push({id:m.id,hash:m.hash});return;}
+    if(avatarUploads.size>=MAX_UPLOADS){uploadQueue.push({id:m.id,hash:m.hash});routeAvatar({type:'avatar-wait',id:peer.id,to:m.id,hash:m.hash});return;}
     await startUpload(m.id,m.hash);return;
   }
   if(m.type==='avatar-ack'&&localAvatar?.hash===m.hash){avatarProgress(m.ok?'相手側でアバター読み込み完了':'相手側でアバター読み込み失敗');return;}
   if(pending.get(m.id)!==m.hash)return;
+  if(m.type==='avatar-wait'){avatarProgress('アバター送信待ち');return;}
   const k=transferKey(m);
   if(m.type==='avatar-begin'){
     if(!receiveAvatars||!Number.isInteger(m.size)||m.size<20||m.size>MAX_AVATAR_BYTES+16||transfers.has(k))return;
