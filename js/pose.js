@@ -695,20 +695,6 @@ export function setTrackedHeadPose(pose) {
 export function updateHeadLook(dt) {
   const rig = riggedBones;
   if (!rig || !rig.head) return;
-  const parts = [rig.neck, rig.head].filter(Boolean);
-  parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
-  if (proneBlend > 0) {
-    const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
-    const torsoTilt = currentAvatarRoot?.rotation.x ?? 0;
-    const correction = (8 * DEG - torsoTilt) * proneAmt;
-    playerGroup.getWorldQuaternion(headTmp.body);
-    headTmp.axis.set(1, 0, 0).applyQuaternion(headTmp.body);
-    for (const part of parts) {
-      const share = parts.length === 1 ? 1 : part === rig.neck ? 0.45 : 0.55;
-      headTmp.q.setFromAxisAngle(headTmp.axis, correction * share);
-      rotateBoneWorld(part.bone, headTmp.q);
-    }
-  }
   // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
   const target =
@@ -746,18 +732,7 @@ export function updateHeadLook(dt) {
   const focus = emoteState.id === 'swing' ? 1 : 1 - sprintBlend * walkBlend;
   headLook.yaw = THREE.MathUtils.damp(headLook.yaw, yaw * focus, 8, dt);
   headLook.pitch = THREE.MathUtils.damp(headLook.pitch, pitch * focus, 8, dt);
-  if (Math.abs(headLook.yaw) < 1e-4 && Math.abs(headLook.pitch) < 1e-4) return;
-  // 首と頭で分けて回す（首 4 割、頭 6 割）
-  playerGroup.getWorldQuaternion(headTmp.body);
-  parts.forEach((p) => {
-    const share = parts.length === 2 ? (p === rig.neck ? 0.4 : 0.6) : 1;
-    headTmp.axis.set(0, 1, 0).applyQuaternion(headTmp.body);
-    headTmp.q.setFromAxisAngle(headTmp.axis, headLook.yaw * share);
-    rotateBoneWorld(p.bone, headTmp.q);
-    headTmp.axis.set(1, 0, 0).applyQuaternion(headTmp.body);
-    headTmp.q.setFromAxisAngle(headTmp.axis, headLook.pitch * share);
-    rotateBoneWorld(p.bone, headTmp.q);
-  });
+  applyAvatarHeadLook(rig,playerGroup,currentAvatarRoot,headLook.yaw,headLook.pitch,proneBlend);
 }
 
 export let walkCycle = 0; // 歩行の位相（ラジアン）
@@ -786,9 +761,31 @@ export function advanceGait(dt, speed) {
 }
 
 export function getHeadLookState(){return {yaw:headLook.yaw,pitch:headLook.pitch};}
-export function applyRemoteHeadLook(rig,actor,yaw,pitch){
-  const parts=[rig?.neck,rig?.head].filter(Boolean);actor.getWorldQuaternion(headTmp.body);
-  for(const p of parts){p.bone.quaternion.copy(p.baseQuat);const share=parts.length===1?1:p===rig.neck?0.4:0.6;headTmp.axis.set(0,1,0).applyQuaternion(headTmp.body);headTmp.q.setFromAxisAngle(headTmp.axis,yaw*share);rotateBoneWorld(p.bone,headTmp.q);headTmp.axis.set(1,0,0).applyQuaternion(headTmp.body);headTmp.q.setFromAxisAngle(headTmp.axis,pitch*share);rotateBoneWorld(p.bone,headTmp.q);}
+export function applyAvatarHeadLook(rig,actor,root,yaw,pitch,prone=0){
+  if(!rig?.head)return;
+  const parts = [rig.neck, rig.head].filter(Boolean);
+  parts.forEach((p) => p.bone.quaternion.copy(p.baseQuat));
+  if (prone > 0) {
+    const proneAmt = THREE.MathUtils.smoothstep(prone, 0, 1);
+    const torsoTilt = root?.rotation.x ?? 0;
+    const correction = (8 * DEG - torsoTilt) * proneAmt;
+    actor.getWorldQuaternion(headTmp.body);
+    headTmp.axis.set(1, 0, 0).applyQuaternion(headTmp.body);
+    for (const part of parts) {
+      const share = parts.length === 1 ? 1 : part === rig.neck ? 0.45 : 0.55;
+      headTmp.q.setFromAxisAngle(headTmp.axis, correction * share);
+      rotateBoneWorld(part.bone, headTmp.q);
+    }
+  }
+
+  actor.getWorldQuaternion(headTmp.body);
+  for(const p of parts){
+    const share=parts.length===1?1:p===rig.neck ? .4 : .6;
+    headTmp.axis.set(0,1,0).applyQuaternion(headTmp.body);
+    headTmp.q.setFromAxisAngle(headTmp.axis,yaw*share);rotateBoneWorld(p.bone,headTmp.q);
+    headTmp.axis.set(1,0,0).applyQuaternion(headTmp.body);
+    headTmp.q.setFromAxisAngle(headTmp.axis,pitch*share);rotateBoneWorld(p.bone,headTmp.q);
+  }
 }
 
 export function getHandTrackingState(){return Object.fromEntries(trackedHandSides.filter(side=>trackedHands[side].targetWeight>0).map(side=>{const h=trackedHands[side];return [side,[h.targetX,h.targetY,h.targetZ].map(v=>Math.round(v*1000)/1000)];}));}
