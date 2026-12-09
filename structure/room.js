@@ -1006,5 +1006,11 @@ Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));
 mergeStaticMeshes(
   roomGroup,
-  new Set([...Object.values(wallSides), rackDoor, fanRotor, ...Object.values(fridgeDoors), ...Array.from(movableFurniture.values(), (f) => f.group)])
+  new Set([
+    ...Object.values(wallSides),
+    rackDoor,
+    fanRotor,
+    ...Object.values(fridgeDoors),
+    ...Array.from(movableFurniture.values(), (f) => f.group)
+  ])
 );

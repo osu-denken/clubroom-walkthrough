@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seats } from '../../structure/room.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
-import { wrapAngle } from '../core/util.js';
+import { showToast, wrapAngle } from '../core/util.js';
 import { distToPlayer, playerGroup } from '../core/scene.js';
 import { WALK_SPEED, isInCorridor, isProne, isUsingDoor, jump, leaveProne, resolveCollisions } from './movement.js';
 import { SIT_POSE, advanceGait } from '../avatar/pose.js';
@@ -25,11 +25,22 @@ const SIT_FRONT = 0.42; // 椅子の前で振り向く位置（座面中心か�
 const SIT_DURATION = 0.9;
 const RISE_DURATION = 0.75;
 
+// ほかの参加者が座っている椅子かどうか。マルチプレイの接続中に multiplayer.js が設定する
+let isSeatOccupied = () => false;
+export function setSeatOccupiedCheck(check) {
+  isSeatOccupied = check;
+}
+let occupiedNoticeShown = false;
 function nearestSeat() {
   let best = null;
   let bestD = SIT_RANGE;
+  occupiedNoticeShown = false;
   for (const seat of seats) {
     const d = distToPlayer(seat);
+    if (d < bestD && isSeatOccupied(seat)) {
+      occupiedNoticeShown = true;
+      continue;
+    }
     if (d < bestD) {
       bestD = d;
       best = seat;
@@ -74,6 +85,10 @@ export function sitOnFloor({ faceYaw = playerGroup.rotation.y, back = 0.08 } = {
 }
 export function sitDown(seat) {
   if (jump.active || isProne() || isUsingDoor() || isInCorridor() || playerGroup.position.y > 0) return;
+  if (isSeatOccupied(seat)) {
+    showToast('この椅子にはほかの参加者が座っています');
+    return;
+  }
   sitState.active = true;
   sitState.phase = 'approach';
   sitState.seat = seat;
@@ -107,6 +122,7 @@ export function toggleSitKey() {
   }
   const seat = isProne() || isInCorridor() ? null : nearestSeat();
   if (seat) sitDown(seat);
+  else if (occupiedNoticeShown) showToast('この椅子にはほかの参加者が座っています');
   else sitOnFloor();
 }
 // 座るキーでは、その場の床に座る（座っていれば立つ）。

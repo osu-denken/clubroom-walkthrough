@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
 import { corridorGroup, adjacentRooms } from './structure/corridor.js';
+import * as roomModule from './structure/room.js';
+import * as corridorModule from './structure/corridor.js';
+import { collectReferencedObjects, mergeStaticMeshes } from './js/core/static-batch.js';
 import './js/core/util.js';
 import './js/core/achievement.js';
 import './js/core/debug-log.js';
@@ -134,11 +137,16 @@ function animate() {
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
 const adjacentRoomEntries = Object.entries(adjacentRooms);
 const movingParts = new Set([entranceDoor, rackDoor, fanRotor, ...adjacentRoomEntries.map(([, r]) => r.door)]);
-for (const group of [roomGroup, entranceGroup, corridorGroup, ...adjacentRoomEntries.map(([, r]) => r.group)]) {
+const staticGroups = [roomGroup, entranceGroup, corridorGroup, ...adjacentRoomEntries.map(([, r]) => r.group)];
+for (const group of staticGroups) {
   group.updateMatrixWorld(true);
   group.traverse((obj) => {
     obj.matrixAutoUpdate = movingParts.has(obj);
   });
+}
+// 什器のメッシュを同じマテリアルごとにまとめ、描画呼び出しを減らす（?nobatch で無効にできる）
+if (!new URLSearchParams(location.search).has('nobatch')) {
+  mergeStaticMeshes(staticGroups, collectReferencedObjects([roomModule, corridorModule]));
 }
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る

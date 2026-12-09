@@ -13,7 +13,7 @@ import {
   hideInspect
 } from '../room/interact.js';
 import { pcBuild } from '../room/pc-station.js';
-import { sitState } from '../player/sitting.js';
+import { sitState, setSeatOccupiedCheck } from '../player/sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from '../player/movement.js';
 import {
   walkBlend,
@@ -110,6 +110,14 @@ let encodingAvatar = false,
 let syncInitialized = false;
 export function initMultiplayer() {
   if (syncInitialized) return;
+  // ほかの参加者が座っている椅子には座らない（腰を下ろした参加者が、座面の近くにいるか）
+  setSeatOccupiedCheck((seat) => {
+    for (const r of remotes.values()) {
+      const sit = r.renderPose?.[0] ?? r.pose?.[0] ?? 0;
+      if (sit > 0.3 && Math.hypot(r.mesh.position.x - seat.x, r.mesh.position.z - seat.wz) < 0.45) return true;
+    }
+    return false;
+  });
   stateSync.register(
     'room.7.light',
     booleanField(
