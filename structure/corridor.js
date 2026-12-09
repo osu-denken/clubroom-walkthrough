@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROOM_H, doorCenterX, doorWidth, doorHeight, CORRIDOR_WIDTH_Z, CORRIDOR_LENGTH_X, halfCorrL, corrNorthZ, corrSouthZ, halfW, halfD, emptyRoomX } from './layout.js';
+import { ROOM_H, doorCenterX, doorWidth, doorHeight, CORRIDOR_WIDTH_Z, CORRIDOR_LENGTH_X, halfCorrL, corrNorthZ, corrSouthZ, halfW, halfD, emptyRoomX, doorHingeX, doorSeamX, doorPivotZ, CORRIDOR_WALL_THICKNESS } from './layout.js';
 import { addBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
 
 export const corridorGroup = new THREE.Group();
@@ -21,7 +21,7 @@ const corridorFloorTex = makeCanvasTexture(
 );
 
 // 部室8プレート（廊下壁）
-const roomPlateTex = makeCanvasTexture(256, 128, (ctx, w, h) => {
+const makeRoomPlate = (number, name) => makeCanvasTexture(256, 128, (ctx, w, h) => {
   ctx.fillStyle = '#1e293b';
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#1d4ed8';
@@ -29,14 +29,16 @@ const roomPlateTex = makeCanvasTexture(256, 128, (ctx, w, h) => {
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 24px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('部室 8', w / 2, 38);
+  ctx.fillText('部室 ' + number, w / 2, 38);
   ctx.fillStyle = '#f1f5f9';
   ctx.fillRect(12, 62, w - 24, 52);
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('電子計算研究部', w / 2, 96);
+  ctx.fillText(name, w / 2, 96);
 });
 
+const roomPlateTex = makeRoomPlate(8, '電子計算研究部');
+const emptyPlateTex = makeRoomPlate(9, '電研自治会');
 const corrCenterZ = (corrNorthZ + corrSouthZ) / 2;
 
 const corridorFloor = new THREE.Mesh(
@@ -119,6 +121,10 @@ const plateMesh = new THREE.Mesh(
 );
 plateMesh.position.set(doorCenterX - doorWidth / 2 - 0.26, 1.54, corrNorthZ + 0.008);
 corridorGroup.add(plateMesh);
+const emptyPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE.MeshBasicMaterial({ map: emptyPlateTex }));
+emptyPlate.position.copy(plateMesh.position);
+emptyPlate.position.x += emptyRoomX;
+corridorGroup.add(emptyPlate);
 
 // 廊下並びの他部室ドア＆向かい側ドア
 [-5.2].forEach((dx) => {
@@ -150,9 +156,26 @@ const rightWidth = halfW - doorCenterX - doorWidth / 2;
 addBox(leftWidth, ROOM_H, 0.14, wallMat, -halfW + leftWidth / 2, ROOM_H / 2, halfD + 0.07, front);
 addBox(rightWidth, ROOM_H, 0.14, wallMat, halfW - rightWidth / 2, ROOM_H / 2, halfD + 0.07, front);
 addBox(doorWidth, ROOM_H - doorHeight, 0.14, wallMat, doorCenterX, (ROOM_H + doorHeight) / 2, halfD + 0.07, front);
+// 部室8と同じ親子扉（掲示物を除く）
+const frameMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+for (const x of [doorCenterX - doorWidth / 2, doorCenterX + doorWidth / 2]) {
+  addBox(0.04, doorHeight + 0.02, CORRIDOR_WALL_THICKNESS + 0.006, frameMat, x, (doorHeight + 0.02) / 2, doorPivotZ, front);
+}
+addBox(doorWidth - 0.04, 0.04, CORRIDOR_WALL_THICKNESS + 0.006, frameMat, doorCenterX, doorHeight, doorPivotZ, front);
+addBox(doorWidth, 0.018, CORRIDOR_WALL_THICKNESS, 0x64748b, doorCenterX, -0.007, doorPivotZ, front);
+const doorGap = 0.012;
+const leafWidth = doorHingeX - doorSeamX - doorGap / 2;
+const fixedWidth = doorSeamX - (doorCenterX - doorWidth / 2 + 0.032) - doorGap / 2;
+const fixedDoor = new THREE.Group();
+fixedDoor.position.set(doorSeamX - doorGap / 2 - fixedWidth / 2, 0, doorPivotZ);
+front.add(fixedDoor);
+addBox(fixedWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, 0, doorHeight / 2, 0, fixedDoor);
 export const emptyDoor = new THREE.Group();
-emptyDoor.position.set(doorCenterX + doorWidth / 2, 0, halfD + 0.07);
+emptyDoor.position.set(doorHingeX, 0, doorPivotZ);
 front.add(emptyDoor);
-addBox(doorWidth, doorHeight, 0.05, 0xe2e8f0, -doorWidth / 2, doorHeight / 2, 0, emptyDoor);
-export const emptyDoorHandle = addBox(0.06, 0.14, 0.12, 0x334155, -doorWidth + 0.12, 0.98, 0, emptyDoor);
+addBox(leafWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, -leafWidth / 2, doorHeight / 2, 0, emptyDoor);
+addBox(0.11, 1.48, 0.06, 0xcbd5e1, 0.24 - leafWidth, 1.15, 0, emptyDoor);
+export const emptyDoorHandle = addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, emptyDoor);
+addBox(0.07, 0.13, 0.05, 0x1e293b, 0.09 - leafWidth, 0.84, 0.045, emptyDoor);
+addBox(0.28, 0.07, 0.07, 0x475569, -0.18, 2.02, -0.05, emptyDoor);
 for (const z of [-2.8, 0, 2.8]) addBox(0.18, 0.05, 1.35, lightBarMat, 0, ROOM_H - 0.03, z, emptyRoomGroup);
