@@ -48,4 +48,5 @@ export class AvatarController {
     this.springs?.update(Math.min(dt,.05));
   }
 }
-export const localAvatarController=new AvatarController({local:true});
+let localAvatarController=null;
+export function getLocalAvatarController(){return localAvatarController??=new AvatarController({local:true});}
