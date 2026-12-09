@@ -1265,6 +1265,7 @@ const faceTrackingWeights = new Map();
 const smoothedFaceTrackingWeights = new Map();
 
 function collectExpressions(root, vrmInstance, fileName = '') {
+  localExpressionController=null;
   expressionTargets = new Map();
   expressionWeights.clear();
   faceTrackingWeights.clear();
@@ -1357,40 +1358,36 @@ function updateAutoBlink(dt) {
 }
 
 // 表情を滑らかに切り替える（毎フレーム呼ぶ）
-export function updateExpression(dt) {
-  if (expressionTargets.size === 0) return;
-  const automaticBlink = updateAutoBlink(dt);
-  // 同じシェイプキーを複数の表情が使う場合は、大きいほうの重みを使う
-  const values = new Map();
-  expressionTargets.forEach((targets, id) => {
-    const manualWeight = THREE.MathUtils.damp(
-      expressionWeights.get(id) || 0,
-      id === activeExpression ? 1 : 0,
-      EXPRESSION_FADE,
-      dt
-    );
-    expressionWeights.set(id, manualWeight);
-    const trackedWeight = THREE.MathUtils.damp(
-      smoothedFaceTrackingWeights.get(id) || 0,
-      faceTrackingWeights.get(id) || 0,
-      id === 'blink' ? 35 : 12,
-      dt
-    );
-    smoothedFaceTrackingWeights.set(id, trackedWeight);
-    const w = Math.max(manualWeight, trackedWeight, id === 'blink' ? automaticBlink : 0);
-    if (typeof targets === 'string') {
-      expressionVrm.expressionManager.setValue(targets, w);
-      return;
-    }
-    targets.forEach((t) => {
-      const key = `${t.mesh.uuid}:${t.index}`;
-      const v = t.base + (1 - t.base) * w;
-      if (!values.has(key) || values.get(key).v < v) values.set(key, { t, v });
+export function createExpressionController(targets,vrm=null){
+  const manual=new Map(),tracked=new Map();
+  let delay=nextAutoBlinkDelay(),elapsed=null;
+  return {update(dt,{expression=null,face={},blink=true}={}){
+    let automatic=0;
+    if(blink&&targets.has('blink')){
+      if(elapsed===null){delay-=dt;if(delay<=0)elapsed=0;}
+      if(elapsed!==null){
+        elapsed+=dt;
+        if(elapsed<AUTO_BLINK_CLOSE_SECONDS)automatic=THREE.MathUtils.smoothstep(elapsed/AUTO_BLINK_CLOSE_SECONDS,0,1);
+        else if(elapsed<AUTO_BLINK_CLOSE_SECONDS+AUTO_BLINK_OPEN_SECONDS)automatic=1-THREE.MathUtils.smoothstep((elapsed-AUTO_BLINK_CLOSE_SECONDS)/AUTO_BLINK_OPEN_SECONDS,0,1);
+        else{elapsed=null;delay=nextAutoBlinkDelay();}
+      }
+    }else{elapsed=null;}
+    const values=new Map();
+    targets.forEach((bindings,id)=>{
+      const mw=THREE.MathUtils.damp(manual.get(id)||0,id===expression?1:0,EXPRESSION_FADE,dt);
+      const tw=THREE.MathUtils.damp(tracked.get(id)||0,Object.hasOwn(face,id)?face[id]:0,id==='blink'?35:12,dt);
+      manual.set(id,mw);tracked.set(id,tw);
+      const w=Math.max(mw,tw,id==='blink'?automatic:0);
+      if(typeof bindings==='string'){vrm?.expressionManager.setValue(bindings,w);return;}
+      for(const t of bindings){const key=t.mesh.uuid+':'+t.index,v=t.base+(1-t.base)*w*(t.weight??1);if(!values.has(key)||values.get(key).v<v)values.set(key,{t,v});}
     });
-  });
-  values.forEach(({ t, v }) => {
-    t.mesh.morphTargetInfluences[t.index] = v;
-  });
+    for(const {t,v} of values.values())t.mesh.morphTargetInfluences[t.index]=v;
+  }};
+}
+let localExpressionController=null;
+export function updateExpression(dt){
+  if(!localExpressionController)localExpressionController=createExpressionController(expressionTargets,expressionVrm);
+  localExpressionController.update(dt,{expression:activeExpression,face:Object.fromEntries(faceTrackingWeights),blink:autoBlinkEnabled});
 }
 
 // ==========================================
