@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyBodyPose, applyAvatarHeadLook, updateHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
+import { applyBodyPose, getLocalPoseContext, applyAvatarHeadLook, updateHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
 import { createExpressionController } from './avatar-expression.js';
 import { collectMorphTargets, updateExpression } from '../avatar-loader.js';
 
@@ -11,7 +11,7 @@ export class AvatarController {
   }
   update(dt,{pose,action={},actionAge=0}={}){
     if(this.local){
-      if(pose){const [sit,,,,walk,run,sprint,phase]=pose;applyBodyPose(phase,walk,run,sprint,sit,dt);}
+      if(pose){const [sit,,,,walk,run,sprint,phase]=pose;applyBodyPose(phase,walk,run,sprint,sit,dt,getLocalPoseContext());}
       updateHeadLook(dt);updateExpression(dt);return;
     }
     if(this.rig&&pose){
