@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm, updateExpression } from './avatar-loader.js';
-import { entranceDoor, entranceGroup, rackDoor, roomGroup } from './structure/room.js';
+import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
 import { corridorGroup } from './structure/corridor.js';
 import './js/util.js';
 import './js/achievement.js';
@@ -55,6 +55,7 @@ function animate() {
   setFrameDt(dt);
 
   updateDoors(dt);
+  updateFan(dt);
   updateCrouchJump(dt);
   const isMoving = updatePlayerMovement(dt, readMoveInput());
   const walkingToSeat = updateSitting(dt, isMoving);
@@ -104,7 +105,7 @@ function animate() {
 for (const group of [roomGroup, entranceGroup, corridorGroup]) {
   group.updateMatrixWorld(true);
   group.traverse((obj) => {
-    obj.matrixAutoUpdate = obj === entranceDoor || obj === rackDoor;
+    obj.matrixAutoUpdate = obj === entranceDoor || obj === rackDoor || obj === fanRotor;
   });
 }
 
