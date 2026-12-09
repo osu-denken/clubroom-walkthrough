@@ -7,7 +7,7 @@ import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from '../player/mo
 import { playFootstep } from '../core/audio.js';
 import { currentHipY, sitState } from '../player/sitting.js';
 import { inspecting } from '../room/interact.js';
-import { getFurnitureCarry, CARRY_DISTANCE, CARRY_LIFT } from '../room/furniture.js';
+import { getFurnitureCarry, sampleFurnitureCarry } from '../room/furniture.js';
 
 // ==========================================
 // 6. 歩行・着座
@@ -138,6 +138,8 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
   const sit = context.floor ? SIT_POSE.floor : SIT_POSE.chair;
   // エモートでしゃがむときは、股関節と膝を曲げて腰を落とす
   const body = emoteBody(emote);
+  const carryPose=sampleFurnitureCarry(context.carry,actor.position,actor.rotation.y);
+  if(carryPose){body.crouch=Math.max(body.crouch,carryPose.bend);body.lean+=carryPose.bend*32*DEG;}
   // しゃがむときは腰を落として上体を少し前へ傾ける
   // 座っている間は脚を座った姿勢に保ち、エモートのしゃがむ量は上体の前傾だけにする
   body.lean += body.crouch * 25 * DEG * sitAmt;
@@ -175,7 +177,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
   setJoint(rig.leftLowerArm, proneMix(-arms.leftLower, -45 - 10 * crawlSwing));
   setJoint(rig.rightLowerArm, proneMix(-arms.rightLower, -45 + 10 * crawlSwing));
   // 指を曲げて握る（親指は浅く曲げる）。指さしでは人差し指だけ伸ばす
-  const grip = Math.max(emoteGrip(emote), context.debugGrip ? 1 : 0);
+  const grip = Math.max(emoteGrip(emote), carryPose?.weight||0, context.debugGrip ? 1 : 0);
   const pointing = emote.def && emote.def.hand === 'point';
   if (rig.rightFingers) {
     rig.rightFingers.forEach((f) => setJoint(f, (pointing && f.index ? 0 : grip) * (f.thumb ? 35 : 75) * DEG));
@@ -211,17 +213,16 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
   if ((!proneAmt || emote.def?.allowProne) && !context.firstPersonSwing)
     applyEmoteAim(rig, emote, actor, !context.local);
-  if (context.carry) {
+  if (carryPose) {
+    const heading=actor.rotation.y, sin=Math.sin(heading), cos=Math.cos(heading);
     for (const side of ['left', 'right']) {
-      const upper = rig[side + 'UpperArm'],
-        lower = rig[side + 'LowerArm'],
-        hand = rig[side + 'Hand'];
+      const upper = rig[side + 'UpperArm'], lower = rig[side + 'LowerArm'], hand = rig[side + 'Hand'];
       if (!upper || !lower || !hand) continue;
-      const target = actor.localToWorld(
-        new THREE.Vector3(side === 'left' ? 0.22 : -0.22, CARRY_LIFT + 0.44, CARRY_DISTANCE - 0.21)
-      );
-      reachHand(upper.bone, lower.bone, hand, target, 1);
-      if (context.local) firstPersonHands.push(side);
+      const width=(side==='left'?1:-1)*carryPose.gripWidth;
+      const near=carryPose.radius*.45;
+      const target=new THREE.Vector3(carryPose.x+cos*width-sin*near,carryPose.y+carryPose.gripHeight,carryPose.z-sin*width-cos*near);
+      reachHand(upper.bone, lower.bone, hand, target, carryPose.weight);
+      if (context.local && carryPose.weight>0) firstPersonHands.push(side);
     }
   } else applyTrackedHandPose(rig, dt, proneAmt, context);
 }
