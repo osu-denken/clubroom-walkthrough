@@ -12,7 +12,7 @@ import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './moveme
 import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
-import { currentAvatarRoot, avatarSourceIdentity, riggedBones, defaultAvatarParts, setupNaturalPoseAndBones } from '../avatar-loader.js';
+import { currentAvatarRoot, avatarSourceIdentity, setupNaturalPoseAndBones } from '../avatar-loader.js';
 import { borrowLocalAvatar, AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET, LOW_MEMORY_AVATAR_DEVICE, COMPACT_AVATAR_LIMITS } from './multiplayer-avatar.js';
 import { AvatarController } from './avatar-controller.js';
 import { createSharedVrmRig, readSharedPoseRig } from './avatar-rig.js';
@@ -405,5 +405,4 @@ export async function flushSharedState(key){stateSync.tick();return stateSync.se
 
 
 
-function hasSharedHumanoid(root){let found=false;root.traverse(o=>{if(o.userData.sharedHumanoid)found=true;});return found;}
 function cleanEmoteParams(p){if(!p||typeof p!=='object')return null;const vec=(v,n,max)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite)?v.map(x=>Math.round(Math.max(-max,Math.min(max,x))*1000)/1000):undefined;return {low:Number.isFinite(p.low)?Math.max(0,Math.min(1,p.low)):undefined,target:vec(p.target,3,12),position:vec(p.position,3,32),facing:vec(p.facing,2,Math.PI)};}
