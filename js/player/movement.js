@@ -1,3 +1,4 @@
+import { furnitureCarryBusy, getFurnitureCarry } from '../room/furniture.js';
 import * as THREE from 'three';
 import {
   entranceDoor,
@@ -497,6 +498,7 @@ function crawl(dt, moveLen) {
 
 // プレイヤーを移動・回転させる。移動したかどうかを返す
 export function updatePlayerMovement(dt, input) {
+  if (furnitureCarryBusy()) return false;
   if (isUsingEntrance()) return moveThroughEntrance(dt);
   if (rackPhase !== 'idle') {
     if (rackPhase === 'turn') turnToDoor(dt, true);
@@ -523,7 +525,7 @@ export function updatePlayerMovement(dt, input) {
     return false;
   }
   tmpMove.divideScalar(Math.max(moveLen, 1));
-  const speed = currentMoveSpeed() * Math.min(moveLen, 1);
+  const speed = Math.min(currentMoveSpeed(), getFurnitureCarry() ? 1.6 : Infinity) * Math.min(moveLen, 1);
   playerGroup.position.addScaledVector(tmpMove, speed * dt);
   resolveCollisions(playerGroup.position, playerGroup.position.y);
 
