@@ -710,7 +710,7 @@ function fingerKind(name) {
 }
 
 // 自然なAポーズ（腕下ろし）適用＆歩行用ボーン抽出
-function setupNaturalPoseAndBones(root, vrm = null) {
+export function setupNaturalPoseAndBones(root, vrm = null) {
   root.updateMatrixWorld(true);
   const bones = [];
   root.traverse((obj) => {
