@@ -1,4 +1,3 @@
-import { animationFrame, validAnimation, applyAnimation, resetAnimation } from './multiplayer-animation.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../structure/room.js';
 import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
@@ -150,7 +149,7 @@ function leave() {
   sessionGeneration++;starting=false;
   clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;joinCode=null;
   const old = peer; peer = undefined;
-  sharedLocks.reset();stateSync.reset();sharedDisplay=null;resetAnimation();
+  sharedLocks.reset();stateSync.reset();sharedDisplay=null;
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
@@ -172,7 +171,7 @@ function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
     Math.abs(p[0]) <= 12 && p[1] >= -1 && p[1] <= 5 && Math.abs(p[2]) <= 12 && Math.abs(p[3]) <= 10000;
 }
-function receive(id,p,pose,animation,hash,full,action) {
+function receive(id,p,pose,action) {
   if (!valid(p) || id === peer?.id) return;
   let r = remotes.get(id);
   if (!r) {
@@ -183,7 +182,7 @@ function receive(id,p,pose,animation,hash,full,action) {
   }
   r.target.set(p[0],p[1]+.72,p[2]);
   r.action=action&&typeof action==='object'?{id:typeof action.id==='string'&&Object.hasOwn(EMOTES,action.id)?action.id:null,t:Number.isFinite(action.t)?Math.max(0,Math.min(10,action.t)):0,blend:Number.isFinite(action.blend)?Math.max(0,Math.min(1,action.blend)):0,floor:action.floor===true,tuck:Number.isFinite(action.tuck)?Math.max(0,Math.min(1,action.tuck)):0,expression:typeof action.expression==='string'?action.expression.slice(0,64):null,look:[0,1].map(i=>Number.isFinite(action.look?.[i])?Math.max(-1.3,Math.min(1.3,action.look[i])):0),face:Object.fromEntries(Object.entries(action.face&&typeof action.face==='object'?action.face:{}).slice(0,16).filter(([k,v])=>k.length<=32&&Number.isFinite(v)).map(([k,v])=>[k,Math.max(0,Math.min(1,v))]))}:null;if(r.action)r.action.hands=Object.fromEntries(['left','right'].filter(k=>Array.isArray(action.hands?.[k])&&action.hands[k].length===3&&action.hands[k].every(Number.isFinite)).map(k=>[k,action.hands[k].map((v,i)=>Math.max(i===2?-.5:0,Math.min(i===2?.5:1,v)))]));r.actionAt=performance.now();
-  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(hash&&hash===offers.get(id)?.hash&&validAnimation(animation)){if(full===true||r.animationHash!==hash)r.animation=new Map();if(r.animation instanceof Map){for(const [key,v] of animation){if(r.animation.has(key)||r.animation.size<256)r.animation.set(key,v);}r.animationHash=hash;}} if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
+  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 let stateSequence=0;
 function attach(c) {
@@ -191,7 +190,7 @@ function attach(c) {
   links.set(c.peer,c);
   let last=0;const sequences=new Map();
   const connectTimeout=setTimeout(()=>{if(!c.open)c.close();},12000);
-  c.on('open',()=>{if(links.get(c.peer)!==c){c.close();return;}clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;resetAnimation();say('接続中: '+links.size+' 接続');if(host){publishMembers();for(const [id,o] of offers)if(id!==c.peer)send(c,{type:'avatar-offer',id,...o});stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
+  c.on('open',()=>{if(links.get(c.peer)!==c){c.close();return;}clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;say('接続中: '+links.size+' 接続');if(host){publishMembers();for(const [id,o] of offers)if(id!==c.peer)send(c,{type:'avatar-offer',id,...o});stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if(links.get(c.peer)!==c)return;
     if(ArrayBuffer.isView(m))m=m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength);
@@ -206,11 +205,11 @@ function attach(c) {
       const sender=host?c.peer:m.id;if(typeof sender!=='string'||(!host&&!members.has(sender))||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return;
       const prev=sequences.get(sender);if(prev!==undefined&&((m.seq-prev)>>>0)>=0x80000000)return;if(prev===m.seq)return;sequences.set(sender,m.seq);
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full,m.action); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,action:remotes.get(c.peer)?.action,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
-      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full,m.action);
+      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.action); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,action:remotes.get(c.peer)?.action,animation:null,full:false},c.peer); }
+      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.action);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
-  c.on('close',()=>{clearTimeout(connectTimeout); if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);resetAnimation();scheduleReconnect();} });
+  c.on('close',()=>{clearTimeout(connectTimeout); if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);scheduleReconnect();} });
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
@@ -243,7 +242,36 @@ panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
   try{sharedLocks.tick();stateSync.tick();}catch(error){console.warn('Shared state update failed',error);}
   if(observedRoot!==currentAvatarRoot){for(const [id,ref] of avatarRefs){if(ref.localSource){ref.release();avatarRefs.delete(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}}observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
-  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){if(ref.rig&&r.pose){const [sit,crouch,deep,prone,walk,run,sprint,phase]=r.pose;ref.actor.position.copy(r.mesh.position);ref.actor.position.y-=.72;ref.actor.rotation.y=r.yaw;ref.root.position.set(0,0,0);ref.root.rotation.set(0,0,0);const a=r.action||{};updateRemoteHandTargets(ref.hands??={},a.hands);const def=EMOTES[a.id],t=(a.t||0)+Math.min(.25,(performance.now()-(r.actionAt||performance.now()))/1000);applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor:ref.actor,rig:ref.rig,hands:ref.hands,height:ref.height,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:a.tuck||0,floor:a.floor,emote:{id:a.id,def,t,blend:def&&t<def.duration?a.blend:0}});applyRemoteHeadLook(ref.rig,ref.actor,...(a.look||[0,0]));updateRemoteExpression(ref,a,dt);continue;}ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash){applyAnimation(ref,r.animation,dt);if(ref.bodyOffset){const [tilt,y,z]=ref.bodyOffset;ref.root.rotation.x=tilt*Math.PI;ref.root.position.y+=y*4;ref.root.position.x+=Math.sin(r.yaw)*z*4;ref.root.position.z+=Math.cos(r.yaw)*z*4;}ref.root.updateMatrixWorld(true);}updateRemoteExpression(ref,r.action||{},dt);}}
+  for(const r of remotes.values()){
+    r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));
+    r.mesh.rotation.y+=Math.atan2(Math.sin(r.yaw-r.mesh.rotation.y),Math.cos(r.yaw-r.mesh.rotation.y))*(1-Math.exp(-12*dt));
+    if(r.pose){
+      if(!r.renderPose)r.renderPose=r.pose.slice();
+      for(let i=0;i<7;i++)r.renderPose[i]=THREE.MathUtils.damp(r.renderPose[i],r.pose[i],15,dt);
+      const phase=r.pose[7],delta=Math.atan2(Math.sin(phase-r.renderPose[7]),Math.cos(phase-r.renderPose[7]));
+      r.renderPose[7]+=delta*(1-Math.exp(-20*dt));
+      const [sit,crouch,deep,prone]=r.renderPose;
+      r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);
+      r.mesh.rotation.x=prone*Math.PI/2;
+    }
+  }
+  for(const [id,ref] of avatarRefs){
+    const r=remotes.get(id);if(!r)continue;
+    const a=r.action||{},actor=ref.actor||ref.root;
+    actor.position.copy(r.mesh.position);actor.position.y-=.72;actor.rotation.y=r.mesh.rotation.y;
+    if(ref.rig&&r.renderPose){
+      const [sit,crouch,deep,prone,walk,run,sprint,phase]=r.renderPose;
+      ref.root.position.set(0,0,0);ref.root.rotation.set(0,0,0);
+      updateRemoteHandTargets(ref.hands??={},a.hands);
+      const def=Object.hasOwn(EMOTES,a.id)?EMOTES[a.id]:null,t=(a.t||0)+Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000);
+      const active=def&&t<def.duration;
+      const blend=active?Math.max(0,Math.min(1,t/(def.blendTime||.25),(def.duration-t)/(def.blendTime||.25))):0;
+      applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor,rig:ref.rig,hands:ref.hands,height:ref.height,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:a.tuck||0,floor:a.floor,emote:{id:active?a.id:null,def:active?def:null,t,blend}});
+      ref.look??=[0,0];for(let i=0;i<2;i++)ref.look[i]=THREE.MathUtils.damp(ref.look[i],a.look?.[i]||0,12,dt);
+      applyRemoteHeadLook(ref.rig,actor,...ref.look);
+    }
+    updateRemoteExpression(ref,a,dt);
+  }
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
@@ -346,5 +374,6 @@ window.addEventListener('multiplayer-flush-state',()=>stateSync.tick());
 export async function flushSharedState(key){stateSync.tick();return stateSync.settled(key);}
 
 function updateRemoteExpression(ref,action,dt){
-  const values=new Map();for(const [id,targets] of ref.expressions||[]){const w=THREE.MathUtils.damp(ref.expressionWeights.get(id)||0,Math.max(id===action.expression?1:0,Object.hasOwn(action.face||{},id)?action.face[id]:0),12,dt);ref.expressionWeights.set(id,w);for(const t of targets){const key=t.mesh.uuid+':'+t.index,v=t.base+(1-t.base)*w;if(!values.has(key)||values.get(key).v<v)values.set(key,{t,v});}}for(const {t,v} of values.values())t.mesh.morphTargetInfluences[t.index]=v;
+  ref.blinkClock=(ref.blinkClock??(2+Math.random()*4))-dt;let blink=0;if(ref.blinkClock<=0){const t=-ref.blinkClock;blink=Math.max(0,1-Math.abs(t-.08)/.08);if(t>=.16)ref.blinkClock=2+Math.random()*4;}
+  const values=new Map();for(const [id,targets] of ref.expressions||[]){const w=THREE.MathUtils.damp(ref.expressionWeights.get(id)||0,Math.max(id==='blink'?blink:0,id===action.expression?1:0,Object.hasOwn(action.face||{},id)?action.face[id]:0),12,dt);ref.expressionWeights.set(id,w);for(const t of targets){const key=t.mesh.uuid+':'+t.index,v=t.base+(1-t.base)*w;if(!values.has(key)||values.get(key).v<v)values.set(key,{t,v});}}for(const {t,v} of values.values())t.mesh.morphTargetInfluences[t.index]=v;
 }
