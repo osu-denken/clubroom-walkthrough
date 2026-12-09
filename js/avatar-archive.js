@@ -63,7 +63,7 @@ export async function readZipEntries(file,filter,onEntry,fflate,progress=()=>{})
 }
 
 class UnityTarReader{
-  constructor(relevant){this.relevant=relevant;this.assets=new Map();this.header=new Uint8Array(512);this.headerSize=0;this.remaining=0;this.padding=0;this.entry=null;this.done=false;}
+  constructor(relevant){this.relevant=relevant;this.assets=new Map();this.pendingPaths=new Set();this.header=new Uint8Array(512);this.headerSize=0;this.remaining=0;this.padding=0;this.entry=null;this.done=false;}
   begin(){
     const header=this.header;
     if(header.every(v=>v===0)){this.done=true;return;}
@@ -89,6 +89,7 @@ class UnityTarReader{
     if(this.entry){
       const {asset,type,parts}=this.entry;
       asset[type]=new Blob(parts);
+      if(type==='pathname')this.pendingPaths.add(asset);
       this.entry=null;
     }
   }
@@ -109,13 +110,14 @@ class UnityTarReader{
     }
   }
   async flushPaths(){
-    for(const asset of this.assets.values()){
-      if(asset.pathname&&!asset.path){
+    for(const asset of this.pendingPaths){
+      if(asset.pathname){
         asset.path=(await asset.pathname.text()).replace(/\0.*$/,'').trim();
         delete asset.pathname;
         if(!this.relevant(asset.path)){delete asset.asset;delete asset['asset.meta'];}
       }
     }
+    this.pendingPaths.clear();
   }
   async results(){
     check(!this.remaining&&!this.headerSize,'UnityPackageが途中で終了しました');
