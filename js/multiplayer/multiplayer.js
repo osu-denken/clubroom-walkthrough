@@ -1011,10 +1011,12 @@ export function updateMultiplayer(dt) {
     }
   }
   const carried = [];
+  const carriers = new Set();
   const now = performance.now();
   for (const [id, r] of remotes) {
     const carry = r.action?.carry;
     if (!carry || now - r.actionAt > 1500 || sharedLocks.owner('furniture.' + carry.id) !== id) continue;
+    carriers.add(id);
     carried.push({
       ...carry,
       position: { x: r.mesh.position.x, y: r.mesh.position.y - 0.72, z: r.mesh.position.z },
@@ -1026,7 +1028,7 @@ export function updateMultiplayer(dt) {
   for (const [id, ref] of avatarRefs) {
     const r = remotes.get(id);
     if (!r) continue;
-    const a = { ...r.action, carry: carried.some((c) => c.id === r.action?.carry?.id) ? r.action.carry : null },
+    const a = { ...r.action, carry: carriers.has(id) ? r.action.carry : null },
       actor = ref.actor || ref.root;
     actor.position.copy(r.mesh.position);
     actor.position.y -= 0.72;
