@@ -1087,7 +1087,7 @@ export function updateMultiplayer(dt) {
       heading: r.mesh.rotation.y
     });
   }
-  updateCarriedFurniture(carried);
+  updateCarriedFurniture(carried, dt);
   const updatedMaterials = new Set();
   for (const [id, ref] of avatarRefs) {
     const r = remotes.get(id);
