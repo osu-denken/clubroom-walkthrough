@@ -94,6 +94,13 @@ function buildDefaultAvatar() {
 }
 
 export let currentAvatarRoot = null;
+const avatarSources=new WeakMap();
+export async function avatarSourceIdentity(root){
+  const source=avatarSources.get(root);if(!source)return null;
+  if(!source.hash)source.hash=source.blob.arrayBuffer().then(b=>crypto.subtle.digest('SHA-256',b)).then(b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join(''));
+  const visibility=[];root.traverse(o=>{if(o.isMesh)visibility.push(o.visible?1:0);});
+  return (await source.hash)+':'+visibility.join('')+':'+clothTextureIndex;
+}
 
 export let currentVrm = null;
 export let riggedBones = null;
@@ -2412,6 +2419,7 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   }
   sw.lap('表示の準備（内訳は「表示の準備」の行）');
   sw.end();
+  if(mountCount!==mountBefore&&fileEntries.length===1&&/\.(vrm|glb)$/i.test(targetModel.name))avatarSources.set(currentAvatarRoot,{blob:targetModel.blob});
   // 表示できたアバターだけを保管する（復元時は保管済みのため不要）
   if (!restoring && mountCount !== mountBefore) {
     saveAvatarSession(fileEntries).catch((e) => console.warn('アバターの保管に失敗しました', e));
