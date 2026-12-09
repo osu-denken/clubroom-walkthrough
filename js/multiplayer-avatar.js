@@ -1,4 +1,4 @@
-import { registerMToonExporter } from './avatar-material.js';
+import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from './avatar-material.js';
 import { MToonMaterialLoaderPlugin } from '@pixiv/three-vrm';
 import { annotateSharedVrm } from '../avatar-loader.js';
 import * as THREE from 'three';
@@ -26,14 +26,16 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{},lim
     model.traverse(o=>{
       if(!o.isMesh)return;
       o.castShadow=false;o.receiveShadow=false;
+      o.userData.sharedMesh=true;o.userData.sharedRenderOrder=o.renderOrder;
       const convert=m=>{
         if(!m)return m;
         if(materials.has(m))return materials.get(m);
+        if(m.visible===false){const hidden=new THREE.MeshBasicMaterial({visible:false,transparent:true,opacity:0,depthWrite:false});hidden.name=m.name;hidden.userData={sharedMaterial:captureMaterialState(m)};temporary.add(hidden);materials.set(m,hidden);return hidden;}
         if(m.isMToonMaterial)renderOrders.set(m,o.renderOrder);
         const supported=m.isMeshStandardMaterial||m.isMeshBasicMaterial||m.isMeshPhongMaterial||m.isMeshLambertMaterial;
         const copy=supported?new m.constructor().copy(m):new THREE.MeshStandardMaterial({color:m.color?.isColor?m.color:0xffffff,map:m.map||null,transparent:!!m.transparent,opacity:m.opacity??1,alphaTest:m.alphaTest??0,side:m.side??THREE.FrontSide,roughness:1});
         if(m.isMToonMaterial){copy.metalness=0;copy.normalMap=m.normalMap;copy.normalScale.copy(m.normalScale);copy.emissive.copy(m.emissive);copy.emissiveMap=m.emissiveMap;copy.emissiveIntensity=m.emissiveIntensity;sourceMaterials.set(copy,m);}
-        copy.userData={};temporary.add(copy);materials.set(m,copy);return copy;
+        copy.userData={sharedMaterial:captureMaterialState(m)};temporary.add(copy);materials.set(m,copy);return copy;
       };
       // The MToon loader recreates outlines; do not export the duplicate outline primitive.
       const surface=Array.isArray(o.material)?o.material.filter(m=>!m?.isOutline):null;
@@ -121,7 +123,7 @@ export class AvatarPool {
         const reserved=inspectSharedAvatar(bytes);
         if(this.estimatedBytes+reserved>AVATAR_MEMORY_BUDGET)throw Error('アバターの展開前メモリ予算を超えています');
         e={refs:0,bytes:reserved,promise:null};
-        e.promise=new GLTFLoader().register(parser=>new MToonMaterialLoaderPlugin(parser)).parseAsync(bytes,'').then(g=>{const size=estimateModelBytes(g.scene);if(this.estimatedBytes-e.bytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
+        e.promise=new GLTFLoader().register(parser=>new MToonMaterialLoaderPlugin(parser)).parseAsync(bytes,'').then(g=>{restoreSharedMaterialState(g.scene);const size=estimateModelBytes(g.scene);if(this.estimatedBytes-e.bytes+size>AVATAR_MEMORY_BUDGET){dispose(g.scene);throw Error('アバターの展開メモリ予算を超えています');}e.bytes=size;return g.scene;});
         this.entries.set(hash,e);
       }
     }
