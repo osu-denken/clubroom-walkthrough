@@ -354,7 +354,7 @@ function beginBuildWork() {
   });
 }
 export function updateBuild(dt, wantsToMove) {
-  if(pcLockHeld&&buildState.phase==='none'&&!pcBuild.busy){sharedLocks.release('room.8.pc');pcLockHeld=false;}
+  if(pcLockHeld&&buildState.phase==='none'&&!pcBuild.busy){window.dispatchEvent(new Event('multiplayer-flush-state'));sharedLocks.release('room.8.pc');pcLockHeld=false;}
   if(pcLockHeld)sharedLocks.renew('room.8.pc');
   if (buildState.phase === 'seat') {
     if (!sitState.active || wantsToMove || sitState.phase === 'rise') {
