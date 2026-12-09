@@ -1,4 +1,5 @@
 import { applyBodyPose, getLocalPoseContext, getLocalHeadLookTarget, getLocalHeadLookState, updateAvatarHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
+import { createSharedExpressions, createSharedSprings } from './avatar-vrm-runtime.js';
 import { createExpressionController } from './avatar-expression.js';
 import { collectMorphTargets, getLocalExpressionBindings, getLocalExpressionInput } from '../avatar-loader.js';
 
@@ -6,7 +7,9 @@ export class AvatarController {
   constructor({root,actor=root,rig=null,height=1.6,local=false,humanoid=null}={}){
     this.root=root;this.actor=actor;this.rig=rig;this.height=height;this.local=local;
     this.humanoid=humanoid;this.hands={};this.look=local?getLocalHeadLookState():{yaw:0,pitch:0};
-    this.expression=local?null:createExpressionController(collectMorphTargets(root));
+    this.sharedExpressions=local?null:createSharedExpressions(root);
+    this.springs=local?null:createSharedSprings(root);
+    this.expression=local?null:createExpressionController(this.sharedExpressions?.targets||collectMorphTargets(root),this.sharedExpressions);
   }
   getPoseContext(action,pose,actionAge){
     if(this.local)return getLocalPoseContext();
@@ -41,6 +44,8 @@ export class AvatarController {
     const input=this.local?getLocalExpressionInput():{expression:action.expression,face:action.face||{},blink:action.blink!==false};
     this.expression.update(dt,input);
     this.humanoid?.update();
+    this.sharedExpressions?.expressionManager.update();
+    this.springs?.update(Math.min(dt,.05));
   }
 }
 export const localAvatarController=new AvatarController({local:true});
