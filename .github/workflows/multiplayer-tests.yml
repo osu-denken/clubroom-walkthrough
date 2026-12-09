@@ -11,3 +11,16 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.mjs
+      - run: git ls-files -z '*.js' | xargs -0 -n 1 node --check
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/room-server.log 2>&1 &
+          node tests/browser-smoke.mjs
