@@ -91,6 +91,7 @@ const controls = {
   prone: ['KeyZ', 'うつ伏せ・起きる'],
   inventory: ['KeyE', 'インベントリ'],
   carry: ['KeyG', '家具を持つ・置く'],
+  chat: ['KeyT', 'チャット'],
   menu: ['KeyR', 'アクションメニュー'],
   help: ['KeyH', '操作ガイド'],
   cycleView: ['KeyV', '視点切替'],
@@ -724,6 +725,8 @@ const KEY_ACTIONS = {
   brow: toggleBrowOverlay,
   inventory: toggleInventory,
   carry: toggleFurnitureCarry,
+  // multiplayer.js がマルチのパネルを開き、チャットの入力欄へ移る
+  chat: () => window.dispatchEvent(new CustomEvent('open-chat')),
   sit: toggleFloorSit,
   crouch: toggleDeepCrouch
 };

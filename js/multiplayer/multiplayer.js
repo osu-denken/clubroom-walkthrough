@@ -542,6 +542,11 @@ button.onclick = () => {
   panel.showModal();
 };
 panel.addEventListener('close', () => setUiModal(false));
+// チャットのキーで、パネルを開いてチャットの入力欄へ移る
+window.addEventListener('open-chat', () => {
+  if (!panel.open) button.onclick();
+  if (panel.open) chatInput.focus();
+});
 panel.querySelector('[data-close]').onclick = () => panel.close();
 let starting = false,
   sessionGeneration = 0;
