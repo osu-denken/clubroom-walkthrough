@@ -8,6 +8,7 @@ import {
   validateFurniture,
   getFurnitureCarry,
   validateFurnitureCarry,
+  advanceRemoteCarry,
   updateCarriedFurniture,
   cancelFurnitureCarry
 } from '../room/furniture.js';
@@ -1081,8 +1082,9 @@ export function updateMultiplayer(dt) {
     const carry = r.action?.carry;
     if (!carry || now - r.actionAt > 1500 || sharedLocks.owner('furniture.' + carry.id) !== id) continue;
     carriers.add(id);
+    r.renderCarry = advanceRemoteCarry(carry, (now - r.actionAt) / 1000);
     carried.push({
-      ...carry,
+      ...r.renderCarry,
       position: { x: r.mesh.position.x, y: r.mesh.position.y - 0.72, z: r.mesh.position.z },
       heading: r.mesh.rotation.y
     });
@@ -1092,7 +1094,7 @@ export function updateMultiplayer(dt) {
   for (const [id, ref] of avatarRefs) {
     const r = remotes.get(id);
     if (!r) continue;
-    const a = { ...r.action, carry: carriers.has(id) ? r.action.carry : null },
+    const a = { ...r.action, carry: carriers.has(id) ? r.renderCarry : null },
       actor = ref.actor || ref.root;
     const clothKey = (a.cloth || []).join(',');
     if (ref.clothTargets?.size && ref.clothKey !== clothKey) {
