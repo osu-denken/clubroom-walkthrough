@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../structure/room.js';
-import { corridorGroup } from '../structure/corridor.js';
+import { corridorGroup, emptyRoomGroup } from '../structure/corridor.js';
 import { initAvatarLoader } from '../avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
 import { debugLog } from './debug-log.js';
@@ -52,7 +52,8 @@ export function updateRoomLighting(inCorridor) {
 export const roomArea = new THREE.Group();
 roomArea.add(roomGroup);
 corridorGroup.visible = false;
-scene.add(roomArea, entranceGroup, corridorGroup);
+emptyRoomGroup.visible = false;
+scene.add(roomArea, entranceGroup, corridorGroup, emptyRoomGroup);
 
 // ==========================================
 // 2. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
