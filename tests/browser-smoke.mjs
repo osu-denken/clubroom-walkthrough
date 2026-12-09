@@ -47,6 +47,11 @@ try{
     return {names:entries.map(e=>e.name),equal:bytes.length===content.length&&bytes.every((v,i)=>v===content[i]),meta:await entries[1].blob.text()};
   });
   assert.deepEqual(archiveResult,{names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'});
+  const emoteResult=await page.evaluate(async()=>{
+    const {EMOTES,isSharedEmote,resolveSharedEmote}=await import('/js/pose.js');
+    return {menu:Object.keys(EMOTES),labels:Object.values(EMOTES).every(e=>typeof e.label==='string'&&typeof e.icon==='string'),internal:['swing','inspect','pickup'].every(id=>isSharedEmote(id)&&!!resolveSharedEmote(id)),unknown:isSharedEmote('undefined')};
+  });
+  assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }finally{await browser.close();}
