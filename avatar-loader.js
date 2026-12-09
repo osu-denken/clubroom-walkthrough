@@ -2341,7 +2341,12 @@ export function annotateSharedVrm(source,target){
   target.userData.sharedExpressionSchema=1;
   for(const [original,node] of map){if(original.isMesh&&node.morphTargetInfluences)node.userData.sharedMorphWeights=node.morphTargetInfluences.slice();}
   for(const [original,node] of map){if(original.userData.isBrowOverlay)node.userData.isBrowOverlay=true;}
-  if(!currentVrm)return;
+  if(!currentVrm){
+    // The exact FBX rig chosen at import time must survive glTF renaming
+    // (FBX can contain several distinct bones with the same name).
+    annotateSharedPoseRig(target,map,riggedBones);
+    return;
+  }
   const humanoid=currentVrm.humanoid;
   const model=map.get(currentVrm.scene);
   if(model&&humanoid){
@@ -2412,4 +2417,30 @@ function annotateSharedSprings(vrm,model,map){
     joints.push({bone,child:idFor(joint.child),center:idFor(joint.center),groups,hitRadius,stiffness,gravityPower,gravityDir:gravityDir.toArray(),dragForce});
   }
   model.userData.sharedSprings={colliders,joints};
+}
+
+const SHARED_POSE_JOINTS=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head'];
+function annotateSharedPoseRig(target,map,rig){
+  if(!rig)return;
+  let next=1;
+  const idFor=bone=>{
+    const node=map.get(bone);
+    if(!node)return null;
+    return node.userData.sharedPoseBoneId??=next++;
+  };
+  const encodeJoint=joint=>{
+    if(!joint?.bone)return null;
+    const id=idFor(joint.bone);
+    if(id===null)return null;
+    return {id,base:joint.baseQuat.toArray(),axis:joint.axis?.toArray(),thumb:joint.thumb===true,index:joint.index===true};
+  };
+  const joints={};
+  for(const key of SHARED_POSE_JOINTS)if(rig[key])joints[key]=encodeJoint(rig[key]);
+  target.userData.sharedPoseRig={
+    version:1,joints,
+    leftHand:idFor(rig.leftHand),rightHand:idFor(rig.rightHand),
+    leftPalm:rig.leftPalm?.toArray(),rightPalm:rig.rightPalm?.toArray(),
+    rightFingers:(rig.rightFingers||[]).map(encodeJoint).filter(Boolean),
+    hipY:rig.hipY
+  };
 }
