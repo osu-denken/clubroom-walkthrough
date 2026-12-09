@@ -227,6 +227,9 @@ export function initMultiplayer() {
 }
 const transfers = new Map(),
   CHUNK = 16 * 1024,
+  // アバターの転送は位置などの状態と同じ通信路を通るため、送信待ちを少なく保ち、状態の送信を妨げない
+  AVATAR_WINDOW_CHUNKS = 4,
+  AVATAR_BUFFER_LIMIT = 64 * 1024,
   MAX_RECEIVING_BYTES = LOW_MEMORY_AVATAR_DEVICE ? COMPACT_AVATAR_LIMITS.maxBytes + 16 : 256 * 1024 * 1024;
 let receiveAvatars = true;
 function avatarProgress(message) {
@@ -334,11 +337,11 @@ async function sendAvatarChunks(to, a, payload, job) {
   let lastProgress = 0;
   for (let offset = 0; offset < bytes.length; offset += CHUNK) {
     const deadline = performance.now() + 30000;
-    while (active() && offset - job.acked >= CHUNK * 8) {
+    while (active() && offset - job.acked >= CHUNK * AVATAR_WINDOW_CHUNKS) {
       if (performance.now() > deadline) throw Error('受信確認が30秒間ありません');
       await new Promise((r) => setTimeout(r, 20));
     }
-    while (active() && (c.bufferSize > 8 || (c.dataChannel?.bufferedAmount || 0) > 512 * 1024)) {
+    while (active() && (c.bufferSize > 2 || (c.dataChannel?.bufferedAmount || 0) > AVATAR_BUFFER_LIMIT)) {
       if (performance.now() > deadline) throw Error('送信バッファが30秒間解放されませんでした');
       await new Promise((r) => setTimeout(r, 30));
     }
@@ -1027,6 +1030,25 @@ async function start(asHost) {
 panel.querySelector('[data-host]').onclick = () => start(true);
 panel.querySelector('[data-join]').onclick = () => start(false);
 panel.querySelector('[data-leave]').onclick = leave;
+// タブが裏にある間は描画のループが止まるため、一定間隔で同期だけを続ける（止まると相手からは固まって見える）
+let backgroundTimer = null;
+let backgroundTick = 0;
+document.addEventListener('visibilitychange', () => {
+  clearInterval(backgroundTimer);
+  backgroundTimer = null;
+  if (!document.hidden) return;
+  backgroundTick = performance.now();
+  backgroundTimer = setInterval(() => {
+    const now = performance.now();
+    const dt = Math.min(1, (now - backgroundTick) / 1000);
+    backgroundTick = now;
+    try {
+      updateMultiplayer(dt);
+    } catch (error) {
+      console.warn('Background multiplayer update failed', error);
+    }
+  }, 250);
+});
 export function updateMultiplayer(dt) {
   initMultiplayer();
   try {
