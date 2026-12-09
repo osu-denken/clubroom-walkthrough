@@ -1,3 +1,4 @@
+import { createExpressionController } from './js/avatar-expression.js';
 // アバターの読み込み（VRM / GLB / FBX / MMD / ZIP / UnityPackage）と、表示中のアバターの状態。
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
@@ -1229,18 +1230,11 @@ const EXPRESSION_PRESETS = [
   { id: 'jito', label: 'ジト目', vrm: 'relaxed', pattern: /じと|ジト|jito|半目/i }
 ];
 const SIDED_MORPH = /([_.\s-](l|r|left|right)$)|左|右/i;
-const EXPRESSION_FADE = 12;
 const AUTO_BLINK_KEY = 'clubroom-walkthrough:auto-blink';
-const AUTO_BLINK_CLOSE_SECONDS = 0.075;
-const AUTO_BLINK_OPEN_SECONDS = 0.12;
 export let autoBlinkEnabled = true;
 try {
   autoBlinkEnabled = localStorage.getItem(AUTO_BLINK_KEY) !== 'false';
 } catch {}
-let autoBlinkElapsed = null;
-let autoBlinkWeight = 0;
-const nextAutoBlinkDelay = () => 2.5 + Math.random() * 3.5;
-let autoBlinkDelay = nextAutoBlinkDelay();
 const NEMESIS_NAME = /nemesis|ネメシス/i;
 const NEMESIS_PRESET_NAMES = {
   joy: ['笑い', 'にこり'],
@@ -1260,20 +1254,13 @@ function isExpressionMorph(name) {
 let expressionTargets = new Map();
 let expressionVrm = null;
 let activeExpression = null;
-const expressionWeights = new Map();
 const faceTrackingWeights = new Map();
-const smoothedFaceTrackingWeights = new Map();
 
 function collectExpressions(root, vrmInstance, fileName = '') {
   localExpressionController=null;
   expressionTargets = new Map();
-  expressionWeights.clear();
   faceTrackingWeights.clear();
-  smoothedFaceTrackingWeights.clear();
   activeExpression = null;
-  autoBlinkElapsed = null;
-  autoBlinkWeight = 0;
-  autoBlinkDelay = nextAutoBlinkDelay();
   expressionVrm = vrmInstance;
   if (!root) return;
   if (vrmInstance && vrmInstance.expressionManager) {
@@ -1313,9 +1300,6 @@ export function setExpression(id) {
 
 export function toggleAutoBlink() {
   autoBlinkEnabled = !autoBlinkEnabled;
-  autoBlinkElapsed = null;
-  autoBlinkWeight = 0;
-  autoBlinkDelay = nextAutoBlinkDelay();
   try {
     localStorage.setItem(AUTO_BLINK_KEY, String(autoBlinkEnabled));
   } catch {}
@@ -1330,60 +1314,9 @@ export function setFaceTrackingWeights(weights) {
   });
 }
 
-function updateAutoBlink(dt) {
-  if (!autoBlinkEnabled || !expressionTargets.has('blink')) {
-    autoBlinkElapsed = null;
-    autoBlinkWeight = 0;
-    return 0;
-  }
-  if (autoBlinkElapsed === null) {
-    autoBlinkDelay -= dt;
-    if (autoBlinkDelay > 0) return 0;
-    autoBlinkElapsed = 0;
-  }
-  autoBlinkElapsed += dt;
-  if (autoBlinkElapsed < AUTO_BLINK_CLOSE_SECONDS) {
-    autoBlinkWeight = THREE.MathUtils.smoothstep(autoBlinkElapsed / AUTO_BLINK_CLOSE_SECONDS, 0, 1);
-    return autoBlinkWeight;
-  }
-  const openingElapsed = autoBlinkElapsed - AUTO_BLINK_CLOSE_SECONDS;
-  if (openingElapsed < AUTO_BLINK_OPEN_SECONDS) {
-    autoBlinkWeight = 1 - THREE.MathUtils.smoothstep(openingElapsed / AUTO_BLINK_OPEN_SECONDS, 0, 1);
-    return autoBlinkWeight;
-  }
-  autoBlinkElapsed = null;
-  autoBlinkWeight = 0;
-  autoBlinkDelay = Math.random() < 0.12 ? 0.2 + Math.random() * 0.18 : nextAutoBlinkDelay();
-  return 0;
-}
+
 
 // 表情を滑らかに切り替える（毎フレーム呼ぶ）
-export function createExpressionController(targets,vrm=null){
-  const manual=new Map(),tracked=new Map();
-  let delay=nextAutoBlinkDelay(),elapsed=null;
-  return {update(dt,{expression=null,face={},blink=true}={}){
-    let automatic=0;
-    if(blink&&targets.has('blink')){
-      if(elapsed===null){delay-=dt;if(delay<=0)elapsed=0;}
-      if(elapsed!==null){
-        elapsed+=dt;
-        if(elapsed<AUTO_BLINK_CLOSE_SECONDS)automatic=THREE.MathUtils.smoothstep(elapsed/AUTO_BLINK_CLOSE_SECONDS,0,1);
-        else if(elapsed<AUTO_BLINK_CLOSE_SECONDS+AUTO_BLINK_OPEN_SECONDS)automatic=1-THREE.MathUtils.smoothstep((elapsed-AUTO_BLINK_CLOSE_SECONDS)/AUTO_BLINK_OPEN_SECONDS,0,1);
-        else{elapsed=null;delay=nextAutoBlinkDelay();}
-      }
-    }else{elapsed=null;}
-    const values=new Map();
-    targets.forEach((bindings,id)=>{
-      const mw=THREE.MathUtils.damp(manual.get(id)||0,id===expression?1:0,EXPRESSION_FADE,dt);
-      const tw=THREE.MathUtils.damp(tracked.get(id)||0,Object.hasOwn(face,id)?face[id]:0,id==='blink'?35:12,dt);
-      manual.set(id,mw);tracked.set(id,tw);
-      const w=Math.max(mw,tw,id==='blink'?automatic:0);
-      if(typeof bindings==='string'){vrm?.expressionManager.setValue(bindings,w);return;}
-      for(const t of bindings){const key=t.mesh.uuid+':'+t.index,v=t.base+(1-t.base)*w*(t.weight??1);if(!values.has(key)||values.get(key).v<v)values.set(key,{t,v});}
-    });
-    for(const {t,v} of values.values())t.mesh.morphTargetInfluences[t.index]=v;
-  }};
-}
 let localExpressionController=null;
 export function updateExpression(dt){
   if(!localExpressionController)localExpressionController=createExpressionController(expressionTargets,expressionVrm);
