@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from '../avatar-loader.js';
-import { VIEW, showToast, wrapAngle } from './util.js';
-import { camera, playerGroup, scene } from './scene.js';
-import { viewMode } from './camera.js';
-import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from './movement.js';
-import { playFootstep } from './audio.js';
-import { currentHipY, sitState } from './sitting.js';
-import { inspecting } from './interact.js';
+import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';
+import { VIEW, showToast, wrapAngle } from '../core/util.js';
+import { camera, playerGroup, scene } from '../core/scene.js';
+import { viewMode } from '../player/camera.js';
+import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from '../player/movement.js';
+import { playFootstep } from '../core/audio.js';
+import { currentHipY, sitState } from '../player/sitting.js';
+import { inspecting } from '../room/interact.js';
 
 // ==========================================
 // 6. 歩行・着座

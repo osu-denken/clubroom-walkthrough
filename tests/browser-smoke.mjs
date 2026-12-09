@@ -14,7 +14,7 @@ try{
   const materialResult=await page.evaluate(async()=>{
     const THREE=await import('three');
     const {MToonMaterial}=await import('@pixiv/three-vrm');
-    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const material=new MToonMaterial({color:new THREE.Color(.7,.6,.5),shadeColorFactor:new THREE.Color(.2,.3,.4),shadingToonyFactor:.65,outlineWidthMode:'worldCoordinates',outlineWidthFactor:.012});
     const root=new THREE.Group(),mesh=new THREE.Mesh(new THREE.BoxGeometry(),material);
     root.add(mesh);
@@ -30,7 +30,7 @@ try{
   assert.ok(materialResult.shade.every((v,i)=>Math.abs(v-[.2,.3,.4][i])<1e-5));
   const sharedMaterialResult=await page.evaluate(async()=>{
     const THREE=await import('three');
-    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const hidden=new THREE.MeshLambertMaterial({visible:false,color:0x0000ff});
     hidden.name='Hair_Outline';
     const hair=new THREE.MeshLambertMaterial({side:THREE.BackSide,transparent:true,alphaTest:.01,depthWrite:false,color:0xaabbcc});
@@ -53,7 +53,7 @@ try{
   assert.deepEqual(sharedMaterialResult.Hair,{type:'MeshLambertMaterial',visible:true,side:1,alphaTest:.01,transparent:true,depthWrite:false,order:4});
   const weightsResult=await page.evaluate(async()=>{
     const THREE=await import('three');
-    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const geometry=new THREE.BoxGeometry();
     geometry.morphTargetsRelative=true;
     const delta=new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.array.length),3);
@@ -72,10 +72,10 @@ try{
   const rigResult=await page.evaluate(async()=>{
     const THREE=await import('three');
     const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
-    const {annotateSharedPoseRig}=await import('/avatar-loader.js');
-    const {readSharedPoseRig}=await import('/js/avatar-rig.js');
-    const {applyAvatarHeadLook}=await import('/js/pose.js');
-    const {avatarHash,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const {annotateSharedPoseRig}=await import('/js/avatar/avatar-loader.js');
+    const {readSharedPoseRig}=await import('/js/avatar/avatar-rig.js');
+    const {applyAvatarHeadLook}=await import('/js/avatar/pose.js');
+    const {avatarHash,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const root=new THREE.Group(),decoy=new THREE.Bone(),head=new THREE.Bone(),hair=new THREE.Bone();
     decoy.name=head.name='Head';hair.name='HairJoint';
     root.add(decoy,head);head.add(hair);head.position.y=1;hair.position.set(0,.2,.1);
@@ -117,7 +117,7 @@ try{
   assert.equal(rigResult.hairMoved,true);
   assert.ok(rigResult.faceError<1e-5&&rigResult.hairError<1e-5,JSON.stringify(rigResult));
   const archiveResult=await page.evaluate(async()=>{
-    const {readZipEntries,readUnityPackage,archiveProfile}=await import('/js/avatar-archive.js');
+    const {readZipEntries,readUnityPackage,archiveProfile}=await import('/js/avatar/avatar-archive.js');
     const fflate=window.fflate,enc=new TextEncoder();
     const content=new Uint8Array(1300000);
     let seed=12345;
@@ -150,7 +150,7 @@ try{
   const expectedArchive={names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'};
   assert.deepEqual(archiveResult,{compact:expectedArchive,fast:expectedArchive,devices:['compact','fast','compact','compact']});
   const emoteResult=await page.evaluate(async()=>{
-    const {EMOTES,isSharedEmote,resolveSharedEmote}=await import('/js/pose.js');
+    const {EMOTES,isSharedEmote,resolveSharedEmote}=await import('/js/avatar/pose.js');
     return {menu:Object.keys(EMOTES),labels:Object.values(EMOTES).every(e=>typeof e.label==='string'&&typeof e.icon==='string'),internal:['swing','inspect','pickup'].every(id=>isSharedEmote(id)&&!!resolveSharedEmote(id)),unknown:isSharedEmote('undefined')};
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});

@@ -1,20 +1,20 @@
-import { readZipEntries, readUnityPackage } from './js/avatar-archive.js';
+import { readZipEntries, readUnityPackage } from './avatar-archive.js';
 // アバターの読み込み（VRM / GLB / FBX / MMD / ZIP / UnityPackage）と、表示中のアバターの状態。
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FBXLoader } from './vendor/FBXLoader.js'; // シェイプキーの生成を省ける改変版
+import { FBXLoader } from '../../vendor/FBXLoader.js'; // シェイプキーの生成を省ける改変版
 import { MMDLoader } from 'three/addons/loaders/MMDLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { avatarContext } from './js/avatar-context.js';
-import { setupNaturalPoseAndBones } from './js/avatar-bones.js';
-import { NON_ALBEDO_TEX_RE, findMatInfo, findMatInfoLoose, nameTokens, texStem } from './js/avatar-material-match.js';
-import { collectExpressions, isExpressionMorph } from './js/avatar-expressions.js';
-import { captureSharedRestPose } from './js/avatar-shared-rig.js';
+import { avatarContext } from './avatar-context.js';
+import { setupNaturalPoseAndBones } from './avatar-bones.js';
+import { NON_ALBEDO_TEX_RE, findMatInfo, findMatInfoLoose, nameTokens, texStem } from './avatar-material-match.js';
+import { collectExpressions, isExpressionMorph } from './avatar-expressions.js';
+import { captureSharedRestPose } from './avatar-shared-rig.js';
 
 // 分割したモジュールの公開関数は、これまでどおり avatar-loader.js からも読み込めるようにする
-export { setupNaturalPoseAndBones } from './js/avatar-bones.js';
+export { setupNaturalPoseAndBones } from './avatar-bones.js';
 export {
   autoBlinkEnabled,
   availableExpressions,
@@ -27,8 +27,8 @@ export {
   setExpression,
   setFaceTrackingWeights,
   toggleAutoBlink
-} from './js/avatar-expressions.js';
-export { annotateSharedPoseRig, annotateSharedVrm } from './js/avatar-shared-rig.js';
+} from './avatar-expressions.js';
+export { annotateSharedPoseRig, annotateSharedVrm } from './avatar-shared-rig.js';
 
 // メッシュの材質を、単体・配列のどちらでも配列として返す
 const materialsOf = (obj) => (Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : []);
@@ -120,7 +120,9 @@ function buildDefaultAvatar() {
 
 export let currentAvatarRoot = null;
 const avatarSources = new WeakMap();
-export function hasAvatarSource(root) { return avatarSources.has(root); }
+export function hasAvatarSource(root) {
+  return avatarSources.has(root);
+}
 export async function avatarSourceIdentity(root) {
   const source = avatarSources.get(root);
   if (!source) return null;

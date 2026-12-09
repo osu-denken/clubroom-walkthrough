@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { corrNorthZ, corrSouthZ, halfCorrL } from '../structure/layout.js';
-import { halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
-import { VIEW, createElement, showToast } from './util.js';
-import { camera, playerGroup, renderer, scene } from './scene.js';
+import { corrNorthZ, corrSouthZ, halfCorrL } from '../../structure/layout.js';
+import { halfW, worldMinZ, worldMaxZ } from '../../structure/room.js';
+import { VIEW, createElement, showToast } from '../core/util.js';
+import { camera, playerGroup, renderer, scene } from '../core/scene.js';
 import { camYaw, renderRoom, viewMode } from './camera.js';
-import { hideInspect, setUiModal } from './interact.js';
+import { hideInspect, setUiModal } from '../room/interact.js';
 import { updateKeyHints } from './input.js';
 import { isInCorridor } from './movement.js';
-import { monitorOpen, renderWithMonitorTexture } from './monitor.js';
+import { monitorOpen, renderWithMonitorTexture } from '../room/monitor.js';
 
 // ==========================================
 // 9. 写真モード（[P]: UI を隠して撮影し、PNG で保存）

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-async function load(name){const s=await readFile(new URL('../js/'+name+'.js',import.meta.url),'utf8');return import('data:text/javascript;base64,'+Buffer.from(s).toString('base64'));}
+async function load(name){const s=await readFile(new URL('../js/multiplayer/'+name+'.js',import.meta.url),'utf8');return import('data:text/javascript;base64,'+Buffer.from(s).toString('base64'));}
 const {StateSync}=await load('multiplayer-sync');
 const {SharedLocks}=await load('multiplayer-locks');
 function pair(){

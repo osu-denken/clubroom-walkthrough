@@ -1,14 +1,14 @@
-import { movableFurniture } from '../structure/room.js';
+import { movableFurniture } from '../../structure/room.js';
 import { editFurniture } from './furniture.js';
-import { adjacentRooms } from '../structure/corridor.js';
-import { openWhiteboard } from './input.js';
-import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
-import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
+import { adjacentRooms } from '../../structure/corridor.js';
+import { openWhiteboard } from '../player/input.js';
+import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
+import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
-import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../structure/room.js';
-import { createElement, showToast, toWorldZ } from './util.js';
-import { showAchievement } from './achievement.js';
+import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
+import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../../structure/room.js';
+import { createElement, showToast, toWorldZ } from '../core/util.js';
+import { showAchievement } from '../core/achievement.js';
 import {
   distToPlayer,
   playerGroup,
@@ -17,7 +17,7 @@ import {
   toggleRoomLights,
   emptyLightsOn,
   toggleEmptyLights
-} from './scene.js';
+} from '../core/scene.js';
 import {
   canUseEntrance,
   canUseEmptyDoor,
@@ -31,11 +31,11 @@ import {
   rackHandleDistance,
   setRackOpen,
   useEntrance
-} from './movement.js';
-import { playEmote, pickupEmote, resolveSharedEmote } from './pose.js';
-import { sitDown, sitState, standUp } from './sitting.js';
+} from '../player/movement.js';
+import { playEmote, pickupEmote, resolveSharedEmote } from '../avatar/pose.js';
+import { sitDown, sitState, standUp } from '../player/sitting.js';
 import { openMonitor } from './monitor.js';
-import { photoMode } from './photo.js';
+import { photoMode } from '../player/photo.js';
 import { buildState, pcBuild, pcSelectionOpen, pcStation, startBuildStep } from './pc-station.js';
 
 // ==========================================

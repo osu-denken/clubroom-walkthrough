@@ -1,4 +1,4 @@
-import { currentAvatarRoot, currentVrm, defaultAvatarParts, riggedBones } from '../avatar-loader.js';
+import { currentAvatarRoot, currentVrm, defaultAvatarParts, riggedBones } from './avatar-loader.js';
 import { EXPRESSION_PRESETS, expressionTargets } from './avatar-expressions.js';
 
 // Portable VRM semantics: annotate raw render bones and morph bindings, not runtime objects.

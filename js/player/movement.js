@@ -8,9 +8,9 @@ import {
   halfW,
   worldMinZ,
   worldMaxZ
-} from '../structure/room.js';
-import { adjacentRooms } from '../structure/corridor.js';
-import { avatarHeight } from '../avatar-loader.js';
+} from '../../structure/room.js';
+import { adjacentRooms } from '../../structure/corridor.js';
+import { avatarHeight } from '../avatar/avatar-loader.js';
 import {
   doorHingeX,
   doorPassageX,
@@ -19,9 +19,9 @@ import {
   corrNorthZ,
   corrSouthZ,
   halfCorrL
-} from '../structure/layout.js';
-import { VIEW, colliders, showToast, wrapAngle } from './util.js';
-import { playerGroup } from './scene.js';
+} from '../../structure/layout.js';
+import { VIEW, colliders, showToast, wrapAngle } from '../core/util.js';
+import { playerGroup } from '../core/scene.js';
 import { camYaw, viewMode } from './camera.js';
 import {
   bindingHeld,
@@ -34,12 +34,12 @@ import {
   sprintKeyHeld,
   sprintHeld
 } from './input.js';
-import { advanceGait, playEmote } from './pose.js';
-import { playFootstep, playSfx } from './audio.js';
+import { advanceGait, playEmote } from '../avatar/pose.js';
+import { playFootstep, playSfx } from '../core/audio.js';
 import { sitState, standUp } from './sitting.js';
-import { uiModal } from './interact.js';
+import { uiModal } from '../room/interact.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
-import { buildState } from './pc-station.js';
+import { buildState } from '../room/pc-station.js';
 
 // ==========================================
 // 5. 移動・当たり判定

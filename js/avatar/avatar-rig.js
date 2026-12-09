@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VRMHumanoid } from '@pixiv/three-vrm';
-import { setupNaturalPoseAndBones } from '../avatar-loader.js';
+import { setupNaturalPoseAndBones } from './avatar-loader.js';
 
 const required = [
   'hips',

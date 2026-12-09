@@ -9,7 +9,7 @@ import {
 } from './pose.js';
 import { createSharedExpressions, createSharedSprings } from './avatar-vrm-runtime.js';
 import { createExpressionController } from './avatar-expression.js';
-import { collectMorphTargets, getLocalExpressionBindings, getLocalExpressionInput } from '../avatar-loader.js';
+import { collectMorphTargets, getLocalExpressionBindings, getLocalExpressionInput } from './avatar-loader.js';
 
 export class AvatarController {
   constructor({ root, actor = root, rig = null, height = 1.6, local = false, humanoid = null } = {}) {

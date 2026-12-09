@@ -6,10 +6,10 @@ import {
   setExpression,
   toggleAvatarPart,
   toggleAutoBlink
-} from '../avatar-loader.js';
-import { faceTrackingEnabled, toggleFaceTracking } from './face-tracking.js';
-import { VIEW, createElement } from './util.js';
-import { renderer } from './scene.js';
+} from '../avatar/avatar-loader.js';
+import { faceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracking.js';
+import { VIEW, createElement } from '../core/util.js';
+import { renderer } from '../core/scene.js';
 import {
   VIEW_LABELS,
   browOverlayEnabled,
@@ -30,12 +30,12 @@ import {
   toggleInventory
 } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
-import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from './pose.js';
+import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
-import { resetCollectibles, uiModal } from './interact.js';
-import { monitorOpen } from './monitor.js';
+import { resetCollectibles, uiModal } from '../room/interact.js';
+import { monitorOpen } from '../room/monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
-import { resetPcBuild } from './pc-station.js';
+import { resetPcBuild } from '../room/pc-station.js';
 
 // ==========================================
 // 10. アクションメニュー（[R]: VRChat のような円形メニュー）

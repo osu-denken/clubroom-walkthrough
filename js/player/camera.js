@@ -1,10 +1,15 @@
-import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
+import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
-import { corrSouthZ, halfCorrL } from '../structure/layout.js';
+import { corrSouthZ, halfCorrL } from '../../structure/layout.js';
 import { isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
-import { firstPersonActionFocus, firstPersonActionFocusWeight, firstPersonHands, proneFloorLift } from './pose.js';
-import { corridorSurfaces, adjacentRooms } from '../structure/corridor.js';
+import {
+  firstPersonActionFocus,
+  firstPersonActionFocusWeight,
+  firstPersonHands,
+  proneFloorLift
+} from '../avatar/pose.js';
+import { corridorSurfaces, adjacentRooms } from '../../structure/corridor.js';
 import {
   roomSurfaces,
   entranceGroup,
@@ -15,12 +20,12 @@ import {
   halfD,
   worldMinZ,
   worldMaxZ
-} from '../structure/room.js';
-import { renderAvatarArms } from './first-person.js';
-import { VIEW, showToast } from './util.js';
-import { camera, playerGroup, renderer } from './scene.js';
+} from '../../structure/room.js';
+import { renderAvatarArms } from '../avatar/first-person.js';
+import { VIEW, showToast } from '../core/util.js';
+import { camera, playerGroup, renderer } from '../core/scene.js';
 import { bindingHeld } from './input.js';
-import { monitorOpen, updateMonitorCamera } from './monitor.js';
+import { monitorOpen, updateMonitorCamera } from '../room/monitor.js';
 import { PHOTO_LIFT_SPEED, photoLift, photoMode, photoShift, setPhotoLift } from './photo.js';
 
 // ==========================================

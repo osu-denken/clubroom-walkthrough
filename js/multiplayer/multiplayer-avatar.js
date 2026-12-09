@@ -1,6 +1,6 @@
-import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from './avatar-material.js';
+import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from '../avatar/avatar-material.js';
 import { MToonMaterialLoaderPlugin } from '@pixiv/three-vrm';
-import { annotateSharedVrm } from '../avatar-loader.js';
+import { annotateSharedVrm } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';

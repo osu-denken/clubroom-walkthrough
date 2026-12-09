@@ -1,5 +1,5 @@
-import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET } from '../structure/room.js';
-import { colliders } from './util.js';
+import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET } from '../../structure/room.js';
+import { colliders } from '../core/util.js';
 export function readFurniture(id) {
   const f = movableFurniture.get(id);
   return f ? [f.group.position.x, f.group.position.z, f.group.rotation.y] : null;
@@ -36,10 +36,10 @@ export async function editFurniture(id) {
   const f = movableFurniture.get(id);
   if (!f) return;
   const [{ sharedLocks, flushSharedState }, { sitState }, { playerGroup }, { showToast }] = await Promise.all([
-    import('./multiplayer.js'),
-    import('./sitting.js'),
-    import('./scene.js'),
-    import('./util.js')
+    import('../multiplayer/multiplayer.js'),
+    import('../player/sitting.js'),
+    import('../core/scene.js'),
+    import('../core/util.js')
   ]);
   const { uiModal, setUiModal, hideInspect } = await import('./interact.js');
   if (sitState.active || uiModal) return;

@@ -1,7 +1,7 @@
-import { whiteboardTex } from '../structure/room.js';
-import { DEBUG, VIEW, createElement, showToast } from './util.js';
-import { debugPickAvatar } from './debug.js';
-import { renderer } from './scene.js';
+import { whiteboardTex } from '../../structure/room.js';
+import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
+import { debugPickAvatar } from '../core/debug.js';
+import { renderer } from '../core/scene.js';
 import {
   applyZoom,
   camPitch,
@@ -15,11 +15,17 @@ import {
 } from './camera.js';
 import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
-import { hideInspect, inventoryEntries, runAction, setStandKeyHint, setUiModal, uiModal } from './interact.js';
-import { closeMonitor, fullscreenByPage, monitorFullscreen, monitorOpen, setMonitorFullscreen } from './monitor.js';
+import { hideInspect, inventoryEntries, runAction, setStandKeyHint, setUiModal, uiModal } from '../room/interact.js';
+import {
+  closeMonitor,
+  fullscreenByPage,
+  monitorFullscreen,
+  monitorOpen,
+  setMonitorFullscreen
+} from '../room/monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
-import { buildState, handlePcSelectionKey, pcSelectionOpen } from './pc-station.js';
-import { startSwing } from './pose.js';
+import { buildState, handlePcSelectionKey, pcSelectionOpen } from '../room/pc-station.js';
+import { startSwing } from '../avatar/pose.js';
 import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial-menu.js';
 
 // ==========================================

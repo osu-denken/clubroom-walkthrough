@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { currentAvatarRoot, currentVrm, defaultAvatarParts, riggedBones } from '../avatar-loader.js';
+import { currentAvatarRoot, currentVrm, defaultAvatarParts, riggedBones } from './avatar-loader.js';
 
 let preparedRoot;
 const armViews = new Map();

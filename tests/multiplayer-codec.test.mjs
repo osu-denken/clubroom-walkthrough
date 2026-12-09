@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-const source=await readFile(new URL('../js/multiplayer-codec.js',import.meta.url),'utf8');
+const source=await readFile(new URL('../js/multiplayer/multiplayer-codec.js',import.meta.url),'utf8');
 const {encodeState,decodeState,PROTOCOL_VERSION}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const frame={seq:42,id:'peer',p:[-1.234,2.345,3.456,1.25],pose:[0,1,.5,0,1,0,0,123.5],action:{id:'wave',t:.5,hands:{left:[.5,.7,0]}}};
 test('semantic round trip',()=>assert.deepEqual(decodeState(encodeState(frame)),{type:'state',...frame}));

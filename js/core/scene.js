@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../structure/room.js';
-import { corridorGroup, adjacentRooms } from '../structure/corridor.js';
-import { initAvatarLoader } from '../avatar-loader.js';
+import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../../structure/room.js';
+import { corridorGroup, adjacentRooms } from '../../structure/corridor.js';
+import { initAvatarLoader } from '../avatar/avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
 import { debugLog } from './debug-log.js';
 

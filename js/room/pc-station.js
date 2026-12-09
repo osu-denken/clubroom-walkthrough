@@ -1,16 +1,16 @@
-import { sharedLocks, flushSharedState } from './multiplayer.js';
-import { createPcBuild } from '../pc-build.js';
+import { sharedLocks, flushSharedState } from '../multiplayer/multiplayer.js';
+import { createPcBuild } from './pc-build.js';
 import * as THREE from 'three';
-import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
-import { showAchievement } from './achievement.js';
-import { playerGroup, roomArea } from './scene.js';
-import { WALK_SPEED } from './movement.js';
-import { advanceGait, foregroundHandTarget, playEmote } from './pose.js';
-import { viewMode } from './camera.js';
-import { playSfx } from './audio.js';
-import { sitOnFloor, sitState, standUp } from './sitting.js';
+import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../core/util.js';
+import { showAchievement } from '../core/achievement.js';
+import { playerGroup, roomArea } from '../core/scene.js';
+import { WALK_SPEED } from '../player/movement.js';
+import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js';
+import { viewMode } from '../player/camera.js';
+import { playSfx } from '../core/audio.js';
+import { sitOnFloor, sitState, standUp } from '../player/sitting.js';
 import { hasPcPart, setActionShown, setUiModal, uiModal } from './interact.js';
-import { clock } from '../script.js';
+import { clock } from '../../script.js';
 
 // ==========================================
 // 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる）

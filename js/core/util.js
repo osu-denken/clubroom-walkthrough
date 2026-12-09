@@ -1,4 +1,4 @@
-import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../structure/room.js';
+import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../structure/room.js';
 import * as THREE from 'three';
 
 // ==========================================

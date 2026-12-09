@@ -1,13 +1,13 @@
-import { shareScreen, shareDisplayUrl } from './multiplayer.js';
+import { shareScreen, shareDisplayUrl } from '../multiplayer/multiplayer.js';
 import * as THREE from 'three';
-import { monitorScreens } from '../structure/room.js';
-import { currentAvatarRoot } from '../avatar-loader.js';
-import { VIEW, createElement, showToast } from './util.js';
-import { camera, roomArea } from './scene.js';
-import { viewMode } from './camera.js';
-import { sitState } from './sitting.js';
+import { monitorScreens } from '../../structure/room.js';
+import { currentAvatarRoot } from '../avatar/avatar-loader.js';
+import { VIEW, createElement, showToast } from '../core/util.js';
+import { camera, roomArea } from '../core/scene.js';
+import { viewMode } from '../player/camera.js';
+import { sitState } from '../player/sitting.js';
 import { hideInspect, setUiModal } from './interact.js';
-import { photoMode } from './photo.js';
+import { photoMode } from '../player/photo.js';
 
 // ==========================================
 // 8. モニター（座った状態で右クリック）
@@ -251,7 +251,7 @@ function activateBrowserTab(tab) {
 }
 // 同じドメインのページなら、別タブで開くリンクと window.open をモニター内のタブへ振り向ける。
 // 別ドメインのページはブラウザの制限で中身に触れられないため、そのまま（別タブで開く）
-const FULLSCREEN_SCRIPT = new URL('../monitor-fullscreen.js', import.meta.url).href;
+const FULLSCREEN_SCRIPT = new URL('../../monitor-fullscreen.js', import.meta.url).href;
 function hookFrame(tab) {
   try {
     const win = tab.frame.contentWindow;

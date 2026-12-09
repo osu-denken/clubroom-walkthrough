@@ -1,7 +1,7 @@
-import { setFaceTrackingWeights } from '../avatar-loader.js';
+import { setFaceTrackingWeights } from './avatar-loader.js';
 import { setTrackedHandPose, setTrackedHeadPose } from './pose.js';
-import { viewMode } from './camera.js';
-import { VIEW, createElement, showToast } from './util.js';
+import { viewMode } from '../player/camera.js';
+import { VIEW, createElement, showToast } from '../core/util.js';
 
 const TASKS_VISION_VERSION = '1.3.0';
 const TASKS_VISION_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VISION_VERSION}`;

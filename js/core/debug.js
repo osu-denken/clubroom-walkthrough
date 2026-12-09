@@ -1,9 +1,9 @@
-import { currentAvatarRoot, riggedBones } from '../avatar-loader.js';
+import { currentAvatarRoot, riggedBones } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { DEBUG, createElement, showToast } from './util.js';
 import { buildDebugSummary, buildDebugText, debugLog, debugTextArea, setDebugTextArea } from './debug-log.js';
 import { camera } from './scene.js';
-import { EMOTES, debugPose, playEmote, updateDebugSkeleton } from './pose.js';
+import { EMOTES, debugPose, playEmote, updateDebugSkeleton } from '../avatar/pose.js';
 
 export function setupDebugPanel() {
   if (!DEBUG) return;

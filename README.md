@@ -56,6 +56,24 @@
 - `data/inspectables.json`: 調べられる物。`title` と `text` は説明カードに表示する。
 - `data/collectibles.json`: 隠しアイテム。`id` は収集状況の保存に使用するため、追加後は変更しない。`y` は置く高さ、`size` は箱の幅・高さ・奥行きを表す。
 
+## ファイル構成
+
+| パス | 内容 |
+| --- | --- |
+| `index.html`・`script.js` | ページと起動処理（メインループ） |
+| `structure/` | 部室・廊下・隣の部屋の形状 |
+| `js/core/` | 描画の土台（シーン・音・共通関数・PWA・デバッグ表示） |
+| `js/player/` | 操作・移動・視点・着席・写真モード |
+| `js/avatar/` | アバターの読み込み・ボーン・表情・ポーズ・フェイストラッキング |
+| `js/room/` | 部室の中の操作（調べる・拾う・モニター・PCの組み立て・家具） |
+| `js/multiplayer/` | マルチプレイ（接続・状態の同期・アバターの共有） |
+| `data/` | 調べられる物と隠しアイテムの定義 |
+| `vendor/` | 外部から複製して改変したライブラリ |
+| `sw.js` | Service Worker。スコープをサイト全体にするため、ルートに置く |
+| `monitor-fullscreen.js` | モニター内に表示するサイトが読み込むスクリプト。公開URLが変わらないよう、ルートに置く |
+
+`js/avatar/avatar-loader.js` は、アバターの読み込みとマテリアルの変換を担当する。ボーンの判定（`avatar-bones.js`）、表情（`avatar-expressions.js`）、マルチプレイ用のリグ情報（`avatar-shared-rig.js`）、マテリアル名の照合（`avatar-material-match.js`）は別のファイルに分けている。ほかのモジュールからは、これまでどおり `avatar-loader.js` 経由でも読み込める。
+
 ## コードの整形
 
 JS・CSS・JSONの整形にはBiomeを使用する。初回は `npm install` を実行する。

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { seats } from '../structure/room.js';
-import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { wrapAngle } from './util.js';
-import { distToPlayer, playerGroup } from './scene.js';
+import { seats } from '../../structure/room.js';
+import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
+import { wrapAngle } from '../core/util.js';
+import { distToPlayer, playerGroup } from '../core/scene.js';
 import { WALK_SPEED, isInCorridor, isProne, isUsingDoor, jump, leaveProne, resolveCollisions } from './movement.js';
-import { SIT_POSE, advanceGait } from './pose.js';
-import { uiModal, updateInteraction } from './interact.js';
+import { SIT_POSE, advanceGait } from '../avatar/pose.js';
+import { uiModal, updateInteraction } from '../room/interact.js';
 import { photoMode } from './photo.js';
-import { buildState } from './pc-station.js';
+import { buildState } from '../room/pc-station.js';
 
 // 座る動作は「椅子の前まで歩く → 振り向く → 腰を下ろす」、立つ動作は「立ち上がる」の順に進める
 // phase: none（立っている）/ approach / turn / lower / seated / rise

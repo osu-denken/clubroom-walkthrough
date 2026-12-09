@@ -1,8 +1,8 @@
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
-import { playFootstep } from './audio.js';
+import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
-import { movableFurniture } from '../structure/room.js';
-import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
+import { movableFurniture } from '../../structure/room.js';
+import { readFurniture, applyFurniture, validateFurniture } from '../room/furniture.js';
 import { SharedLocks } from './multiplayer-locks.js';
 import {
   readSharedItems,
@@ -11,10 +11,10 @@ import {
   setUiModal,
   uiModal,
   hideInspect
-} from './interact.js';
-import { pcBuild } from './pc-station.js';
-import { sitState } from './sitting.js';
-import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from './movement.js';
+} from '../room/interact.js';
+import { pcBuild } from '../room/pc-station.js';
+import { sitState } from '../player/sitting.js';
+import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from '../player/movement.js';
 import {
   walkBlend,
   runBlend,
@@ -24,13 +24,13 @@ import {
   isSharedEmote,
   getHeadLookState,
   getHandTrackingState
-} from './pose.js';
-import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar-loader.js';
-import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
-import { rackDoor } from '../structure/room.js';
-import { readWhiteboard, applyWhiteboard } from './input.js';
+} from '../avatar/pose.js';
+import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar/avatar-loader.js';
+import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
+import { rackDoor } from '../../structure/room.js';
+import { readWhiteboard, applyWhiteboard } from '../player/input.js';
 import { StateSync } from './multiplayer-sync.js';
-import { currentAvatarRoot, avatarSourceIdentity, setupNaturalPoseAndBones } from '../avatar-loader.js';
+import { currentAvatarRoot, avatarSourceIdentity, setupNaturalPoseAndBones } from '../avatar/avatar-loader.js';
 import {
   borrowLocalAvatar,
   AvatarPool,
@@ -42,8 +42,8 @@ import {
   LOW_MEMORY_AVATAR_DEVICE,
   COMPACT_AVATAR_LIMITS
 } from './multiplayer-avatar.js';
-import { AvatarController } from './avatar-controller.js';
-import { createSharedVrmRig, readSharedPoseRig } from './avatar-rig.js';
+import { AvatarController } from '../avatar/avatar-controller.js';
+import { createSharedVrmRig, readSharedPoseRig } from '../avatar/avatar-rig.js';
 import * as THREE from 'three';
 import {
   scene,
@@ -53,8 +53,8 @@ import {
   emptyLightsOn,
   toggleRoomLights,
   toggleEmptyLights
-} from './scene.js';
-import { fanOn, toggleFan } from '../structure/room.js';
+} from '../core/scene.js';
+import { fanOn, toggleFan } from '../../structure/room.js';
 
 let sharedDisplay = null;
 let peer,
