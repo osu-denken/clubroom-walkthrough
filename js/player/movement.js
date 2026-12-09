@@ -1,4 +1,4 @@
-import { furnitureCarryBusy, getFurnitureCarry } from '../room/furniture.js';
+import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../room/furniture.js';
 import * as THREE from 'three';
 import {
   entranceDoor,
@@ -276,7 +276,7 @@ export function resolveCollisions(pos, footY = 0) {
   pos.x = THREE.MathUtils.clamp(pos.x, center - halfW + r, center + halfW - r);
   pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
   if (inEmptyRoom) return;
-  for (const c of colliders) {
+  for (const c of [...colliders, ...portableFurnitureColliders()]) {
     if (c.topY !== undefined && footY >= c.topY - 1e-6) continue;
     if (pos.x + r > c.minX && pos.x - r < c.maxX && pos.z + r > c.minZ && pos.z - r < c.maxZ) {
       // 4方向それぞれへ押し出す場合のめり込み量と、押し出し後の座標
