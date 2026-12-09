@@ -174,8 +174,8 @@ try{
   const carryResult=await page.evaluate(async()=>{
     const { movableFurniture }=await import('/structure/room.js');
     const { playerGroup }=await import('/js/core/scene.js');
-    const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture }=await import('/js/room/furniture.js');
-    const f=[...movableFurniture.values()][0],before=readFurniture(f.id);
+    const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture, sampleFurnitureCarry, advanceRemoteCarry }=await import('/js/room/furniture.js');
+    const f=[...movableFurniture.values()].find(f=>f.seat),before=readFurniture(f.id);
     const oldPosition=playerGroup.position.clone(),oldYaw=playerGroup.rotation.y;
     playerGroup.position.set(f.seat.x-.4,0,f.seat.wz);playerGroup.rotation.y=0;
     try {
@@ -183,18 +183,27 @@ try{
       const deadline=performance.now()+2000;
       while(!getFurnitureCarry()&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
       updateCarriedFurniture();
+      const lift=getFurnitureCarry();
+      const picked=lift?.id===f.id&&!f.group.visible&&isFurnitureCarried(f.seat);
+      const start=sampleFurnitureCarry({...lift,phase:'lift',t:0},playerGroup.position,playerGroup.rotation.y);
+      const mid=sampleFurnitureCarry({...lift,phase:'lift',t:.5},playerGroup.position,playerGroup.rotation.y);
+      for(let i=0;i<20;i++)updateCarriedFurniture([], .05);
       const state=getFurnitureCarry();
-      const picked=state?.id===f.id&&!f.group.visible&&isFurnitureCarried(f.seat);
+      const held=sampleFurnitureCarry(state,playerGroup.position,playerGroup.rotation.y);
+      const lowered=sampleFurnitureCarry({...state,phase:'lower',t:1},playerGroup.position,playerGroup.rotation.y);
+      const animation=start.y===0&&mid.y>0&&mid.bend>0&&state.phase==='hold'&&held.y>0&&lowered.y===0&&lowered.weight===0;
+      const interpolated=advanceRemoteCarry({...lift,t:.1},.05).t>.1;
       rotateCarriedFurniture(Math.PI/12);
       const rotated=Math.abs(getFurnitureCarry().yaw-state.yaw)>.1;
       const placement=carryPlacement({x:0,y:0,z:0},Math.PI/2,0);
       const canceled=cancelFurnitureCarry()&&f.group.visible&&!getFurnitureCarry();
       const unchanged=JSON.stringify(readFurniture(f.id))===JSON.stringify(before);
       const valid=!!validateFurnitureCarry(state)&&!validateFurnitureCarry({id:'unknown',yaw:0});
-      return {picked,rotated,canceled,unchanged,valid,forward:Math.abs(placement[0]-.72)<1e-6};
+      const expanded=['fan','blue-container','take-free-container'].every(id=>movableFurniture.has(id)&&!movableFurniture.get(id).seat);
+      return {picked,rotated,canceled,unchanged,valid,animation,interpolated,expanded,forward:Math.abs(placement[0]-.72)<1e-6};
     }finally{cancelFurnitureCarry();playerGroup.position.copy(oldPosition);playerGroup.rotation.y=oldYaw;}
   });
-  assert.deepEqual(carryResult,{picked:true,rotated:true,canceled:true,unchanged:true,valid:true,forward:true});
+  assert.deepEqual(carryResult,{picked:true,rotated:true,canceled:true,unchanged:true,valid:true,animation:true,interpolated:true,expanded:true,forward:true});
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }finally{await browser.close();}
