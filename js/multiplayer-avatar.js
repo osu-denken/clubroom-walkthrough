@@ -113,3 +113,12 @@ export class AvatarPool {
   }
   release(hash,e){if(--e.refs!==0)return;if(this.entries.get(hash)===e)this.entries.delete(hash);e.promise.then(dispose,()=>{});}
 }
+
+// Borrow local render resources; only the cloned skeleton belongs to the remote instance.
+export function borrowLocalAvatar(source){
+  const metadata=new Map();let root;
+  try{source.traverse(o=>{metadata.set(o,o.userData);o.userData={};});root=clone(source);}
+  finally{for(const [o,data] of metadata)o.userData=data;}
+  root.visible=true;let released=false;
+  return {root,localSource:source,release(){if(released)return;released=true;root.removeFromParent();root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});}};
+}
