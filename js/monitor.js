@@ -95,11 +95,12 @@ async function startScreenCapture() {
       return;
     }
     screenCaptureStream = stream;
+    remoteScreenId=null;
     captureVideo.srcObject = stream;
     await captureVideo.play();
     stream.getVideoTracks()[0]?.addEventListener('ended', () => stopScreenCapture(true), { once: true });
     setMonitorTab('capture');
-    shareScreen(stream);
+    shareScreen(stream);refreshScreenSelector();
   } catch (error) {
     if (screenCaptureStream) stopScreenCapture(false);
     console.warn('画面共有を開始できませんでした', error);
@@ -111,7 +112,7 @@ function stopScreenCapture(restoreTab) {
   const stream = screenCaptureStream;
   if (!stream) return;
   screenCaptureStream = null;
-  shareScreen(null);
+  shareScreen(null);remoteScreenId=null;refreshScreenSelector();
   captureVideo.pause();
   captureVideo.srcObject = null;
   stream.getTracks().forEach((track) => track.stop());
@@ -705,13 +706,34 @@ export function placeScreenFrame() {
   screenFrame.style.pointerEvents = settled ? 'auto' : 'none';
 }
 
-// Remote media is displayed only after an explicit local acceptance.
-let remoteScreenId = null;
-window.addEventListener('multiplayer-screen', ({detail:{stream,id}}) => {
-  if(!stream){if(remoteScreenId===id){remoteScreenId=null;captureVideo.srcObject=null;setMonitorTab('site');}return;}
-  if(screenCaptureStream || !window.confirm('参加者の画面共有を表示する？'))return;
-  remoteScreenId=id;captureVideo.srcObject=stream;captureVideo.play().catch(()=>{});setMonitorTab('capture');
+// Incoming streams are retained only for the current session.
+let remoteScreenId=null;
+const remoteScreens=new Map();
+const screenSelector=document.createElement('select');
+screenSelector.setAttribute('aria-label','共有画面の選択');
+screenSelector.style.maxWidth='160px';
+monitorBar.append(screenSelector);
+function refreshScreenSelector(){
+  screenSelector.replaceChildren(new Option('共有画面を選択',''));
+  if(screenCaptureStream)screenSelector.add(new Option('自分の画面','local'));
+  for(const id of remoteScreens.keys())screenSelector.add(new Option('参加者 '+id.slice(0,8),id));
+  screenSelector.value=remoteScreenId||(screenCaptureStream?'local':'');
+  screenSelector.hidden=!remoteScreens.size;
+}
+function selectSharedScreen(id){
+  const stream=id==='local'?screenCaptureStream:remoteScreens.get(id);
+  if(!stream){remoteScreenId=null;captureVideo.pause();captureVideo.srcObject=null;setMonitorTab('site');refreshScreenSelector();return;}
+  remoteScreenId=id==='local'?null:id;
+  captureVideo.srcObject=stream;captureVideo.play().catch(()=>{});setMonitorTab('capture');refreshScreenSelector();
+}
+screenSelector.onchange=()=>selectSharedScreen(screenSelector.value);
+window.addEventListener('multiplayer-screen',({detail:{stream,id}})=>{
+  if(stream){remoteScreens.set(id,stream);refreshScreenSelector();return;}
+  remoteScreens.delete(id);
+  if(remoteScreenId===id)selectSharedScreen(screenCaptureStream?'local':'');
+  refreshScreenSelector();
 });
+refreshScreenSelector();
 const shareUrlButton=document.createElement('button');
 shareUrlButton.textContent='URL共有';
 monitorBar.append(shareUrlButton);
