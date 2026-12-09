@@ -830,6 +830,11 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true } = {}) {
       if (part) return { pickup: part.home.pos, fit: part.fit.pos };
       return { pickup: powerButton.position, fit: powerButton.position };
     },
+    readSharedState: () => JSON.stringify({parts:steps.filter(s=>installed.has(s.id)).map(s=>s.id),powered}),
+    applySharedState(value) {
+      const state=JSON.parse(value);if(current||powerAnim>=0)return;
+      reset();for(const step of steps){if(!state.parts.includes(step.id))continue;installed.add(step.id);step.part.object.position.copy(step.part.fit.pos);step.part.object.quaternion.copy(step.part.fit.quat);if(step.before)step.before.run(step.before.dur);if(step.id==='gpu')gpuSlotCovers.visible=false;}powered=state.powered;
+    },
     isInstalled: (id) => installed.has(id),
     get powered() {
       return powered;
