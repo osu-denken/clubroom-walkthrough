@@ -30,6 +30,10 @@ export function registerMToonExporter(exporter,sourceMaterials,renderOrders){
  // glTF cannot represent material visibility, BackSide, or Three-specific depth settings.
 export function captureMaterialState(material){
   return {type:material.type,visible:material.visible!==false,side:material.side,
+    color:material.color?.toArray(),emissive:material.emissive?.toArray(),emissiveIntensity:material.emissiveIntensity,
+    opacity:material.opacity,toneMapped:material.toneMapped,vertexColors:material.vertexColors,
+    v0CompatShade:material.v0CompatShade,flatShading:material.flatShading,
+    mapColorSpace:material.map?.colorSpace,
     alphaTest:material.alphaTest,alphaToCoverage:material.alphaToCoverage===true,
     transparent:material.transparent===true,depthWrite:material.depthWrite!==false,
     depthTest:material.depthTest!==false,depthFunc:material.depthFunc};
@@ -50,6 +54,13 @@ export function restoreSharedMaterialState(root){
       result.color.copy(m.color);
       if(m.emissive)result.emissive.copy(m.emissive);
     }
+    const color=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
+    if(color(state.color)&&result.color)result.color.fromArray(state.color);
+    if(color(state.emissive)&&result.emissive)result.emissive.fromArray(state.emissive);
+    if(Number.isFinite(state.emissiveIntensity)&&'emissiveIntensity' in result)result.emissiveIntensity=Math.max(0,Math.min(10,state.emissiveIntensity));
+    if(Number.isFinite(state.opacity))result.opacity=Math.max(0,Math.min(1,state.opacity));
+    for(const key of ['toneMapped','vertexColors','flatShading','v0CompatShade'])if(typeof state[key]==='boolean'&&key in result)result[key]=state[key];
+    if(result.map&&[THREE.SRGBColorSpace,THREE.LinearSRGBColorSpace,THREE.NoColorSpace].includes(state.mapColorSpace))result.map.colorSpace=state.mapColorSpace;
     result.visible=state.visible!==false;
     if(!result.isOutline&&[THREE.FrontSide,THREE.BackSide,THREE.DoubleSide].includes(state.side))result.side=state.side;
     if(Number.isFinite(state.alphaTest))result.alphaTest=Math.max(0,Math.min(1,state.alphaTest));
@@ -64,6 +75,8 @@ export function restoreSharedMaterialState(root){
   };
   root.traverse(node=>{
     if(!node.isMesh)return;
+    node.frustumCulled=false;
+    restoreMorphWeights(node,node.userData.sharedMorphWeights);
     node.material=Array.isArray(node.material)?node.material.map(restore):restore(node.material);
     const order=node.userData.sharedRenderOrder;
     if(Number.isFinite(order))node.renderOrder=Math.max(-1000,Math.min(1000,order));
@@ -75,9 +88,15 @@ export function restoreSharedMaterialState(root){
     for(const child of node.children){
       if(!child.isMesh||child.userData.sharedMesh===true)continue;
       if(Number.isFinite(node.userData.sharedRenderOrder))child.renderOrder=Math.max(-1000,Math.min(1000,node.userData.sharedRenderOrder));
+      restoreMorphWeights(child,node.userData.sharedMorphWeights);
       if(Array.isArray(node.userData.sharedExpressions))child.userData.sharedExpressions=node.userData.sharedExpressions;
       if(node.userData.isBrowOverlay)child.userData.isBrowOverlay=true;
     }
   });
   for(const [old,replacement] of replacements)if(old!==replacement)old.dispose();
+}
+
+function restoreMorphWeights(mesh,weights){
+  if(!Array.isArray(weights)||!mesh.morphTargetInfluences||weights.length!==mesh.morphTargetInfluences.length||!weights.every(Number.isFinite))return;
+  for(let i=0;i<weights.length;i++)mesh.morphTargetInfluences[i]=weights[i];
 }
