@@ -1997,6 +1997,7 @@ async function mountLoadedAvatar(
   loadingUI.set('upload', 1, fileName);
 
   currentAvatarRoot = wrapper;
+  captureSharedRestPose(wrapper);
   playerGroup.add(currentAvatarRoot);
   centerVrmHairSprings(vrmInstance);
   collectExpressions(wrapper, vrmInstance, fileName);
@@ -2399,15 +2400,37 @@ export function collectMorphTargets(root,fileName=''){
 export function getFaceTrackingState(){return Object.fromEntries(faceTrackingWeights);}
 
 // Portable VRM semantics: annotate raw render bones and morph bindings, not runtime objects.
+// Capture model-local transforms before any frame animation or spring simulation.
+let sharedRestTransforms=new WeakMap();
+function captureSharedRestPose(root){
+  sharedRestTransforms=new WeakMap();
+  root.traverse(node=>sharedRestTransforms.set(node,{
+    position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone()
+  }));
+}
 export function annotateSharedVrm(source,target){
   if(source!==currentAvatarRoot)return;
   const src=[],dst=[];source.traverse(o=>src.push(o));target.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));
+  for(const [original,node] of map){const rest=sharedRestTransforms.get(original);if(rest){node.position.copy(rest.position);node.quaternion.copy(rest.quaternion);node.scale.copy(rest.scale);}}
+  target.position.set(0,0,0);target.rotation.set(0,0,0);
   for(const [id,bindings] of expressionTargets){if(!Array.isArray(bindings))continue;for(const b of bindings){const node=map.get(b.mesh);if(!node?.morphTargetInfluences)continue;node.morphTargetInfluences[b.index]=b.base;(node.userData.sharedExpressions??=[]).push({id,index:b.index,base:b.base,weight:1});}}
   target.userData.sharedExpressionSchema=1;
   for(const [original,node] of map){if(original.userData.isBrowOverlay)node.userData.isBrowOverlay=true;}
   if(!currentVrm)return;
-  const names=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head','leftHand','rightHand'];
-  for(const name of names){const node=map.get(currentVrm.humanoid?.getRawBoneNode(name));if(node)node.userData.sharedHumanoid=name;}
+  const humanoid=currentVrm.humanoid;
+  const model=map.get(currentVrm.scene);
+  if(model&&humanoid){
+    model.userData.sharedVrmModel=1;
+    for(const [name,bone] of Object.entries(humanoid.humanBones)){
+      const node=map.get(bone.node),rest=humanoid.rawRestPose[name];
+      if(!node)continue;
+      node.userData.sharedHumanoid=name;
+      if(rest?.position)node.position.fromArray(rest.position);
+      if(rest?.rotation)node.quaternion.fromArray(rest.rotation);
+    }
+    // The recipient reconstructs a fresh normalized rig rather than exporting animated helpers.
+    map.get(humanoid.normalizedHumanBonesRoot)?.removeFromParent();
+  }
   for(const p of EXPRESSION_PRESETS){const expression=currentVrm.expressionManager?.getExpression(p.vrm);for(const bind of expression?.binds||[]){if(!Number.isInteger(bind.index))continue;for(const mesh of bind.primitives||[]){const node=map.get(mesh);if(!node?.morphTargetInfluences||bind.index<0||bind.index>=node.morphTargetInfluences.length)continue;node.morphTargetInfluences[bind.index]=0;(node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});}}}
 }
 
