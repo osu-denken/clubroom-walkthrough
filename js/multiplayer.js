@@ -6,14 +6,15 @@ import { readSharedItems, validateSharedItems, applySharedItems, setUiModal, uiM
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from './movement.js';
-import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, applyBodyPose, getHeadLookState, applyAvatarHeadLook, getHandTrackingState, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
-import { getActiveExpression, collectMorphTargets, getFaceTrackingState, getAutoBlinkEnabled, createExpressionController } from '../avatar-loader.js';
+import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, getHeadLookState, getHandTrackingState } from './pose.js';
+import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
 import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { currentAvatarRoot, avatarSourceIdentity, riggedBones, defaultAvatarParts, setupNaturalPoseAndBones } from '../avatar-loader.js';
 import { borrowLocalAvatar, AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET } from './multiplayer-avatar.js';
+import { AvatarController } from './avatar-controller.js';
 import * as THREE from 'three';
 import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
 import { fanOn, toggleFan } from '../structure/room.js';
@@ -258,18 +259,7 @@ export function updateMultiplayer(dt) {
     const r=remotes.get(id);if(!r)continue;
     const a=r.action||{},actor=ref.actor||ref.root;
     actor.position.copy(r.mesh.position);actor.position.y-=.72;actor.rotation.y=r.mesh.rotation.y;
-    if(ref.rig&&r.renderPose){
-      const [sit,crouch,deep,prone,walk,run,sprint,phase]=r.renderPose;
-      ref.root.position.set(0,0,0);ref.root.rotation.set(0,0,0);
-      updateRemoteHandTargets(ref.hands??={},a.hands);
-      const def=resolveSharedEmote(a.id,a.params||{}),t=(a.t||0)+Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000);
-      const active=def&&t<def.duration;
-      const blend=active?Math.max(0,Math.min(1,t/(def.blendTime||.25),(def.duration-t)/(def.blendTime||.25))):0;
-      applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor,rig:ref.rig,hands:ref.hands,height:ref.height,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:a.tuck||0,floor:a.floor,emote:{id:active?a.id:null,def:active?def:null,t,blend,params:a.params,prone}});
-      ref.look??=[0,0];for(let i=0;i<2;i++)ref.look[i]=THREE.MathUtils.damp(ref.look[i],a.look?.[i]||0,12,dt);
-      applyAvatarHeadLook(ref.rig,actor,ref.root,ref.look[0],ref.look[1],prone);
-    }
-    updateRemoteExpression(ref,a,dt);
+    ref.controller.update(dt,{pose:r.renderPose,action:a,actionAge:Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000)});
   }
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
@@ -319,7 +309,7 @@ function attachAvatarRef(id,hash,ref){
   if(!ref.actor){ref.rig=setupNaturalPoseAndBones(ref.root);if(ref.rig?.leftUpperLeg){ref.rig.hipY=ref.rig.leftUpperLeg.bone.getWorldPosition(new THREE.Vector3()).y;}if(ref.rig){ref.actor=new THREE.Group();ref.actor.add(ref.root);const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};}}
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
-  ref.height=Math.max(.1,new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);ref.expressionController=createExpressionController(collectMorphTargets(ref.root));
+  ref.height=Math.max(.1,new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);ref.controller=new AvatarController({root:ref.root,actor:ref.actor||ref.root,rig:ref.rig,height:ref.height});
   avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
   ref.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});r.mesh.visible=false;scene.add(ref.actor||ref.root);pending.delete(id);
 }
@@ -372,9 +362,7 @@ window.addEventListener('multiplayer-flush-state',()=>stateSync.tick());
 
 export async function flushSharedState(key){stateSync.tick();return stateSync.settled(key);}
 
-function updateRemoteExpression(ref,action,dt){
-  ref.expressionController?.update(dt,{expression:action.expression,face:action.face||{},blink:action.blink!==false});
-}
+
 
 function hasSharedHumanoid(root){let found=false;root.traverse(o=>{if(o.userData.sharedHumanoid)found=true;});return found;}
 function cleanEmoteParams(p){if(!p||typeof p!=='object')return null;const vec=(v,n,max)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite)?v.map(x=>Math.round(Math.max(-max,Math.min(max,x))*1000)/1000):undefined;return {low:Number.isFinite(p.low)?Math.max(0,Math.min(1,p.low)):undefined,target:vec(p.target,3,12),position:vec(p.position,3,32),facing:vec(p.facing,2,Math.PI)};}
