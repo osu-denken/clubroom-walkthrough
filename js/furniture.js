@@ -18,3 +18,34 @@ export function applyFurniture(id,v){
   if(Number.isFinite(f.seat.approachYaw))f.seat.approachYaw+=delta;
   return true;
 }
+
+export async function editFurniture(id){
+  const f=movableFurniture.get(id);if(!f)return;
+  const [{sharedLocks,flushSharedState},{sitState},{playerGroup},{showToast}]=await Promise.all([import('./multiplayer.js'),import('./sitting.js'),import('./scene.js'),import('./util.js')]);
+  if(sitState.active)return;
+  const key='furniture.'+id;
+  if(!await sharedLocks.acquire(key)){showToast('他の参加者が操作中です');return;}
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='max-width:90vw;color:inherit;background:#222;padding:16px;border:1px solid #777;border-radius:8px';
+  const title=document.createElement('h3');title.textContent=f.label;dialog.append(title);
+  const draft=readFurniture(id);
+  const inputs=['X (m)','Z (m)','回転 (度)'].map((label,i)=>{const row=document.createElement('label');row.style.cssText='display:flex;justify-content:space-between;gap:12px;margin:8px 0';row.textContent=label;const input=document.createElement('input');input.type='number';input.step=i===2?'15':'0.1';input.value=String(i===2?Math.round(draft[i]*180/Math.PI):Math.round(draft[i]*100)/100);input.style.width='90px';row.append(input);dialog.append(row);return input;});
+  const status=document.createElement('p');dialog.append(status);
+  function button(label,fn){const b=document.createElement('button');b.textContent=label;b.style.margin='4px';b.onclick=fn;dialog.append(b);return b;}
+  let finishing=false;
+  const timer=setInterval(()=>sharedLocks.renew(key),1000);
+  dialog.addEventListener('close',()=>{clearInterval(timer);sharedLocks.release(key);dialog.remove();},{once:true});
+  dialog.addEventListener('cancel',e=>{if(finishing)e.preventDefault();});
+  button('初期位置',()=>{f.initial.forEach((v,i)=>inputs[i].value=String(i===2?v*180/Math.PI:v));});
+  const cancel=button('キャンセル',()=>dialog.close());
+  const save=button('配置確定',async()=>{
+    if(finishing)return;
+    const v=inputs.map((input,i)=>i===2?input.valueAsNumber*Math.PI/180:input.valueAsNumber);
+    if(sitState.active||Math.hypot(v[0]-playerGroup.position.x,v[1]+ROOM_Z_OFFSET-playerGroup.position.z)<.5||!validateFurniture(id,v)){status.textContent='この位置には配置できません';return;}
+    finishing=true;save.disabled=cancel.disabled=true;
+    if(!applyFurniture(id,v)||!await flushSharedState(key))showToast('家具の同期に失敗しました');
+    dialog.close();
+  });
+  if(document.pointerLockElement)document.exitPointerLock();
+  document.body.append(dialog);dialog.showModal();
+}
