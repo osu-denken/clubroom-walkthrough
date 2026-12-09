@@ -729,7 +729,7 @@ export function setupNaturalPoseAndBones(root, vrm = null) {
     }) || null;
   const findBone = (part, side, vrmName, patterns = []) => {
     if (vrm) return vrmBone(vrmName);
-    const found = byPart(part, side);
+    const found = bones.find(b=>b.userData.sharedHumanoid===vrmName) || byPart(part, side);
     if (found) return found;
     for (const p of patterns) {
       const match = bones.find((b) => p.test(b.name));
@@ -2464,6 +2464,16 @@ export function collectMorphTargets(root,fileName=''){
         targets.set(p.id, list);
       });
     });
+  const explicit=new Map();root.traverse(mesh=>{if(!mesh.morphTargetInfluences||!Array.isArray(mesh.userData.sharedExpressions))return;for(const b of mesh.userData.sharedExpressions){if(!EXPRESSION_PRESETS.some(p=>p.id===b.id)||!Number.isInteger(b.index)||b.index<0||b.index>=mesh.morphTargetInfluences.length)continue;const list=explicit.get(b.id)||[];list.push({mesh,index:b.index,base:0,weight:Number.isFinite(b.weight)?Math.max(0,Math.min(1,b.weight)):1});explicit.set(b.id,list);}});for(const [id,list] of explicit)targets.set(id,list);
   return targets;
 }
 export function getFaceTrackingState(){return Object.fromEntries(faceTrackingWeights);}
+
+// Portable VRM semantics: annotate raw render bones and morph bindings, not runtime objects.
+export function annotateSharedVrm(source,target){
+  if(source!==currentAvatarRoot||!currentVrm)return;
+  const src=[],dst=[];source.traverse(o=>src.push(o));target.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));
+  const names=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head','leftHand','rightHand'];
+  for(const name of names){const node=map.get(currentVrm.humanoid?.getRawBoneNode(name));if(node)node.userData.sharedHumanoid=name;}
+  for(const p of EXPRESSION_PRESETS){const expression=currentVrm.expressionManager?.getExpression(p.vrm);for(const bind of expression?.binds||[]){if(!Number.isInteger(bind.index))continue;for(const mesh of bind.primitives||[]){const node=map.get(mesh);if(!node?.morphTargetInfluences||bind.index>=node.morphTargetInfluences.length)continue;(node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});}}}
+}
