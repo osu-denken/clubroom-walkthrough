@@ -262,11 +262,14 @@ export function updateMultiplayer(dt) {
       r.mesh.rotation.x=prone*Math.PI/2;
     }
   }
+  const updatedMaterials=new Set();
   for(const [id,ref] of avatarRefs){
     const r=remotes.get(id);if(!r)continue;
     const a=r.action||{},actor=ref.actor||ref.root;
     actor.position.copy(r.mesh.position);actor.position.y-=.72;actor.rotation.y=r.mesh.rotation.y;
-    try{ref.controller.update(dt,{pose:r.renderPose,action:a,actionAge:Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000)});}
+    try{ref.controller.update(dt,{pose:r.renderPose,action:a,actionAge:Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000)});
+      if(!ref.localSource)for(const material of ref.animatedMaterials||[]){if(!updatedMaterials.has(material)){material.update(dt);updatedMaterials.add(material);}}
+    }
     catch(error){console.warn('Remote avatar update failed',error);releaseAvatar(id);r.mesh.visible=true;}
   }
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
@@ -318,6 +321,7 @@ function attachAvatarRef(id,hash,ref){
     ref.rig=sharedRig?.rig||setupNaturalPoseAndBones(ref.root);ref.humanoid=sharedRig?.humanoid||null;if(ref.rig?.leftUpperLeg){ref.rig.hipY=ref.rig.leftUpperLeg.bone.getWorldPosition(new THREE.Vector3()).y;}if(ref.rig){ref.actor=new THREE.Group();ref.actor.add(ref.root);const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};}}
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
+  ref.animatedMaterials=new Set();ref.root.traverse(o=>{for(const m of [].concat(o.material||[]))if(m.isMToonMaterial&&typeof m.update==='function')ref.animatedMaterials.add(m);});
   ref.height=Math.max(.1,new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);ref.controller=new AvatarController({root:ref.root,actor:ref.actor||ref.root,rig:ref.rig,height:ref.height,humanoid:ref.humanoid});
   avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
   ref.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});r.mesh.visible=false;scene.add(ref.actor||ref.root);pending.delete(id);
