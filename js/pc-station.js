@@ -1,4 +1,4 @@
-import { sharedLocks } from './multiplayer.js';
+import { sharedLocks, flushSharedState } from './multiplayer.js';
 import { createPcBuild } from '../pc-build.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from './util.js';
@@ -250,7 +250,7 @@ export function startBuildStep() {
   markers[0].button.focus();
 }
 
-let pcLockPending=false,pcLockHeld=false;
+let pcLockPending=false,pcLockHeld=false,pcLockFinishing=false;
 async function moveToBuildWork(id) {
   if(pcLockPending||pcLockHeld)return;
   pcLockPending=true;const granted=await sharedLocks.acquire('room.8.pc');pcLockPending=false;
@@ -354,7 +354,7 @@ function beginBuildWork() {
   });
 }
 export function updateBuild(dt, wantsToMove) {
-  if(pcLockHeld&&buildState.phase==='none'&&!pcBuild.busy){window.dispatchEvent(new Event('multiplayer-flush-state'));sharedLocks.release('room.8.pc');pcLockHeld=false;}
+  if(pcLockHeld&&!pcLockFinishing&&buildState.phase==='none'&&!pcBuild.busy){pcLockFinishing=true;flushSharedState('room.8.pc').then(ok=>{if(!ok)showToast('PCの同期確認がタイムアウトしました');}).finally(()=>{sharedLocks.release('room.8.pc');pcLockHeld=false;pcLockFinishing=false;});}
   if(pcLockHeld)sharedLocks.renew('room.8.pc');
   if (buildState.phase === 'seat') {
     if (!sitState.active || wantsToMove || sitState.phase === 'rise') {
