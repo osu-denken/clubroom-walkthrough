@@ -56,7 +56,8 @@ import {
   validateChat
 } from './chat.js';
 import { showChatMessage } from '../core/chat-overlay.js';
-import { showToast } from '../core/util.js';
+import { removeChatBubble, showChatBubble } from '../core/chat-bubbles.js';
+import { avatarHeight } from '../avatar/avatar-loader.js';
 import {
   currentAvatarRoot,
   avatarSourceIdentity,
@@ -484,6 +485,16 @@ function appendChat(label, text, self = false) {
   showChatMessage({ name: label, text, kind: self ? 'self' : 'chat' });
 }
 const systemMessage = (text) => showChatMessage({ text, kind: 'system' });
+// 吹き出しを出す頭の上の位置。共有アバターがあればその高さ、なければ標準の高さを使用する
+const BUBBLE_GAP = 0.28;
+const remoteHead = (id) => (target) => {
+  const r = remotes.get(id);
+  if (!r) return null;
+  const height = avatarRefs.get(id)?.height ?? avatarHeight;
+  return target.set(r.mesh.position.x, r.mesh.position.y - 0.72 + height + BUBBLE_GAP, r.mesh.position.z);
+};
+const selfHead = (target) =>
+  target.set(playerGroup.position.x, playerGroup.position.y + avatarHeight + BUBBLE_GAP, playerGroup.position.z);
 function rememberName(id, name) {
   if (name) names.set(id, name);
   else names.delete(id);
@@ -515,6 +526,7 @@ window.addEventListener('chat-send', ({ detail }) => {
   const name = myName();
   broadcast(host ? { type: 'chat', id: peer.id, name, text } : { type: 'chat', name, text });
   appendChat(name || '自分', text, true);
+  showChatBubble('self', text, selfHead);
 });
 // チャットと表示名のメッセージを処理したら true を返す
 function receiveSocial(c, m) {
@@ -532,6 +544,7 @@ function receiveSocial(c, m) {
   if (chat.name) rememberName(sender, chat.name);
   if (host) broadcast({ type: 'chat', id: sender, name: chat.name, text: chat.text }, c.peer);
   appendChat(memberLabel(sender), chat.text);
+  showChatBubble(sender, chat.text, remoteHead(sender));
   return true;
 }
 const input = panel.querySelector('input'),
@@ -584,6 +597,7 @@ function releaseAvatar(id) {
   failedAvatars.delete(id);
 }
 function remove(id) {
+  removeChatBubble(id);
   releaseAvatar(id);
   chatLimiter.forget(id);
   if (names.delete(id)) window.dispatchEvent(new CustomEvent('multiplayer-names'));

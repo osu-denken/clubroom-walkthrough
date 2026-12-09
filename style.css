@@ -1310,20 +1310,138 @@ body.monitor-open > #action-buttons {
   flex-wrap: wrap;
   align-items: center;
 }
-.multiplayer-chat-log {
-  max-height: 160px;
-  min-height: 48px;
+/* チャット（画面左下）。閉じている間は新しい発言だけを表示し、時間がたつと消す */
+.chat-overlay {
+  position: fixed;
+  left: 16px;
+  bottom: 160px;
+  z-index: 35;
+  width: min(460px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chat-overlay-log {
   margin: 0;
-  padding: 6px 8px;
-  overflow-y: auto;
+  padding: 0;
   list-style: none;
-  border: 1px solid var(--panel-border);
+  max-height: 40vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-overlay-line {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px 8px;
   border-radius: 6px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
   overflow-wrap: anywhere;
+  transition: opacity 1.5s ease;
+}
+.chat-overlay-line.is-fading {
+  opacity: 0;
+}
+.chat-overlay-line.is-old {
+  display: none;
+}
+.chat-overlay-name {
+  margin-right: 6px;
+  font-weight: 700;
+  color: #fde68a;
+}
+.chat-overlay-line.is-self .chat-overlay-name {
+  color: #93c5fd;
+}
+.chat-overlay-line.is-system {
+  color: #cbd5e1;
+  font-style: italic;
+}
+.chat-overlay-form {
+  display: none;
+}
+/* 入力欄を開いている間は、過去の発言もすべて表示してさかのぼれるようにする */
+.chat-overlay.is-open {
+  pointer-events: auto;
+}
+.chat-overlay.is-open .chat-overlay-log {
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.35);
   user-select: text;
 }
-.multiplayer-chat-log li.is-self b {
-  color: #93c5fd;
+.chat-overlay.is-open .chat-overlay-line,
+.chat-overlay.is-open .chat-overlay-line.is-fading {
+  opacity: 1;
+}
+.chat-overlay.is-open .chat-overlay-line.is-old {
+  display: block;
+}
+.chat-overlay.is-open .chat-overlay-form {
+  display: block;
+}
+.chat-overlay-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.8);
+  color: #f8fafc;
+  font: inherit;
+  outline: none;
+  user-select: text;
+}
+.chat-overlay-input:focus {
+  border-color: #60a5fa;
+}
+/* 頭の上の吹き出し */
+.chat-bubble-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.chat-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 220px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  overflow-wrap: anywhere;
+  transform-origin: 50% 100%;
+  transition: opacity 0.6s ease;
+}
+.chat-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-bottom: 0;
+  border-top-color: rgba(255, 255, 255, 0.94);
+}
+.chat-bubble.is-fading {
+  opacity: 0;
+}
+body.photo-mode .chat-overlay,
+body.photo-mode .chat-bubble-layer {
+  display: none;
 }
 .multiplayer-row input,
 .multiplayer-row select,

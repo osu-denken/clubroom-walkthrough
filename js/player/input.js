@@ -36,6 +36,7 @@ import { photoMode, togglePhotoMode } from './photo.js';
 import { buildState, handlePcSelectionKey, pcSelectionOpen } from '../room/pc-station.js';
 import { startSwing } from '../avatar/pose.js';
 import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial-menu.js';
+import { openChat } from '../core/chat-overlay.js';
 
 // ==========================================
 // 4. 入力（キーボード・マウス・タッチ）
@@ -725,8 +726,8 @@ const KEY_ACTIONS = {
   brow: toggleBrowOverlay,
   inventory: toggleInventory,
   carry: toggleFurnitureCarry,
-  // multiplayer.js がマルチのパネルを開き、チャットの入力欄へ移る
-  chat: () => window.dispatchEvent(new CustomEvent('open-chat')),
+  // チャットの入力欄を開く（chat-overlay.js）
+  chat: openChat,
   sit: toggleFloorSit,
   crouch: toggleDeepCrouch
 };
