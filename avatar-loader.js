@@ -2329,16 +2329,17 @@ let sharedRestTransforms=new WeakMap();
 function captureSharedRestPose(root){
   sharedRestTransforms=new WeakMap();
   root.traverse(node=>sharedRestTransforms.set(node,{
-    position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone()
+    position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone(),morph:node.morphTargetInfluences?.slice()
   }));
 }
 export function annotateSharedVrm(source,target){
   if(source!==currentAvatarRoot)return;
   const src=[],dst=[];source.traverse(o=>src.push(o));target.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));
-  for(const [original,node] of map){const rest=sharedRestTransforms.get(original);if(rest){node.position.copy(rest.position);node.quaternion.copy(rest.quaternion);node.scale.copy(rest.scale);node.updateMatrix();}}
+  for(const [original,node] of map){const rest=sharedRestTransforms.get(original);if(rest){node.position.copy(rest.position);node.quaternion.copy(rest.quaternion);node.scale.copy(rest.scale);node.updateMatrix();if(rest.morph&&node.morphTargetInfluences?.length===rest.morph.length)node.morphTargetInfluences=rest.morph.slice();}}
   target.position.set(0,0,0);target.rotation.set(0,0,0);
   for(const [id,bindings] of expressionTargets){if(!Array.isArray(bindings))continue;for(const b of bindings){const node=map.get(b.mesh);if(!node?.morphTargetInfluences)continue;node.morphTargetInfluences[b.index]=b.base;(node.userData.sharedExpressions??=[]).push({id,index:b.index,base:b.base,weight:1});}}
   target.userData.sharedExpressionSchema=1;
+  for(const [original,node] of map){if(original.isMesh&&node.morphTargetInfluences)node.userData.sharedMorphWeights=node.morphTargetInfluences.slice();}
   for(const [original,node] of map){if(original.userData.isBrowOverlay)node.userData.isBrowOverlay=true;}
   if(!currentVrm)return;
   const humanoid=currentVrm.humanoid;
@@ -2373,6 +2374,7 @@ export function annotateSharedVrm(source,target){
       }
     }
   }
+  for(const node of map.values())if(node.isMesh&&node.morphTargetInfluences)node.userData.sharedMorphWeights=node.morphTargetInfluences.slice();
   model.userData.sharedVrmExpressions=definitions;
   annotateSharedSprings(currentVrm,model,map);
 
