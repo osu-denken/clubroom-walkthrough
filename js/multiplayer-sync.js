@@ -9,6 +9,7 @@ export class StateSync {
   }
   reset(){this.baseline.clear();this.revisions.clear();this.pending.clear();}
   snapshot(){for(const [key,f] of this.fields)if(!this.baseline.has(key))this.baseline.set(key,f.read());}
+  async settled(key,timeout=3500){const end=performance.now()+timeout;while(this.pending.has(key)&&performance.now()<end)await new Promise(resolve=>setTimeout(resolve,25));return !this.pending.has(key);}
   revision(key){return this.revisions.get(key)||0;}
   state(key,value){return {type:'sync-state',key,value,revision:this.revision(key)};}
   commit(key,value){this.baseline.set(key,value);this.revisions.set(key,this.revision(key)+1);this.broadcast(this.state(key,value));}
