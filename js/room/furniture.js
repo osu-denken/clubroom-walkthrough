@@ -190,6 +190,8 @@ export async function editFurniture(id) {
 // The committed chair stays at its last valid position until the carrier places it.
 // Only a transient visual is moved, so the shared furniture state is never invalid.
 export const CARRY_DISTANCE = 0.72;
+export const CARRY_REACH = 0.95;
+const LIFT_SECONDS = 0.9, LOWER_SECONDS = 0.8;
 export const CARRY_LIFT = 0.32;
 let carryingFurniture = null;
 let carryPending = false;
@@ -205,6 +207,11 @@ export function validateFurnitureCarry(value) {
     ? { id: value.id, yaw: value.yaw, phase: ['lift','hold','lower'].includes(value.phase)?value.phase:'hold',
       t: Number.isFinite(value.t)?Math.max(0,Math.min(1,value.t)):1 }
     : null;
+}
+export function advanceRemoteCarry(carry, age) {
+  if (!carry || carry.phase === 'hold') return carry;
+  const duration = carry.phase === 'lift' ? LIFT_SECONDS : LOWER_SECONDS;
+  return { ...carry, t: Math.min(1, carry.t + Math.max(0, Math.min(.15, age)) / duration) };
 }
 export function carryPlacement(position, heading, offset) {
   return [
@@ -288,11 +295,11 @@ export function updateCarriedFurniture(remote = [], dt=0) {
     } else {
       c.locks.renew(c.key);
       if(c.phase==='lift'){
-        c.t=Math.min(1,c.t+dt/.9);
+        c.t=Math.min(1,c.t+dt/LIFT_SECONDS);
         c.player.rotation.y+=wrapAngle(c.heading-c.player.rotation.y)*Math.min(1,dt*12);
         if(c.t===1){c.player.rotation.y=c.heading;c.phase='hold';}
       }else if(c.phase==='lower'){
-        c.t=Math.min(1,c.t+dt/.8);
+        c.t=Math.min(1,c.t+dt/LOWER_SECONDS);
         if(c.t===1){void commitFurniturePlacement(c); }
       }
       if(!c.finishing){active.add(c.id);carryVisual(c.id,c.player.position,c.player.rotation.y,c);}
@@ -334,7 +341,7 @@ export async function beginFurnitureCarry(id) {
       movement.isInEmptyRoom() ||
       photo.photoMode ||
       interaction.uiModal;
-    const nearby = () => Math.hypot(f.target.x - playerGroup.position.x, f.target.wz - playerGroup.position.z) < 1.2;
+    const nearby = () => Math.hypot(f.target.x - playerGroup.position.x, f.target.wz - playerGroup.position.z) < CARRY_REACH;
     if (invalid() || !nearby()) return;
     locked = await locks.acquire(key);
     if (!locked) {
