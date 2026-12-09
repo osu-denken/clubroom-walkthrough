@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { entranceDoor, entranceHandle, rackDoor, rackHandle, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../structure/room.js';
-import { emptyDoor, emptyDoorHandle } from '../structure/corridor.js';
+import { adjacentRooms } from '../structure/corridor.js';
 import { avatarHeight } from '../avatar-loader.js';
 import { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, halfCorrL, emptyRoomX, doorCenterX } from '../structure/layout.js';
 import { VIEW, colliders, showToast, wrapAngle } from './util.js';
@@ -31,11 +31,14 @@ const gripPoint = new THREE.Vector3();
 const insideDoorStopZ = doorPivotZ - (doorHingeX - doorSeamX) - PLAYER_RADIUS - 0.05;
 let inCorridor = false;
 let inEmptyRoom = false;
+let adjacentRoomNumber = 9;
+export const getAdjacentRoomNumber = () => adjacentRoomNumber;
+export const getAdjacentRoomX = () => adjacentRooms[adjacentRoomNumber].group.position.x;
 let usingEmptyDoor = false;
 export const isInEmptyRoom = () => inEmptyRoom;
 export const isUsingEmptyDoor = () => usingEmptyDoor && isUsingEntrance();
-const activeDoor = () => usingEmptyDoor ? emptyDoor : entranceDoor;
-const activeHandle = () => usingEmptyDoor ? emptyDoorHandle : entranceHandle;
+const activeDoor = () => usingEmptyDoor ? adjacentRooms[adjacentRoomNumber].door : entranceDoor;
+const activeHandle = () => usingEmptyDoor ? adjacentRooms[adjacentRoomNumber].handle : entranceHandle;
 let entrancePhase = 'closed';
 let rackPhase = 'idle';
 let reachTime = 0;
@@ -60,8 +63,12 @@ export function canUseEntrance() {
   return !isUsingDoor() && !isProne() && !jump.active && playerGroup.position.y === 0 &&
     !inEmptyRoom && doorHandleDistance(entranceHandle) <= HANDLE_REACH;
 }
+function nearbyAdjacentRoom() {
+  const numbers = inEmptyRoom ? [adjacentRoomNumber] : [7, 9];
+  return numbers.find(n => doorHandleDistance(adjacentRooms[n].handle) <= HANDLE_REACH);
+}
 export function canUseEmptyDoor() {
-  return (inCorridor || inEmptyRoom) && !isUsingDoor() && !isProne() && !jump.active && playerGroup.position.y === 0 && doorHandleDistance(emptyDoorHandle) <= HANDLE_REACH;
+  return (inCorridor || inEmptyRoom) && !isUsingDoor() && !isProne() && !jump.active && playerGroup.position.y === 0 && nearbyAdjacentRoom() !== undefined;
 }
 
 export function useEntrance() {
@@ -72,6 +79,8 @@ export function useEntrance() {
 }
 export function useEmptyDoor() {
   if (!canUseEmptyDoor()) return;
+  adjacentRoomNumber = nearbyAdjacentRoom();
+  doorHandleDistance(adjacentRooms[adjacentRoomNumber].handle);
   usingEmptyDoor = true;
   doorFaceYaw = Math.atan2(gripPoint.x - playerGroup.position.x, gripPoint.z - playerGroup.position.z);
   entrancePhase = 'turn';
@@ -171,7 +180,7 @@ function moveThroughEntrance(dt) {
   if (entrancePhase !== 'crossing') return false;
 
   const destinationZ = inCorridor ? (insideDoorStopZ) : corrNorthZ + 0.75;
-  const passageX = doorPassageX + (usingEmptyDoor ? emptyRoomX : 0);
+  const passageX = doorPassageX + (usingEmptyDoor ? getAdjacentRoomX() : 0);
   const dx = passageX - pos.x;
   // 開口部へ斜めに寄り、体が枠をかわせる位置に来てから敷居をまたぐ
   const clearance = (doorHingeX - doorSeamX) / 2 - PLAYER_RADIUS - 0.04;
@@ -216,7 +225,7 @@ export function resolveCollisions(pos, footY = 0) {
     pos.z = THREE.MathUtils.clamp(pos.z, corrNorthZ + r, corrSouthZ - r);
     return;
   }
-  const center = inEmptyRoom ? emptyRoomX : 0;
+  const center = inEmptyRoom ? getAdjacentRoomX() : 0;
   pos.x = THREE.MathUtils.clamp(pos.x, center - halfW + r, center + halfW - r);
   pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
   if (inEmptyRoom) return;
