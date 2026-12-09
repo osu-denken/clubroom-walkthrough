@@ -274,3 +274,5 @@ async function handleAvatar(c,m){
 }
 
 window.addEventListener('multiplayer-flush-state',()=>stateSync.tick());
+
+export async function flushSharedState(key){stateSync.tick();return stateSync.settled(key);}
