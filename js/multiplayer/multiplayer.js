@@ -55,6 +55,7 @@ import {
   saveName,
   validateChat
 } from './chat.js';
+import { showChatMessage } from '../core/chat-overlay.js';
 import { showToast } from '../core/util.js';
 import {
   currentAvatarRoot,
@@ -401,15 +402,25 @@ function callScreen(id) {
   const c = peer.call(id, screenStream, { metadata: { kind: 'screen' } });
   if (c) bindCall(c, outgoing);
 }
+// 参加した直後の一覧では、すでにいる参加者を「参加しました」と知らせない
+let membersKnown = false;
 function updateMembers(ids) {
   const next = new Set(ids.filter((id) => typeof id === 'string' && id.length <= 80 && id !== peer?.id).slice(0, 7));
   for (const id of members)
     if (!next.has(id)) {
+      systemMessage(memberLabel(id) + ' が退出しました');
       closeCall(id);
       remove(id);
     }
+  // 表示名は接続の直後に届くため、少し待ってから知らせる
+  for (const id of next)
+    if (membersKnown && !members.has(id))
+      setTimeout(() => {
+        if (members.has(id)) systemMessage(memberLabel(id) + ' が参加しました');
+      }, 1500);
   members.clear();
   for (const id of next) members.add(id);
+  membersKnown = true;
   panel.querySelector('[data-count]').textContent = '参加者: ' + (members.size + 1);
   for (const id of members) callScreen(id);
 }
@@ -454,9 +465,7 @@ panel.setAttribute('aria-label', 'マルチプレイ');
 panel.innerHTML =
   '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' +
   MAX_NAME_LENGTH +
-  '" placeholder="ほかの参加者に表示する名前"></div><label>チャット</label><ul class="multiplayer-chat-log" data-chat-log aria-live="polite"></ul><form class="multiplayer-row" data-chat-form><input data-chat-input aria-label="チャットのメッセージ" autocomplete="off" maxlength="' +
-  MAX_TEXT_LENGTH +
-  '" placeholder="メッセージ"><button class="btn" data-chat-send>送信</button></form><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+  '" placeholder="ほかの参加者に表示する名前"></div><small>チャットは [T] キーか、ツールバーの「チャット」で開く。</small><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
 
 // ------------------------------------------
@@ -465,8 +474,6 @@ document.body.append(panel);
 const names = new Map(); // 参加者の ID → 表示名
 const chatLimiter = createRateLimiter();
 const nameInput = panel.querySelector('[data-name]');
-const chatLog = panel.querySelector('[data-chat-log]');
-const chatInput = panel.querySelector('[data-chat-input]');
 nameInput.value = loadName(localStorage);
 const myName = () => cleanText(nameInput.value, MAX_NAME_LENGTH);
 // 画面共有の選択などで使用する、参加者の表示名（未設定なら ID の先頭）
@@ -474,16 +481,9 @@ export function memberLabel(id) {
   return names.get(id) || '参加者 ' + String(id).slice(0, 8);
 }
 function appendChat(label, text, self = false) {
-  const item = document.createElement('li');
-  if (self) item.className = 'is-self';
-  const who = document.createElement('b');
-  who.textContent = label;
-  item.append(who, document.createTextNode(' ' + text));
-  chatLog.append(item);
-  while (chatLog.children.length > 50) chatLog.firstElementChild.remove();
-  chatLog.scrollTop = chatLog.scrollHeight;
-  if (!self && !panel.open) showToast(label + ': ' + text, 5000);
+  showChatMessage({ name: label, text, kind: self ? 'self' : 'chat' });
 }
+const systemMessage = (text) => showChatMessage({ text, kind: 'system' });
 function rememberName(id, name) {
   if (name) names.set(id, name);
   else names.delete(id);
@@ -500,19 +500,21 @@ nameInput.addEventListener('change', () => {
   nameInput.value = myName() || '';
   sendProfile();
 });
-panel.querySelector('[data-chat-form]').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const text = cleanText(chatInput.value, MAX_TEXT_LENGTH);
+// チャットの画面（chat-overlay.js）で入力された発言を送る
+window.addEventListener('chat-send', ({ detail }) => {
+  const text = cleanText(detail, MAX_TEXT_LENGTH);
   if (!text) return;
   if (!peer?.open || !links.size) {
-    say('チャットはルームに接続してから送信できます');
+    systemMessage('ルームに接続していないため、送信できません（マルチのパネルから参加）');
     return;
   }
-  if (!chatLimiter.allow(peer.id)) return;
+  if (!chatLimiter.allow(peer.id)) {
+    systemMessage('送信の間隔が短すぎます');
+    return;
+  }
   const name = myName();
   broadcast(host ? { type: 'chat', id: peer.id, name, text } : { type: 'chat', name, text });
   appendChat(name || '自分', text, true);
-  chatInput.value = '';
 });
 // チャットと表示名のメッセージを処理したら true を返す
 function receiveSocial(c, m) {
@@ -546,11 +548,6 @@ button.onclick = () => {
   panel.showModal();
 };
 panel.addEventListener('close', () => setUiModal(false));
-// チャットのキーで、パネルを開いてチャットの入力欄へ移る
-window.addEventListener('open-chat', () => {
-  if (!panel.open) button.onclick();
-  if (panel.open) chatInput.focus();
-});
 panel.querySelector('[data-close]').onclick = () => panel.close();
 let starting = false,
   sessionGeneration = 0;
@@ -636,6 +633,7 @@ function scheduleReconnect() {
   }, delay);
 }
 function leave() {
+  membersKnown = false;
   cancelFurnitureCarry();
   if (names.size) {
     names.clear();
