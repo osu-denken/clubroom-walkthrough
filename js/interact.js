@@ -11,7 +11,7 @@ import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights, emptyLightsOn, toggleEmptyLights } from './scene.js';
 import { canUseEntrance, canUseEmptyDoor, useEmptyDoor, isInEmptyRoom, getAdjacentRoomNumber, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
-import { foregroundHandTarget, playEmote } from './pose.js';
+import { foregroundHandTarget, playEmote, pickupEmote, EMOTES } from './pose.js';
 import { viewMode } from './camera.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
@@ -127,7 +127,6 @@ export function updateCollectibles(t) {
 
 // 拾う動作: アイテムの方を向いて右手を伸ばし、低い位置なら腰を曲げてしゃがむ。
 // 手が届いたころにアイテムが手元へ吸い寄せられて消える
-const PICKUP_DURATION = 1.5;
 const PICKUP_GRAB = 0.45; // 手が届く時刻（秒）
 const pickups = [];
 function collectItem(c) {
@@ -135,42 +134,8 @@ function collectItem(c) {
   // 高さ 0（床）で 1、腰の高さ以上で 0
   const low = THREE.MathUtils.clamp((avatarHeight * 0.55 - c.baseY) / (avatarHeight * 0.5), 0, 1);
   const pickupPosition = c.group.getWorldPosition(new THREE.Vector3());
-  const handTarget = new THREE.Vector3();
-  playEmote('pickup', {
-    duration: PICKUP_DURATION,
-    showHands: true,
-    allowProne: true,
-    viewTarget: () => pickupPosition,
-    viewWeight: (t) => 1 - THREE.MathUtils.smoothstep(t, PICKUP_GRAB, PICKUP_GRAB + 0.33),
-    // 腕をアイテムへまっすぐ伸ばし、掴んだら肘を曲げて胸の前へ引き寄せる
-    aim: (t) => {
-      // 掴むまでは元の位置へ向ける（掴んだ後はアイテムが手元へ動くため）
-      const pull = THREE.MathUtils.smoothstep(t, PICKUP_GRAB + 0.1, PICKUP_GRAB + 0.5);
-      const rightPalm = lerpDir([0, -1, 0.2], [0.6, 0, -0.4], pull);
-      if (isProne()) {
-        const hand = (riggedBones || defaultAvatarParts)?.rightHand;
-        if (!hand) return { rightTarget: pickupPosition, rightPalm };
-        hand.getWorldPosition(handTarget);
-        return { rightTarget: handTarget.lerp(pickupPosition, 1 - pull), rightPalm };
-      }
-      if (viewMode === VIEW.FIRST) {
-        const closeTarget = foregroundHandTarget(handTarget, 'right');
-        const rightTarget = closeTarget.lerp(pickupPosition, 1 - pull);
-        return { rightTarget, rightPalm };
-      }
-      const reach = pickupReachDir(c, t < PICKUP_GRAB);
-      return {
-        rightUpper: lerpDir(reach, [-0.25, -0.75, 0.35], pull),
-        rightLower: lerpDir(reach, [0.45, 0.55, 0.7], pull),
-        // 掴むときは手のひらを下（アイテム側）へ向ける
-        rightPalm
-      };
-    },
-    face: { x: c.group.position.x, z: c.group.position.z },
-    body: () => ({ lean: THREE.MathUtils.lerp(10, 40, low), crouch: 0.55 * low }),
-    // 手が届くまでは開いておき、届いたら握る
-    grip: (t) => THREE.MathUtils.smoothstep(t, PICKUP_GRAB - 0.05, PICKUP_GRAB + 0.12)
-  },{low,target:pickupReachDir(c,true)});
+  const params={low,target:pickupReachDir(c,true),position:pickupPosition.toArray()};
+  playEmote('pickup',pickupEmote(params),params);
   pickups.push({ item: c, t: 0, from: c.group.position.clone() });
   collected.add(c.id);
   saveCollected();
@@ -188,7 +153,6 @@ function pickupReachDir(c, update) {
   c.reachDir = [d.x, d.y, d.z];
   return c.reachDir;
 }
-const lerpDir = (a, b, k) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], k));
 const tmpHand = new THREE.Vector3();
 export function updatePickups(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -246,12 +210,7 @@ export let inspecting = null;
 // 調べる動作: 物の方を向き、少しのぞき込むように前かがみになる（顔は物を見続ける）
 function showInspect(it) {
   inspecting = it;
-  playEmote('inspect', {
-    duration: 1.6,
-    face: { x: it.x, z: it.wz },
-    aim: () => ({}),
-    body: (t) => ({ lean: 10 * Math.sin(Math.min(1, t / 1.6) * Math.PI) })
-  });
+  playEmote('inspect',{...EMOTES.inspect,face:{x:it.x,z:it.wz}});
   inspectCard.innerHTML = '';
   const h = createElement('div', 'inspect-card-title', { textContent: it.title });
   const b = document.createElement('div');
