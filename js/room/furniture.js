@@ -1,4 +1,4 @@
-import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET } from '../../structure/room.js';
+import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../structure/room.js';
 import { colliders, showToast, wrapAngle } from '../core/util.js';
 export function readFurniture(id) {
   const f = movableFurniture.get(id);
@@ -228,7 +228,7 @@ export function portableFurnitureColliders() {
   }));
 }
 export const furnitureCarryBusy = () => !!carryingFurniture && (carryingFurniture.phase !== 'hold' || carryingFurniture.finishing);
-const smooth = t => { t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
+const smooth = (t) => { t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
 const lerp = (a,b,t) => a+(b-a)*t;
 // Shared by both the object animation and the avatar's hand IK.
 export function sampleFurnitureCarry(carry, position, heading) {
@@ -243,12 +243,12 @@ export function sampleFurnitureCarry(carry, position, heading) {
     x=lerp(from[0],x,u);z=lerp(from[1],z,u);
     yaw=from[2]+wrapAngle(yaw-from[2])*u;
     y*=u;
-    bend=Math.sin(Math.PI*smooth(t)) * (f.gripHeight<.3?.75:.48);
+    bend=Math.sin(Math.PI*smooth(t)) * (f.gripHeight < .3 ? .75 : .48);
     weight=smooth(t/.24);
   } else if(phase==='lower'){
     const u=smooth(t/.78);
     y*=1-u;
-    bend=Math.sin(Math.PI*smooth(t))*(f.gripHeight<.3?.75:.48);
+    bend=Math.sin(Math.PI*smooth(t))*(f.gripHeight < .3 ? .75 : .48);
     weight=1-smooth((t-.78)/.22);
   }
   return {x,y,z,yaw,bend,weight,gripHeight:f.gripHeight,gripWidth:f.gripWidth,radius:f.radius};
@@ -261,13 +261,14 @@ function carryVisual(id, position, heading, carry) {
     const model = f.group.clone(true);
     model.visible = true;
     f.group.parent.add(model);
-    entry = { model, original: f.group, wasVisible: f.group.visible };
+    entry = { model, original: f.group, wasVisible: f.group.visible, rotor: id==='fan'?model.getObjectByName('portable-fan-rotor'):null };
     carriedVisuals.set(id, entry);
     f.group.visible = false;
   }
   const sample=sampleFurnitureCarry(carry,position,heading);
   entry.model.position.set(sample.x,sample.y,sample.z);
   entry.model.rotation.y=sample.yaw;
+  if(entry.rotor){entry.rotor.rotation.z=fanRotor.rotation.z;entry.rotor.updateMatrix();}
   entry.model.updateMatrix();
   entry.model.updateMatrixWorld(true);
 }
