@@ -1,3 +1,4 @@
+import { readSharedItems, validateSharedItems, applySharedItems } from './interact.js';
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend } from './movement.js';
@@ -28,6 +29,7 @@ stateSync.register('room.8.whiteboard',{read:readWhiteboard,apply:applyWhiteboar
 const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
 let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
 stateSync.register('room.8.display',{read:()=>sharedDisplay,apply:value=>{sharedDisplay=value;if(value)window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:value}));},validate:v=>v===null||safeUrl(v)===v});
+stateSync.register('room.8.items',{read:readSharedItems,apply:applySharedItems,validate:validateSharedItems});
 stateSync.register('room.8.pc',{read:()=>pcBuild.readSharedState(),apply:v=>pcBuild.applySharedState(v),validate:v=>{try{if(typeof v!=='string'||v.length>4096)return false;const s=JSON.parse(v);return Array.isArray(s.parts)&&s.parts.length<=pcBuild.partIds.length&&new Set(s.parts).size===s.parts.length&&s.parts.every(id=>pcBuild.partIds.includes(id))&&typeof s.powered==='boolean';}catch{return false;}}});
 const transfers=new Map(), CHUNK=48*1024;
 function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
@@ -53,6 +55,7 @@ function updateMembers(ids) {
   const next=new Set(ids.filter(id=>typeof id==='string'&&id.length<=80&&id!==peer?.id).slice(0,7));
   for(const id of members)if(!next.has(id)){closeCall(id);remove(id);}
   members.clear();for(const id of next)members.add(id);
+  panel.querySelector('[data-count]').textContent='参加者: '+(members.size+1);
   for(const id of members)callScreen(id);
 }
 function publishMembers() {
@@ -66,8 +69,8 @@ export function shareScreen(stream) {
 export function shareDisplayUrl(url) { if(!peer?.open)return;const safe=safeUrl(url);if(safe)sharedDisplay=safe; }
 function safeUrl(value) { try { if(typeof value!=='string'||value.length>2048)return null; const u=new URL(value); if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null; return u.href; } catch{return null;} }
 const panel = document.createElement('dialog');
-panel.style.cssText = 'max-width:90vw;color:inherit;background:#20252e;border:1px solid #64748b;border-radius:12px;padding:16px';
-panel.innerHTML = '<h3>マルチプレイ（試験版）</h3><p>アバター共有: <select data-avatar><option value="local">ローカル</option><option value="private">Private</option><option value="public">Public</option></select> <button data-apply>適用</button></p><label>招待コード <input autocomplete="off" maxlength="80"></label><p><button data-host>ホスト</button> <button data-join>参加</button> <button data-leave>退出</button> <button data-close>閉じる</button></p><p data-status>未接続</p>';
+panel.style.cssText = 'width:min(420px,90vw);max-height:85dvh;overflow:auto;color:#f1f5f9;background:#20252e;border:1px solid #64748b;border-radius:12px;padding:16px;box-sizing:border-box';
+panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><h3>マルチプレイ</h3><button data-close>閉じる</button></div><p data-count>参加者: 0</p><p>アバター共有: <select data-avatar><option value="local">Local（共有しない）</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select> <button data-apply>適用</button></p><small>受信モデルはメモリのみ。退出時に解放する。</small><label>招待コード <input autocomplete="off" maxlength="80" style="width:100%;box-sizing:border-box"><button data-copy type="button">コピー</button></label><p><button data-host>ホスト</button> <button data-join>参加</button> <button data-leave>退出</button></p><p data-status>未接続</p>';
 document.body.append(panel);
 const input = panel.querySelector('input'), status = panel.querySelector('[data-status]');
 const button = document.createElement('button');
@@ -77,6 +80,7 @@ document.body.append(button);
 button.onclick = () => { document.exitPointerLock?.(); panel.showModal(); };
 panel.querySelector('[data-close]').onclick = () => panel.close();
 const say = s => { status.textContent = s; };
+panel.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);say('招待コードをコピーした');}catch{input.select();}};
 function releaseAvatar(id) { clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
 function remove(id) {
   releaseAvatar(id);
@@ -96,6 +100,7 @@ function leave() {
   for (const c of links.values()) c.close();
   links.clear(); old?.destroy();
   for (const id of remotes.keys()) remove(id);
+  panel.querySelector('[data-count]').textContent='参加者: 0';
   say('未接続');
 }
 function send(c, msg) { if (c.open) { try { c.send(msg); } catch {} } }
@@ -169,10 +174,12 @@ function animationNodes(root){
   root?.traverse(o=>{if(!o.isBone&&!o.morphTargetInfluences)return;const name=(o.isBone?'b:':'m:')+o.name;const n=counts.get(name)||0;counts.set(name,n+1);nodes.set(name+':'+n,o);});
   return nodes;
 }
+let animationRoot=null, animationMap=null;
 function readAnimation(){
   if(!localAvatar||!currentAvatarRoot)return null;
   const result=[];
-  for(const [key,o] of animationNodes(currentAvatarRoot)){
+  if(animationRoot!==currentAvatarRoot){animationRoot=currentAvatarRoot;animationMap=animationNodes(currentAvatarRoot);}
+  for(const [key,o] of animationMap){
     if(key.length>160||result.length>=256)continue;
     const values=o.isBone?o.quaternion.toArray():o.morphTargetInfluences.slice(0,64);
     if(values.every(Number.isFinite))result.push([key,values.map(v=>Math.round(v*1000)/1000)]);
