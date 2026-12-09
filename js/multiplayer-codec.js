@@ -1,6 +1,6 @@
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const MAGIC=0x4357;
-export const PROTOCOL_VERSION=3;
+export const PROTOCOL_VERSION=4;
 const VERSION=PROTOCOL_VERSION;
 export function encodeState(m){
   if(!Array.isArray(m.p)||m.p.length!==4||!m.p.every(Number.isFinite)||m.p.slice(0,3).some(v=>Math.abs(v)>32)||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return null;
