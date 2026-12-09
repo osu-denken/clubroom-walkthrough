@@ -378,6 +378,8 @@ addBox(0.07, 0.11, 0.02, 0xffffff, doorCenterX + doorWidth / 2 + 0.56, 1.18, hal
 // 共通の椅子・白い水色座面パイプ椅子ヘルパー
 export const monitorScreens = [];
 export const seats = [];
+export const movableFurniture = new Map();
+function registerChair(group,seat,label){const id='chair-'+movableFurniture.size;movableFurniture.set(id,{id,group,seat,label,initial:[group.position.x,group.position.z,group.rotation.y]});}
 
 // 白フレーム・水色座面のパイプ/シェル椅子（faceDir: 座った人が向く方向 'east' | 'west' | 'north' | 'south'）
 function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasItem = false) {
@@ -424,6 +426,7 @@ function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasIt
   addBox(0.025, 0.36, 0.025, legMat, -0.17, 0.62, 0.18, cg);
   addBox(0.025, 0.36, 0.025, legMat, 0.17, 0.62, 0.18, cg);
   addBox(0.4, 0.24, 0.03, 0xf8fafc, 0, 0.72, 0.19, cg);
+  if(!hasItem&&!seats.at(-1).hasMonitor)registerChair(cg,seats.at(-1),label);
   return cg;
 }
 
@@ -514,6 +517,7 @@ function addChair(x, z, rotY, backColor = 0x1e293b, label = '椅子', hasMonitor
   addBox(0.05, 0.4, 0.05, 0x111827, 0, 0.22, 0, cg);
   addBox(0.48, 0.06, 0.46, 0x1f2937, 0, 0.44, 0, cg);
   addBox(0.06, 0.48, 0.44, backColor, 0.22, 0.72, 0, cg);
+  if(!hasMonitor)registerChair(cg,seats.at(-1),label);
   return cg;
 }
 
@@ -934,4 +938,4 @@ function mergeStaticMeshes(container, skip) {
 
 Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));
-mergeStaticMeshes(roomGroup, new Set([...Object.values(wallSides), rackDoor, fanRotor]));
+mergeStaticMeshes(roomGroup, new Set([...Object.values(wallSides), rackDoor, fanRotor,...Array.from(movableFurniture.values(),f=>f.group)]));
