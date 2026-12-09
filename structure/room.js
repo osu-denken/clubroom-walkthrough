@@ -402,7 +402,7 @@ export const monitorScreens = [];
 export const seats = [];
 export const movableFurniture = new Map();
 function registerChair(group, seat, label) {
-  const id = 'chair-' + movableFurniture.size;
+  const id = 'chair-' + [...movableFurniture.values()].filter(f => f.seat).length;
   movableFurniture.set(id, { id, group, seat, target: seat, label, radius: 0.34, gripHeight: 0.44, gripWidth: 0.21, lift: 0.32, initial: [group.position.x, group.position.z, group.rotation.y] });
 }
 function registerPortable(id, group, label, { radius, gripHeight, gripWidth, lift }) {
@@ -743,6 +743,7 @@ fanHub.position.z = 0.006;
 fanHead.add(fanHub);
 
 export const fanRotor = new THREE.Group();
+fanRotor.name = 'portable-fan-rotor';
 fanHead.add(fanRotor);
 export let fanOn = false;
 let fanSpeed = 0;

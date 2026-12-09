@@ -35,7 +35,6 @@ export const colliders = [
   { minX: 1.32, maxX: 1.8, minZ: 2.87, maxZ: 3.83 }, // 入口のスチールラック
   { minX: 1.3, maxX: 1.86, minZ: -0.04, maxZ: 0.48 }, // 冷蔵庫
   { minX: 1.34, maxX: 1.86, minZ: -1.39, maxZ: -0.37 }, // 機材ラック
-  { minX: 1.35, maxX: 1.77, minZ: -1.92, maxZ: -1.44, topY: 0.3 }, // 緑コンテナ
   { minX: 1.44, maxX: 1.84, minZ: -2.88, maxZ: -1.96 }, // 本棚
   {
     minX: backRackBounds.min.x,

@@ -5,6 +5,7 @@ import {
   getFurnitureCarry,
   isFurnitureCarried,
   isFurnitureIdCarried,
+  CARRY_REACH,
   canPlaceCarriedFurniture,
   placeCarriedFurniture,
   cancelFurnitureCarry,
@@ -401,7 +402,11 @@ const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true,
 const PLACE_FURNITURE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
 const BLOCKED_FURNITURE_ACTION = { ...PLACE_FURNITURE_ACTION, verb: '配置できない位置' };
 function findAction() {
-  if (getFurnitureCarry()) return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
+  const carry = getFurnitureCarry();
+  if (carry) {
+    if (carry.phase !== 'hold') return null;
+    return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
+  }
   if (isUsingDoor() || buildState.phase !== 'none') return null;
   if (
     !sitState.active &&
@@ -555,7 +560,7 @@ furnitureButton.style.display = 'none';
 document.querySelector('.toolbar').append(furnitureButton);
 function nearestMovable() {
   return [...movableFurniture.values()]
-    .filter((f) => !isFurnitureIdCarried(f.id) && distToPlayer(f.target) < 1.2)
+    .filter((f) => !isFurnitureIdCarried(f.id) && distToPlayer(f.target) < CARRY_REACH)
     .sort((a, b) => distToPlayer(a.target) - distToPlayer(b.target))[0];
 }
 furnitureButton.onclick = () => {

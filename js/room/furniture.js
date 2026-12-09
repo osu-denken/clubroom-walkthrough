@@ -1,4 +1,4 @@
-import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET } from '../../structure/room.js';
+import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../structure/room.js';
 import { colliders, showToast, wrapAngle } from '../core/util.js';
 export function readFurniture(id) {
   const f = movableFurniture.get(id);
@@ -14,9 +14,7 @@ export function validateFurniture(id, v) {
   if (Math.abs(x) + r > halfW || Math.abs(z) + r > halfD || z > halfD - 0.85) return false;
   if (colliders.some((c) => x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ)) return false;
   return (
-    !seats.some(
-      (seat) => seat !== f.seat && !isFurnitureCarried(seat) && Math.hypot(x - seat.x, z - seat.z) < r + 0.28
-    ) &&
+    !seats.some((seat) => seat !== f.seat && Math.hypot(x - seat.x, z - seat.z) < r + 0.28) &&
     ![...movableFurniture.values()].some(
       (other) => other !== f && !other.seat && Math.hypot(x - other.target.x, z - other.target.z) < r + other.radius
     )
@@ -195,6 +193,9 @@ export async function editFurniture(id) {
 // The committed chair stays at its last valid position until the carrier places it.
 // Only a transient visual is moved, so the shared furniture state is never invalid.
 export const CARRY_DISTANCE = 0.72;
+export const CARRY_REACH = 0.95;
+const LIFT_SECONDS = 0.9,
+  LOWER_SECONDS = 0.8;
 export const CARRY_LIFT = 0.32;
 let carryingFurniture = null;
 let carryPending = false;
@@ -217,6 +218,11 @@ export function validateFurnitureCarry(value) {
       }
     : null;
 }
+export function advanceRemoteCarry(carry, age) {
+  if (!carry || carry.phase === 'hold') return carry;
+  const duration = carry.phase === 'lift' ? LIFT_SECONDS : LOWER_SECONDS;
+  return { ...carry, t: Math.min(1, carry.t + Math.max(0, Math.min(0.15, age)) / duration) };
+}
 export function carryPlacement(position, heading, offset) {
   return [
     position.x + Math.sin(heading) * CARRY_DISTANCE,
@@ -231,6 +237,16 @@ export function isFurnitureCarried(seat) {
   if (!seat) return false;
   for (const [id, f] of movableFurniture) if (f.seat === seat) return isFurnitureIdCarried(id);
   return false;
+}
+export function portableFurnitureColliders() {
+  return [...movableFurniture.values()]
+    .filter((f) => !f.seat && !isFurnitureIdCarried(f.id))
+    .map((f) => ({
+      minX: f.target.x - f.radius,
+      maxX: f.target.x + f.radius,
+      minZ: f.target.wz - f.radius,
+      maxZ: f.target.wz + f.radius
+    }));
 }
 export const furnitureCarryBusy = () =>
   !!carryingFurniture && (carryingFurniture.phase !== 'hold' || carryingFurniture.finishing);
@@ -274,13 +290,22 @@ function carryVisual(id, position, heading, carry) {
     const model = f.group.clone(true);
     model.visible = true;
     f.group.parent.add(model);
-    entry = { model, original: f.group, wasVisible: f.group.visible };
+    entry = {
+      model,
+      original: f.group,
+      wasVisible: f.group.visible,
+      rotor: id === 'fan' ? model.getObjectByName('portable-fan-rotor') : null
+    };
     carriedVisuals.set(id, entry);
     f.group.visible = false;
   }
   const sample = sampleFurnitureCarry(carry, position, heading);
   entry.model.position.set(sample.x, sample.y, sample.z);
   entry.model.rotation.y = sample.yaw;
+  if (entry.rotor) {
+    entry.rotor.rotation.z = fanRotor.rotation.z;
+    entry.rotor.updateMatrix();
+  }
   entry.model.updateMatrix();
   entry.model.updateMatrixWorld(true);
 }
@@ -300,14 +325,14 @@ export function updateCarriedFurniture(remote = [], dt = 0) {
     } else {
       c.locks.renew(c.key);
       if (c.phase === 'lift') {
-        c.t = Math.min(1, c.t + dt / 0.9);
+        c.t = Math.min(1, c.t + dt / LIFT_SECONDS);
         c.player.rotation.y += wrapAngle(c.heading - c.player.rotation.y) * Math.min(1, dt * 12);
         if (c.t === 1) {
           c.player.rotation.y = c.heading;
           c.phase = 'hold';
         }
       } else if (c.phase === 'lower') {
-        c.t = Math.min(1, c.t + dt / 0.8);
+        c.t = Math.min(1, c.t + dt / LOWER_SECONDS);
         if (c.t === 1) {
           void commitFurniturePlacement(c);
         }
@@ -354,7 +379,8 @@ export async function beginFurnitureCarry(id) {
       movement.isInEmptyRoom() ||
       photo.photoMode ||
       interaction.uiModal;
-    const nearby = () => Math.hypot(f.target.x - playerGroup.position.x, f.target.wz - playerGroup.position.z) < 1.2;
+    const nearby = () =>
+      Math.hypot(f.target.x - playerGroup.position.x, f.target.wz - playerGroup.position.z) < CARRY_REACH;
     if (invalid() || !nearby()) return;
     locked = await locks.acquire(key);
     if (!locked) {
