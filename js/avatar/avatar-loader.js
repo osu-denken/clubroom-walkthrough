@@ -165,6 +165,17 @@ const AVATAR_PART_NAME_RE =
 export function avatarPartTargets() {
   return avatarParts.map((part) => part.target);
 }
+// 衣装テクスチャの切り替え候補と、現在選んでいる番号（マルチプレイの共有で使用する）
+export function clothVariantTargets() {
+  return clothMaterialTargets.map((t) => ({
+    mat: t.mat,
+    variants: t.variants.map((v) => v.dataUrl),
+    index: t.index
+  }));
+}
+export function clothVariantIndices() {
+  return clothMaterialTargets.map((t) => t.index);
+}
 export function hiddenAvatarParts() {
   const hidden = [];
   avatarParts.forEach((part, index) => {

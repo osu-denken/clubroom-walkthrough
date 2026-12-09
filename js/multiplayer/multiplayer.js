@@ -37,7 +37,8 @@ import {
   getActiveExpression,
   getFaceTrackingState,
   getAutoBlinkEnabled,
-  hiddenAvatarParts
+  hiddenAvatarParts,
+  clothVariantIndices
 } from '../avatar/avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
 import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
@@ -678,9 +679,37 @@ const OPTIONAL_ACTION_FIELDS = [
   ['face', {}],
   ['hands', null],
   ['hidden', []],
+  ['cloth', []],
   ['look', [0, 0]],
   ['params', null]
 ];
+// 共有された衣装テクスチャは data URL だけを受け付ける（外部への読み込みをさせない）
+const SAFE_IMAGE_URL = /^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const clothTextureLoader = new THREE.TextureLoader();
+function applyClothVariants(ref, indices) {
+  for (const [target, entry] of ref.clothTargets) {
+    const index = indices[target];
+    if (!Number.isInteger(index) || index >= entry.images.length) continue;
+    let texture = entry.textures[index];
+    if (!texture) {
+      const base = [...entry.materials][0].map;
+      texture = entry.textures[index] = clothTextureLoader.load(entry.images[index]);
+      if (base) {
+        texture.colorSpace = base.colorSpace;
+        texture.flipY = base.flipY;
+        texture.wrapS = base.wrapS;
+        texture.wrapT = base.wrapT;
+        texture.repeat.copy(base.repeat);
+        texture.offset.copy(base.offset);
+      }
+      (ref.clothTextures ??= new Set()).add(texture);
+    }
+    for (const m of entry.materials) {
+      m.map = texture;
+      m.needsUpdate = true;
+    }
+  }
+}
 function encodeStateFallback(msg) {
   let payload = encodeState(msg);
   if (payload || !msg.action) return payload;
@@ -742,6 +771,9 @@ function receive(id, p, pose, action) {
           tuck: Number.isFinite(action.tuck) ? Math.max(0, Math.min(1, action.tuck)) : 0,
           blink: action.blink !== false,
           expression: typeof action.expression === 'string' ? action.expression.slice(0, 64) : null,
+          cloth: Array.isArray(action.cloth)
+            ? action.cloth.slice(0, 32).map((i) => (Number.isInteger(i) && i >= 0 && i < 16 ? i : 0))
+            : [],
           hidden: Array.isArray(action.hidden)
             ? action.hidden.slice(0, 64).filter((i) => Number.isInteger(i) && i >= 0 && i < 256)
             : [],
@@ -1057,6 +1089,11 @@ export function updateMultiplayer(dt) {
     if (!r) continue;
     const a = { ...r.action, carry: carriers.has(id) ? r.action.carry : null },
       actor = ref.actor || ref.root;
+    const clothKey = (a.cloth || []).join(',');
+    if (ref.clothTargets?.size && ref.clothKey !== clothKey) {
+      ref.clothKey = clothKey;
+      applyClothVariants(ref, a.cloth || []);
+    }
     const hiddenKey = (a.hidden || []).join(',');
     if (ref.partNodes?.size && ref.hiddenParts !== hiddenKey) {
       ref.hiddenParts = hiddenKey;
@@ -1117,6 +1154,7 @@ export function updateMultiplayer(dt) {
       blink: getAutoBlinkEnabled(),
       expression: getActiveExpression(),
       hidden: hiddenAvatarParts().slice(0, 64),
+      cloth: clothVariantIndices().slice(0, 32),
       look: Object.values(getHeadLookState()).map((v) => Math.round(v * 1000) / 1000),
       hands: getHandTrackingState(),
       face: Object.fromEntries(
@@ -1376,6 +1414,20 @@ function attachAvatarRef(id, hash, ref) {
     if (Number.isInteger(o.userData.sharedPart)) ref.partNodes.set(o.userData.sharedPart, o);
   });
   ref.hiddenParts = '';
+  // 衣装テクスチャの切り替え候補（共有時に data URL で入れた物）
+  ref.clothTargets = new Map();
+  ref.root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      const index = m?.userData?.sharedClothVariant;
+      const images = m?.userData?.sharedClothImages;
+      if (!Number.isInteger(index) || !Array.isArray(images)) continue;
+      if (!images.every((u) => typeof u === 'string' && SAFE_IMAGE_URL.test(u))) continue;
+      if (!ref.clothTargets.has(index)) ref.clothTargets.set(index, { materials: new Set(), images, textures: [] });
+      ref.clothTargets.get(index).materials.add(m);
+    }
+  });
+  ref.clothKey = '';
   ref.controller = new AvatarController({
     root: ref.root,
     actor: ref.actor || ref.root,

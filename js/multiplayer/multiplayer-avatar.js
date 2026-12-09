@@ -1,6 +1,6 @@
 import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from '../avatar/avatar-material.js';
 import { MToonMaterialLoaderPlugin } from '@pixiv/three-vrm';
-import { annotateSharedVrm, avatarPartTargets } from '../avatar/avatar-loader.js';
+import { annotateSharedVrm, avatarPartTargets, clothVariantTargets } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -18,8 +18,26 @@ export async function avatarHash(bytes) {
     b.toString(16).padStart(2, '0')
   ).join('');
 }
+// 衣装テクスチャの候補を、書き出す解像度に合わせて data URL にする
+const MAX_CLOTH_VARIANTS = 16;
+async function variantDataUrl(url, maxSize) {
+  const blob = await (await fetch(url)).blob();
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/webp', 0.9);
+  } finally {
+    bitmap.close();
+  }
+}
 export async function encodeAvatar(root, quality = 'original', onProgress = () => {}, limits = null) {
   if (!root) throw Error('モデルが読み込まれていません');
+  const clothTargets = clothVariantTargets(),
+    clothCopies = [];
   const temporary = new Set(),
     materials = new Map(),
     sourceMaterials = new Map(),
@@ -98,6 +116,11 @@ export async function encodeAvatar(root, quality = 'original', onProgress = () =
           sourceMaterials.set(copy, m);
         }
         copy.userData = { sharedMaterial: captureMaterialState(m) };
+        const clothIndex = clothTargets.findIndex((t) => t.mat === m);
+        if (clothIndex >= 0) {
+          copy.userData.sharedClothVariant = clothIndex;
+          clothCopies.push([copy, clothIndex]);
+        }
         temporary.add(copy);
         materials.set(m, copy);
         return copy;
@@ -121,6 +144,19 @@ export async function encodeAvatar(root, quality = 'original', onProgress = () =
     };
     for (const maxTextureSize of limits ? [512, 256, 128] : sizes[quality] || sizes.original) {
       onProgress(maxTextureSize);
+      // 衣装テクスチャの候補も同じ解像度で入れ、受け取った側で切り替えられるようにする
+      for (const [copy, index] of clothCopies) {
+        const variants = clothTargets[index].variants.slice(0, MAX_CLOTH_VARIANTS);
+        try {
+          copy.userData.sharedClothImages = await Promise.all(
+            variants.map((url) => variantDataUrl(url, Math.min(maxTextureSize, 4096)))
+          );
+        } catch (error) {
+          console.warn('衣装テクスチャの候補を共有できません', error);
+          delete copy.userData.sharedClothVariant;
+          delete copy.userData.sharedClothImages;
+        }
+      }
       const bytes = await registerMToonExporter(new GLTFExporter(), sourceMaterials, renderOrders).parseAsync(model, {
         binary: true,
         onlyVisible: true,
