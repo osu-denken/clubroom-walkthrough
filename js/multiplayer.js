@@ -7,6 +7,11 @@ let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
 const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
 let localAvatar=null, avatarGeneration=0;
+const transfers=new Map(), CHUNK=48*1024;
+function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
+function transferKey(m){return m.id+':'+m.hash;}
+function nextHop(to){return host?links.get(to):links.values().next().value;}
+async function sendAvatarChunks(to,a,payload){const c=nextHop(to);if(!c?.open)return;const bytes=new Uint8Array(payload.bytes);const base={id:peer.id,to,hash:a.hash};send(c,{...base,type:'avatar-begin',size:bytes.length,iv:payload.iv,key:payload.key});for(let offset=0;offset<bytes.length;offset+=CHUNK){while(c.open&&c.bufferSize>32)await new Promise(r=>setTimeout(r,30));if(!c.open||localAvatar!==a)return;send(c,{...base,type:'avatar-chunk',offset,bytes:bytes.slice(offset,offset+CHUNK).buffer});}}
 const members = new Set(), outgoing = new Map(), incoming = new Map();
 let screenStream = null;
 const screenEvent = (stream, id) => window.dispatchEvent(new CustomEvent('multiplayer-screen', {detail:{stream,id}}));
@@ -50,7 +55,7 @@ document.body.append(button);
 button.onclick = () => { document.exitPointerLock?.(); panel.showModal(); };
 panel.querySelector('[data-close]').onclick = () => panel.close();
 const say = s => { status.textContent = s; };
-function releaseAvatar(id) { avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
+function releaseAvatar(id) { clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
 function remove(id) {
   releaseAvatar(id);
   const r = remotes.get(id);
@@ -145,6 +150,7 @@ function routeAvatar(m,except){if(host)broadcast(m,except);else broadcast(m);}
 function requestAvatar(id){
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
   pending.set(id,o.hash);
+  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)){clearTransfers(id);pending.delete(id);}},65000);
   if(pool.entries.has(o.hash)){installAvatar(id,o.hash).catch(()=>{pending.delete(id);});return;}
   routeAvatar({type:'avatar-request',id:peer.id,to:id,hash:o.hash});
 }
@@ -161,7 +167,7 @@ async function handleAvatar(c,m){
   if(m.type==='avatar-offer'){
     if(m.hash!==null&&(!/^[a-f0-9]{64}$/.test(m.hash)||!['public','private'].includes(m.mode)))return;
     if(host)broadcast(m,c.peer);
-    if(offers.get(m.id)?.hash===m.hash)return;
+    if(offers.get(m.id)?.hash===m.hash){if(m.hash&&!avatarRefs.has(m.id)&&!pending.has(m.id))requestAvatar(m.id);return;}
     releaseAvatar(m.id);const r=remotes.get(m.id);if(r)r.mesh.visible=true;
     if(m.hash){offers.set(m.id,{hash:m.hash,mode:m.mode});requestAvatar(m.id);}return;
   }
@@ -170,10 +176,23 @@ async function handleAvatar(c,m){
   if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
     const a=localAvatar;const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};
     if(localAvatar!==a)return;
-    routeAvatar({type:'avatar-data',id:peer.id,to:m.id,hash:a.hash,...payload});return;
+    await sendAvatarChunks(m.id,a,payload);return;
   }
-  if(m.type==='avatar-data'&&pending.get(m.id)===m.hash&&m.bytes instanceof ArrayBuffer&&m.bytes.byteLength<=MAX_AVATAR_BYTES+16){
+  if(pending.get(m.id)!==m.hash)return;
+  const k=transferKey(m);
+  if(m.type==='avatar-begin'){
+    if(!Number.isInteger(m.size)||m.size<20||m.size>MAX_AVATAR_BYTES+16||transfers.has(k))return;
+    const t={id:m.id,bytes:new Uint8Array(m.size),offset:0,iv:m.iv,key:m.key};
+    t.timer=setTimeout(()=>{if(transfers.get(k)===t){transfers.delete(k);pending.delete(m.id);}},60000);
+    transfers.set(k,t);return;
+  }
+  if(m.type==='avatar-chunk'){
+    const t=transfers.get(k);
+    if(!t||!(m.bytes instanceof ArrayBuffer)||m.offset!==t.offset||m.bytes.byteLength!==Math.min(CHUNK,t.bytes.length-t.offset))return;
+    t.bytes.set(new Uint8Array(m.bytes),t.offset);t.offset+=m.bytes.byteLength;
+    if(t.offset!==t.bytes.length)return;
+    clearTimeout(t.timer);transfers.delete(k);
     const o=offers.get(m.id);if(!o)return;
-    try{const bytes=o.mode==='private'?await decryptAvatar(m):m.bytes;await installAvatar(m.id,m.hash,bytes);}catch{pending.delete(m.id);}
+    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;await installAvatar(m.id,m.hash,bytes);}catch{pending.delete(m.id);}
   }
 }
