@@ -171,6 +171,28 @@ try{
     return { moving, upperOnly, lowerOnly, dynamic: Object.values(fridgeDoors).every(door => door.matrixAutoUpdate && door.children.length > 0) };
   });
   assert.deepEqual(fridgeResult, { moving: true, upperOnly: true, lowerOnly: true, dynamic: true });
+  const carryResult=await page.evaluate(async()=>{
+    const { movableFurniture }=await import('/structure/room.js');
+    const { playerGroup }=await import('/js/core/scene.js');
+    const { beginFurnitureCarry, cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture }=await import('/js/room/furniture.js');
+    const f=[...movableFurniture.values()][0],before=readFurniture(f.id);
+    const oldPosition=playerGroup.position.clone(),oldYaw=playerGroup.rotation.y;
+    playerGroup.position.set(f.seat.x-.4,0,f.seat.wz);playerGroup.rotation.y=0;
+    try {
+      await beginFurnitureCarry(f.id);
+      updateCarriedFurniture();
+      const state=getFurnitureCarry();
+      const picked=state?.id===f.id&&!f.group.visible&&isFurnitureCarried(f.seat);
+      rotateCarriedFurniture(Math.PI/12);
+      const rotated=Math.abs(getFurnitureCarry().yaw-state.yaw)>.1;
+      const placement=carryPlacement({x:0,y:0,z:0},Math.PI/2,0);
+      const canceled=cancelFurnitureCarry()&&f.group.visible&&!getFurnitureCarry();
+      const unchanged=JSON.stringify(readFurniture(f.id))===JSON.stringify(before);
+      const valid=!!validateFurnitureCarry(state)&&!validateFurnitureCarry({id:'unknown',yaw:0});
+      return {picked,rotated,canceled,unchanged,valid,forward:Math.abs(placement[0]-.72)<1e-6};
+    }finally{cancelFurnitureCarry();playerGroup.position.copy(oldPosition);playerGroup.rotation.y=oldYaw;}
+  });
+  assert.deepEqual(carryResult,{picked:true,rotated:true,canceled:true,unchanged:true,valid:true,forward:true});
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }finally{await browser.close();}
