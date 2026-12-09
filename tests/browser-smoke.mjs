@@ -69,6 +69,53 @@ try{
     ref.release();geometry.dispose();mat.dispose();return result;
   });
   assert.deepEqual(weightsResult,{HairA:{weight:.15,color:[.18,.4,.7],toneMapped:false,culled:false},HairB:{weight:.85,color:[.18,.4,.7],toneMapped:false,culled:false}});
+  const rigResult=await page.evaluate(async()=>{
+    const THREE=await import('three');
+    const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
+    const {annotateSharedPoseRig}=await import('/avatar-loader.js');
+    const {readSharedPoseRig}=await import('/js/avatar-rig.js');
+    const {applyAvatarHeadLook}=await import('/js/pose.js');
+    const {avatarHash,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const root=new THREE.Group(),decoy=new THREE.Bone(),head=new THREE.Bone(),hair=new THREE.Bone();
+    decoy.name=head.name='Head';hair.name='HairJoint';
+    root.add(decoy,head);head.add(hair);head.position.y=1;hair.position.set(0,.2,.1);
+    const makeMesh=(name,joint)=>{
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute([.2,1.3,.2,.1,1.3,.2,.2,1.4,.2],3));
+      geo.computeVertexNormals();
+      geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute([joint,0,0,0,joint,0,0,0,joint,0,0,0],4));
+      geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute([1,0,0,0,1,0,0,0,1,0,0,0],4));
+      const mesh=new THREE.SkinnedMesh(geo,new THREE.MeshLambertMaterial());
+      mesh.name=name;root.add(mesh);root.updateMatrixWorld(true);
+      mesh.bind(new THREE.Skeleton([decoy,head,hair]));return mesh;
+    };
+    const face=makeMesh('FaceMesh',1),hairMesh=makeMesh('HairMesh',2);
+    const rig={head:{bone:head,baseQuat:head.quaternion.clone()},hipY:.8};
+    const map=new Map();root.traverse(o=>map.set(o,o));annotateSharedPoseRig(root,map,rig);
+    const bytes=await new GLTFExporter().parseAsync(root,{binary:true});
+    const ref=await new AvatarPool().acquire(await avatarHash(bytes),bytes);
+    const restored=readSharedPoseRig(ref.root);
+    const remoteFace=ref.root.getObjectByName('FaceMesh'),remoteHair=ref.root.getObjectByName('HairMesh');
+    const point=(mesh)=>mesh.localToWorld(mesh.getVertexPosition(0,new THREE.Vector3()));
+    root.updateMatrixWorld(true);ref.root.updateMatrixWorld(true);
+    const before=point(remoteHair);
+    applyAvatarHeadLook(rig,root,root,.7,.15);
+    applyAvatarHeadLook(restored,ref.root,ref.root,.7,.15);
+    root.updateMatrixWorld(true);ref.root.updateMatrixWorld(true);
+    const result={
+      correctHead:restored.head.bone===remoteFace.skeleton.bones[1],
+      hairParent:remoteHair.skeleton.bones[2].parent===restored.head.bone,
+      faceError:point(face).distanceTo(point(remoteFace)),
+      hairError:point(hairMesh).distanceTo(point(remoteHair)),
+      hairMoved:before.distanceTo(point(remoteHair))>.01
+    };
+    ref.release();root.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();o.skeleton.dispose();}});
+    return result;
+  });
+  assert.equal(rigResult.correctHead,true);
+  assert.equal(rigResult.hairParent,true);
+  assert.equal(rigResult.hairMoved,true);
+  assert.ok(rigResult.faceError<1e-5&&rigResult.hairError<1e-5,JSON.stringify(rigResult));
   const archiveResult=await page.evaluate(async()=>{
     const {readZipEntries,readUnityPackage,archiveProfile}=await import('/js/avatar-archive.js');
     const fflate=window.fflate,enc=new TextEncoder();
