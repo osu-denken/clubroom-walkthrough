@@ -113,7 +113,7 @@ const panel = document.createElement('dialog');
 panel.className='game-dialog';
 panel.dataset.kind='multiplayer';
 panel.setAttribute('aria-label','マルチプレイ');
-panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
 const input=panel.querySelector('input'),status=panel.querySelector('[data-status]');
 const button=document.createElement('button');
@@ -268,12 +268,16 @@ panel.querySelector('[data-apply]').onclick=async()=>{
 };
 function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
 panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;uploadQueue.length=0;avatarUploads.clear();avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
-function requestAvatar(id){
+async function requestAvatar(id){
   if(!receiveAvatars||pending.has(id))return;
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
   pending.set(id,o.hash);
   setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)&&!transfers.has(id+':'+o.hash)){pending.delete(id);if(peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:o.hash});}},65000);
-  if(localAvatar&&(localAvatar.hash===o.hash||(o.source&&o.source===localAvatar.source))){installAvatar(id,o.hash,localAvatar.bytes,localAvatar.hash).catch(error=>{pending.delete(id);avatarProgress('ローカルモデル再利用失敗: '+String(error?.message||error));});return;}
+  const root=currentAvatarRoot;
+  let source=null;try{source=await avatarSourceIdentity(root);}catch(error){console.warn('Avatar identity failed',error);}
+  if(pending.get(id)!==o.hash||offers.get(id)!==o)return;
+  if(root===currentAvatarRoot&&o.source&&source===o.source&&!localAvatar){try{const a=await encodeAvatar(root,'low');await installAvatar(id,o.hash,a.bytes,a.hash);avatarProgress('同一アバターをローカルから再利用');return;}catch(error){console.warn('Local avatar reuse failed',error);}}
+  if(localAvatar&&(localAvatar.hash===o.hash||(o.source&&o.source===localAvatar.source))){avatarProgress('同一アバターをローカルから再利用');installAvatar(id,o.hash,localAvatar.bytes,localAvatar.hash).catch(error=>{pending.delete(id);avatarProgress('ローカルモデル再利用失敗: '+String(error?.message||error));});return;}
   if(pool.entries.has(o.hash)){installAvatar(id,o.hash).catch(()=>{pending.delete(id);});return;}
   routeAvatar({type:'avatar-request',id:peer.id,to:id,hash:o.hash});
 }
