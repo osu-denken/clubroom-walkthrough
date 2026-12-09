@@ -19,7 +19,7 @@ let sharedDisplay=null;
 let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
 export const sharedLocks=new SharedLocks({broadcast,sendHost:m=>broadcast(m),isHost:()=>host,self:()=>peer?.open?peer.id:null});
-const stateSync=new StateSync({broadcast,send,isHost:()=>host,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
+const stateSync=new StateSync({broadcast,send,isHost:()=>host,authorize:(key,sender)=>key==='room.8.pc'?sharedLocks.owner(key)===sender:!sharedLocks.owner(key)||sharedLocks.owner(key)===sender,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
 const booleanField=(read,toggle)=>({read,apply:value=>{if(read()!==value)toggle();},validate:value=>typeof value==='boolean'});
 stateSync.register('room.7.light',booleanField(()=>emptyLightsOn(7),()=>toggleEmptyLights(7)));
 stateSync.register('room.8.light',booleanField(()=>roomLightsOn,toggleRoomLights));
@@ -130,10 +130,10 @@ function attach(c) {
   c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if (!m || typeof m !== 'object') return;
-    if(sharedLocks.receive(c,m)||stateSync.receive(m))return;
+    if(sharedLocks.receive(c,m)||stateSync.receive(m,c.peer))return;
     if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
-    if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
+    if(m.type==='display')return;
     if (m.type==='state') {
       const now=performance.now(); if(host&&now-last<30)return; last=now;
       if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
