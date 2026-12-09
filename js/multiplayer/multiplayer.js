@@ -664,7 +664,7 @@ function leave() {
 function send(c, msg) {
   if (!c?.open) return false;
   try {
-    const payload = msg.type === 'state' ? encodeState(msg) : msg;
+    const payload = msg.type === 'state' ? encodeStateFallback(msg) : msg;
     if (!payload) return false;
     c.send(payload);
     return true;
@@ -673,8 +673,27 @@ function send(c, msg) {
     return false;
   }
 }
+// action が codec の上限を超えたときは、重要度の低い項目から省いて送る（位置と姿勢は必ず届ける）
+const OPTIONAL_ACTION_FIELDS = [
+  ['face', {}],
+  ['hands', null],
+  ['hidden', []],
+  ['look', [0, 0]],
+  ['params', null]
+];
+function encodeStateFallback(msg) {
+  let payload = encodeState(msg);
+  if (payload || !msg.action) return payload;
+  const action = { ...msg.action };
+  for (const [field, empty] of OPTIONAL_ACTION_FIELDS) {
+    action[field] = empty;
+    payload = encodeState({ ...msg, action });
+    if (payload) return payload;
+  }
+  return encodeState({ ...msg, action: null });
+}
 function broadcast(msg, except) {
-  let payload = msg.type === 'state' ? encodeState(msg) : msg;
+  let payload = msg.type === 'state' ? encodeStateFallback(msg) : msg;
   if (!payload) return;
   for (const [id, c] of links)
     if (id !== except && c.open) {
