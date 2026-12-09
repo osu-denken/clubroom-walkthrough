@@ -2,10 +2,10 @@ import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { rackDoor, seats } from '../structure/room.js';
+import { rackDoor, seats, roomLightSwitch } from '../structure/room.js';
 import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
-import { distToPlayer, playerGroup, roomArea } from './scene.js';
+import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights } from './scene.js';
 import { canUseEntrance, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
 import { foregroundHandTarget, playEmote } from './pose.js';
 import { viewMode } from './camera.js';
@@ -308,6 +308,8 @@ const PC_ACTION = {
   run: () => startBuildStep(),
   available: () => !pcBuild.busy && buildState.phase === 'none' && (sitState.active || playerGroup.position.y <= 0)
 };
+const LIGHT_OFF_ACTION = { verb: '電気を消す', name: '照明スイッチ', run: toggleRoomLights };
+const LIGHT_ON_ACTION = { verb: '電気をつける', name: '照明スイッチ', run: toggleRoomLights };
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
 const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
@@ -344,6 +346,10 @@ const actionTargets = [
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
   if (isUsingDoor() || buildState.phase !== 'none') return null;
+  if (!sitState.active && !isInCorridor() && !isProne() && playerGroup.position.y <= 0 &&
+      distToPlayer(roomLightSwitch) < 0.65) {
+    return roomLightsOn ? LIGHT_OFF_ACTION : LIGHT_ON_ACTION;
+  }
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (isInCorridor()) return null;
   if (isProne()) return findNearbyPickup(true);
