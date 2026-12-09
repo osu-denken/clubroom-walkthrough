@@ -1,6 +1,6 @@
 import { applyBodyPose, getLocalPoseContext, getLocalHeadLookTarget, getLocalHeadLookState, updateAvatarHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
 import { createExpressionController } from './avatar-expression.js';
-import { collectMorphTargets, updateExpression } from '../avatar-loader.js';
+import { collectMorphTargets, getLocalExpressionBindings, getLocalExpressionInput } from '../avatar-loader.js';
 
 export class AvatarController {
   constructor({root,actor=root,rig=null,height=1.6,local=false}={}){
@@ -31,8 +31,15 @@ export class AvatarController {
         updateAvatarHeadLook(this.look,target,dt,context);
       }
     }
-    if(this.local){updateExpression(dt);}
-    else this.expression.update(dt,{expression:action.expression,face:action.face||{},blink:action.blink!==false});
+    if(this.local){
+      const {targets,vrm}=getLocalExpressionBindings();
+      if(this.expressionTargets!==targets||this.expressionVrm!==vrm){
+        this.expressionTargets=targets;this.expressionVrm=vrm;
+        this.expression=createExpressionController(targets,vrm);
+      }
+    }
+    const input=this.local?getLocalExpressionInput():{expression:action.expression,face:action.face||{},blink:action.blink!==false};
+    this.expression.update(dt,input);
   }
 }
 export const localAvatarController=new AvatarController({local:true});
