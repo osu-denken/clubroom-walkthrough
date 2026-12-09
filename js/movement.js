@@ -170,8 +170,8 @@ function moveThroughEntrance(dt) {
   if (entrancePhase === 'turn') turnToDoor(dt, false);
   if (entrancePhase !== 'crossing') return false;
 
-  const destinationZ = inCorridor ? (usingEmptyDoor ? worldMaxZ - 1.8 : insideDoorStopZ) : corrNorthZ + 0.75;
-  const passageX = usingEmptyDoor ? emptyRoomX + doorCenterX : doorPassageX;
+  const destinationZ = inCorridor ? (insideDoorStopZ) : corrNorthZ + 0.75;
+  const passageX = doorPassageX + (usingEmptyDoor ? emptyRoomX : 0);
   const dx = passageX - pos.x;
   // 開口部へ斜めに寄り、体が枠をかわせる位置に来てから敷居をまたぐ
   const clearance = (doorHingeX - doorSeamX) / 2 - PLAYER_RADIUS - 0.04;
