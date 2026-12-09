@@ -104,7 +104,7 @@ function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
     Math.abs(p[0]) <= 12 && p[1] >= -1 && p[1] <= 5 && Math.abs(p[2]) <= 12 && Math.abs(p[3]) <= 10000;
 }
-function receive(id,p,pose) {
+function receive(id,p,pose,animation,hash) {
   if (!valid(p) || id === peer?.id) return;
   let r = remotes.get(id);
   if (!r) {
@@ -114,7 +114,7 @@ function receive(id,p,pose) {
     r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
   }
   r.target.set(p[0],p[1]+.72,p[2]);
-  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
+  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(hash===offers.get(id)?.hash&&validAnimation(animation)){r.animation=animation;r.animationHash=hash;} if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
@@ -129,8 +129,8 @@ function attach(c) {
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
     if (m.type==='state') {
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose},c.peer); }
-      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose);
+      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:remotes.get(c.peer)?.animation,hash:remotes.get(c.peer)?.animationHash},c.peer); }
+      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash);
     } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
   });
   c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
@@ -155,14 +155,42 @@ panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
   stateSync.tick();
   if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
-  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;}}
+  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash)applyAnimation(ref,r.animation,dt);}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
-  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle]});
+  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:readAnimation(),hash:localAvatar?.hash});
 }
 
+// Names plus occurrence index preserve duplicate bone names in a model.
+function animationNodes(root){
+  const nodes=new Map(),counts=new Map();
+  root?.traverse(o=>{if(!o.isBone&&!o.morphTargetInfluences)return;const name=(o.isBone?'b:':'m:')+o.name;const n=counts.get(name)||0;counts.set(name,n+1);nodes.set(name+':'+n,o);});
+  return nodes;
+}
+function readAnimation(){
+  if(!localAvatar||!currentAvatarRoot)return null;
+  const result=[];
+  for(const [key,o] of animationNodes(currentAvatarRoot)){
+    if(key.length>160||result.length>=256)continue;
+    const values=o.isBone?o.quaternion.toArray():o.morphTargetInfluences.slice(0,64);
+    if(values.every(Number.isFinite))result.push([key,values.map(v=>Math.round(v*1000)/1000)]);
+  }
+  return result;
+}
+function validAnimation(value){
+  return Array.isArray(value)&&value.length<=256&&value.every(e=>Array.isArray(e)&&e.length===2&&typeof e[0]==='string'&&e[0].length<=160&&Array.isArray(e[1])&&e[1].length<=64&&e[1].every(v=>Number.isFinite(v)&&Math.abs(v)<=1.001));
+}
+function applyAnimation(ref,values,dt){
+  if(!values)return;
+  const nodes=ref.animationNodes||(ref.animationNodes=animationNodes(ref.root));
+  const blend=1-Math.exp(-18*dt);
+  for(const [key,v] of values){const o=nodes.get(key);if(!o)continue;
+    if(o.isBone&&v.length===4){const q=new THREE.Quaternion(...v);if(q.lengthSq()>.1)o.quaternion.slerp(q.normalize(),blend);}
+    else if(o.morphTargetInfluences){for(let i=0;i<Math.min(v.length,o.morphTargetInfluences.length);i++)o.morphTargetInfluences[i]+=(Math.max(0,Math.min(1,v[i]))-o.morphTargetInfluences[i])*blend;}
+  }
+}
 function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localAvatar?.hash||null,mode:localAvatar?.mode||'local'});}
 panel.querySelector('[data-apply]').onclick=async()=>{
   const mode=panel.querySelector('[data-avatar]').value;
