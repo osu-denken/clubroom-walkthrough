@@ -1,8 +1,12 @@
+import { currentAvatarRoot } from '../avatar-loader.js';
+import { AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES } from './multiplayer-avatar.js';
 import * as THREE from 'three';
 import { scene, playerGroup } from './scene.js';
 
-let peer, host = false, elapsed = 0;
+let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
+const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
+let localAvatar=null, avatarGeneration=0;
 const members = new Set(), outgoing = new Map(), incoming = new Map();
 let screenStream = null;
 const screenEvent = (stream, id) => window.dispatchEvent(new CustomEvent('multiplayer-screen', {detail:{stream,id}}));
@@ -36,7 +40,7 @@ export function shareDisplayUrl(url) { if(!peer?.open)return; broadcast({type:'d
 function safeUrl(value) { try { if(typeof value!=='string'||value.length>2048)return null; const u=new URL(value); if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null; return u.href; } catch{return null;} }
 const panel = document.createElement('dialog');
 panel.style.cssText = 'max-width:90vw;color:inherit;background:#20252e;border:1px solid #64748b;border-radius:12px;padding:16px';
-panel.innerHTML = '<h3>マルチプレイ（試験版）</h3><p>現在は標準アバターのみ表示される。</p><label>招待コード <input autocomplete="off" maxlength="80"></label><p><button data-host>ホスト</button> <button data-join>参加</button> <button data-leave>退出</button> <button data-close>閉じる</button></p><p data-status>未接続</p>';
+panel.innerHTML = '<h3>マルチプレイ（試験版）</h3><p>アバター共有: <select data-avatar><option value="local">ローカル</option><option value="private">Private</option><option value="public">Public</option></select> <button data-apply>適用</button></p><label>招待コード <input autocomplete="off" maxlength="80"></label><p><button data-host>ホスト</button> <button data-join>参加</button> <button data-leave>退出</button> <button data-close>閉じる</button></p><p data-status>未接続</p>';
 document.body.append(panel);
 const input = panel.querySelector('input'), status = panel.querySelector('[data-status]');
 const button = document.createElement('button');
@@ -46,7 +50,9 @@ document.body.append(button);
 button.onclick = () => { document.exitPointerLock?.(); panel.showModal(); };
 panel.querySelector('[data-close]').onclick = () => panel.close();
 const say = s => { status.textContent = s; };
+function releaseAvatar(id) { avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
 function remove(id) {
+  releaseAvatar(id);
   const r = remotes.get(id);
   if (!r) return;
   scene.remove(r.mesh);
@@ -55,6 +61,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
+  avatarGeneration++; localAvatar=null; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
   members.clear();
@@ -78,15 +85,17 @@ function receive(id,p) {
     mesh.position.set(p[0],p[1]+.72,p[2]); scene.add(mesh);
     r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
   }
-  r.target.set(p[0],p[1]+.72,p[2]); r.yaw=p[3];
+  r.target.set(p[0],p[1]+.72,p[2]);
+  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3];
 }
 function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
   let last=0;
-  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host)publishMembers();});
+  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host)publishMembers(); announceAvatar();});
   c.on('data',m=>{
     if (!m || typeof m !== 'object') return;
+    if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
     if (m.type==='state') {
@@ -115,9 +124,56 @@ panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
-  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;}
+  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;}}
+  offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
   broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y]});
+}
+
+function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localAvatar?.hash||null,mode:localAvatar?.mode||'local'});}
+panel.querySelector('[data-apply]').onclick=async()=>{
+  const mode=panel.querySelector('[data-avatar]').value;
+  const gen=++avatarGeneration;
+  localAvatar=null;announceAvatar();
+  if(mode==='local')return;
+  if(!confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？'))return;
+  try{const a=await encodeAvatar(currentAvatarRoot);if(gen!==avatarGeneration)return;localAvatar={...a,mode};announceAvatar();say('アバター共有を設定した');}catch{say('アバター変換に失敗した');}
+};
+function routeAvatar(m,except){if(host)broadcast(m,except);else broadcast(m);}
+function requestAvatar(id){
+  const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
+  pending.set(id,o.hash);
+  if(pool.entries.has(o.hash)){installAvatar(id,o.hash).catch(()=>{pending.delete(id);});return;}
+  routeAvatar({type:'avatar-request',id:peer.id,to:id,hash:o.hash});
+}
+async function installAvatar(id,hash,bytes){
+  const ref=await pool.acquire(hash,bytes);
+  const r=remotes.get(id);
+  if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
+  avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
+  r.mesh.visible=false;scene.add(ref.root);pending.delete(id);
+}
+async function handleAvatar(c,m){
+  if(host)m={...m,id:c.peer};
+  if(typeof m.id!=='string'||m.id.length>80||m.id===peer?.id)return;
+  if(m.type==='avatar-offer'){
+    if(m.hash!==null&&(!/^[a-f0-9]{64}$/.test(m.hash)||!['public','private'].includes(m.mode)))return;
+    if(host)broadcast(m,c.peer);
+    if(offers.get(m.id)?.hash===m.hash)return;
+    releaseAvatar(m.id);const r=remotes.get(m.id);if(r)r.mesh.visible=true;
+    if(m.hash){offers.set(m.id,{hash:m.hash,mode:m.mode});requestAvatar(m.id);}return;
+  }
+  if(typeof m.to!=='string'||!members.has(m.id))return;
+  if(m.to!==peer?.id){if(host&&links.has(m.to))send(links.get(m.to),m);return;}
+  if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
+    const a=localAvatar;const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};
+    if(localAvatar!==a)return;
+    routeAvatar({type:'avatar-data',id:peer.id,to:m.id,hash:a.hash,...payload});return;
+  }
+  if(m.type==='avatar-data'&&pending.get(m.id)===m.hash&&m.bytes instanceof ArrayBuffer&&m.bytes.byteLength<=MAX_AVATAR_BYTES+16){
+    const o=offers.get(m.id);if(!o)return;
+    try{const bytes=o.mode==='private'?await decryptAvatar(m):m.bytes;await installAvatar(m.id,m.hash,bytes);}catch{pending.delete(m.id);}
+  }
 }
