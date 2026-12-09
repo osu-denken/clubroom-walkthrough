@@ -8,7 +8,7 @@ import {
   resolveSharedEmote
 } from './pose.js';
 import { createSharedExpressions, createSharedSprings } from './avatar-vrm-runtime.js';
-import { createExpressionController } from './avatar-expression.js';
+import { createExpressionController, getLocalBlinkClock, extrapolateBlinkClock } from './avatar-expression.js';
 import { collectMorphTargets, getLocalExpressionBindings, getLocalExpressionInput } from './avatar-loader.js';
 
 export class AvatarController {
@@ -83,8 +83,9 @@ export class AvatarController {
       }
     }
     const input = this.local
-      ? getLocalExpressionInput()
-      : { expression: action.expression, face: action.face || {}, blink: action.blink !== false };
+      ? { ...getLocalExpressionInput(), blinkClock: getLocalBlinkClock() }
+      : { expression: action.expression, face: action.face || {}, blink: action.blink !== false,
+          blinkClock: extrapolateBlinkClock(action.blinkClock, actionAge) };
     this.expression.update(dt, input);
     this.humanoid?.update();
     this.sharedExpressions?.expressionManager.update();
