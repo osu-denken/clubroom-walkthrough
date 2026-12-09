@@ -1,6 +1,6 @@
 export class StateSync {
-  constructor({broadcast,send,isHost,isConnected}) {
-    Object.assign(this,{broadcast,send,isHost,isConnected});
+  constructor({broadcast,send,isHost,isConnected,authorize=()=>true}) {
+    Object.assign(this,{broadcast,send,isHost,isConnected,authorize});
     this.fields=new Map();this.baseline=new Map();this.revisions=new Map();this.pending=new Map();
   }
   register(key,{read,apply,validate,equal=Object.is}) {
@@ -28,12 +28,13 @@ export class StateSync {
       }
     }
   }
-  receive(message){
+  receive(message,sender){
     if(message.type!=='sync-state'&&message.type!=='sync-request')return false;
     const host=this.isHost(),key=message.key,f=this.fields.get(key);
     if((host&&message.type!=='sync-request')||(!host&&message.type!=='sync-state'))return true;
     if(!f||!f.validate(message.value)||!Number.isSafeInteger(message.revision)||message.revision<0)return true;
     if(host){
+      if(!this.authorize(key,sender)){this.broadcast(this.state(key,f.read()));return true;}
       const current=f.read();
       if(this.baseline.has(key)&&!f.equal(current,this.baseline.get(key))&&f.validate(current))this.commit(key,current);
       if(message.revision!==this.revision(key)){this.broadcast(this.state(key,f.read()));return true;}
