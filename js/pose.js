@@ -693,9 +693,9 @@ export function setTrackedHeadPose(pose) {
   trackedHeadPose = pose;
 }
 // 上下・左右とも可動域を制限し、首が裏返ったり真後ろへ回ったりしないようにする
-export function updateHeadLook(dt) {
+export function getLocalHeadLookTarget() {
   const rig = riggedBones;
-  if (!rig || !rig.head) return;
+  if (!rig || !rig.head) return {yaw:0,pitch:0};
   // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
   const target =
@@ -731,10 +731,18 @@ export function updateHeadLook(dt) {
   }
   // 全力で走っている間は前を向く（「走る」に近づくほど、カメラの方を見る量を減らす）
   const focus = emoteState.id === 'swing' ? 1 : 1 - sprintBlend * walkBlend;
-  headLook.yaw = THREE.MathUtils.damp(headLook.yaw, yaw * focus, 8, dt);
-  headLook.pitch = THREE.MathUtils.damp(headLook.pitch, pitch * focus, 8, dt);
-  applyAvatarHeadLook(rig,playerGroup,currentAvatarRoot,headLook.yaw,headLook.pitch,proneBlend);
+  return {yaw:yaw*focus,pitch:pitch*focus};
 }
+export function updateAvatarHeadLook(state,target,dt,context){
+  state.yaw=THREE.MathUtils.damp(state.yaw,target.yaw,8,dt);
+  state.pitch=THREE.MathUtils.damp(state.pitch,target.pitch,8,dt);
+  applyAvatarHeadLook(context.rig,context.actor,context.root,state.yaw,state.pitch,context.prone);
+}
+export function updateHeadLook(dt){
+  updateAvatarHeadLook(headLook,getLocalHeadLookTarget(),dt,getLocalPoseContext());
+}
+export function getLocalHeadLookState(){return headLook;}
+
 
 export let walkCycle = 0; // 歩行の位相（ラジアン）
 export let walkBlend = 0;
