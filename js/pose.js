@@ -95,9 +95,11 @@ export const SIT_POSE = {
   chair: { hip: 88 * DEG, knee: 90 * DEG, upperArm: 22 * DEG, lowerArm: 45 * DEG },
   floor: { hip: 130 * DEG, knee: 98 * DEG, upperArm: 28 * DEG, lowerArm: 20 * DEG, lean: 14 * DEG }
 };
-export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt) {
-  firstPersonHands.length = 0;
-  const rig = riggedBones || (!currentVrm ? defaultAvatarParts : null);
+export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, context = null) {
+  if(!context)firstPersonHands.length = 0;
+  const root=context?.root||currentAvatarRoot, actor=context?.actor||playerGroup, emote=context?.emote||emoteState;
+  const crouch=context?.crouch??crouchBlend, deep=context?.deep??deepCrouchBlend, prone=context?.prone??proneBlend, tuckValue=context?.tuck??jumpTuck();
+  const rig = context?.rig || riggedBones || (!currentVrm ? defaultAvatarParts : null);
   if (!rig) return;
   const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
   const l = legAngles(u, runAmt, sprintAmt);
@@ -109,26 +111,26 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt) {
   const armR = -armL;
   const elbow = THREE.MathUtils.lerp(12, THREE.MathUtils.lerp(30, 90, sprintAmt), runAmt) * DEG;
   // ジャンプ中は腕を少し前へ上げて釣り合いを取る
-  const jumpArm = 35 * DEG * jumpTuck();
+  const jumpArm = 35 * DEG * tuckValue;
   const rest = 6 * DEG * (1 - walkAmt) * (1 - sitAmt);
 
   const mix = (walk, sit) => THREE.MathUtils.lerp(walk * walkAmt, sit, sitAmt);
-  const sit = sitState.seat && sitState.seat.floor ? SIT_POSE.floor : SIT_POSE.chair;
+  const sit = (context?context.floor:sitState.seat?.floor) ? SIT_POSE.floor : SIT_POSE.chair;
   // エモートでしゃがむときは、股関節と膝を曲げて腰を落とす
-  const body = emoteBody();
+  const body = emoteBody(emote);
   // しゃがむときは腰を落として上体を少し前へ傾ける
   // 座っている間は脚を座った姿勢に保ち、エモートのしゃがむ量は上体の前傾だけにする
   body.lean += body.crouch * 25 * DEG * sitAmt;
   body.crouch *= 1 - sitAmt;
-  body.crouch = Math.max(body.crouch, Math.max(0.45 * crouchBlend, 0.9 * deepCrouchBlend) * (1 - sitAmt));
-  body.lean += (18 + 12 * deepCrouchBlend) * DEG * crouchBlend * (1 - sitAmt);
+  body.crouch = Math.max(body.crouch, Math.max(0.45 * crouch, 0.9 * deep) * (1 - sitAmt));
+  body.lean += (18 + 12 * deep) * DEG * crouch * (1 - sitAmt);
   const crouchHip = 70 * DEG * body.crouch;
   const crouchKnee = 120 * DEG * body.crouch;
   // ジャンプ中は膝を胸へ引き寄せる（腰は下げない）
-  const tuck = jumpTuck();
+  const tuck = tuckValue;
   const tuckHip = 55 * DEG * tuck;
   const tuckKnee = 80 * DEG * tuck;
-  const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
+  const proneAmt = THREE.MathUtils.smoothstep(prone, 0, 1);
   const crawlSwing = Math.sin(phase) * walkAmt;
   const proneMix = (normal, degrees) => THREE.MathUtils.lerp(normal, degrees * DEG, proneAmt);
   setJoint(rig.leftUpperLeg, proneMix(-(mix(l.hip, sit.hip) + crouchHip + tuckHip), 4 * crawlSwing));
@@ -147,19 +149,19 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt) {
   setJoint(rig.leftLowerArm, proneMix(-arms.leftLower, -45 - 10 * crawlSwing));
   setJoint(rig.rightLowerArm, proneMix(-arms.rightLower, -45 + 10 * crawlSwing));
   // 指を曲げて握る（親指は浅く曲げる）。指さしでは人差し指だけ伸ばす
-  const grip = Math.max(emoteGrip(), debugPose.grip ? 1 : 0);
-  const pointing = emoteState.def && emoteState.def.hand === 'point';
+  const grip = Math.max(emoteGrip(emote), !context && debugPose.grip ? 1 : 0);
+  const pointing = emote.def && emote.def.hand === 'point';
   if (rig.rightFingers) {
     rig.rightFingers.forEach((f) => setJoint(f, (pointing && f.index ? 0 : grip) * (f.thumb ? 35 : 75) * DEG));
   }
 
-  if (!currentAvatarRoot) return;
+  if (!root) return;
   // 上下動: 歩行は両脚支持期（u=0, 0.5）で低く、走行は立脚期の中ごろ（u≈0.17）で低く、両足が浮く間に高い
   const low = THREE.MathUtils.lerp(0, 0.17, runAmt);
   const amp = THREE.MathUtils.lerp(0.015, THREE.MathUtils.lerp(0.035, 0.05, sprintAmt), runAmt);
   const dip = (1 + Math.cos(Math.PI * 4 * (u - low))) / 2;
   // しゃがむ量に応じて、脚が縮んだ分だけ体を下げる（太もも・すねを脚の長さの半分ずつとみなす）
-  const hipY = currentHipY();
+  const hipY = context?.hipY??currentHipY();
   const legDrop = hipY * (1 - (Math.cos(crouchHip) + Math.cos(crouchHip - crouchKnee)) / 2);
   const standingY = -amp * walkAmt * (1 - sitAmt) * dip - legDrop;
   // 走るときは上体を前へ傾ける（小走り約5°、全力約20°）。
@@ -174,15 +176,15 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt) {
   if (rig.torsoPivot) rig.torsoPivot.rotation.x = lean;
   const standingTilt = rig.spine ? runLean * 0.2 : runLean * 0.8;
   const tilt = proneMix(standingTilt, 88);
-  currentAvatarRoot.rotation.x = tilt;
+  root.rotation.x = tilt;
   // 腰を支点にして体を倒し、頭と足を前後に伸ばす
-  const proneHipY = 0.18 - playerGroup.position.y;
-  currentAvatarRoot.position.y = THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, proneHipY, proneAmt)
+  const proneHipY = 0.18 - actor.position.y;
+  root.position.y = THREE.MathUtils.lerp(hipY * Math.cos(standingTilt) + standingY, proneHipY, proneAmt)
     - hipY * Math.cos(tilt);
-  currentAvatarRoot.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
+  root.position.z = hipY * (Math.sin(standingTilt) * (1 - proneAmt) - Math.sin(tilt));
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
-  if ((!proneAmt || emoteState.def?.allowProne) && !isFirstPersonSwing()) applyEmoteAim(rig);
-  applyTrackedHandPose(rig, dt, proneAmt);
+  if ((!proneAmt || emote.def?.allowProne) && (context||!isFirstPersonSwing())) applyEmoteAim(rig,emote,actor,!!context);
+  if(!context)applyTrackedHandPose(rig, dt, proneAmt);
 }
 
 const floorSampleCache = new WeakMap();
@@ -447,14 +449,14 @@ export function firstPersonActionFocusWeight() {
   return emoteState.blend * (emoteState.def?.viewWeight?.(emoteState.t) ?? 1);
 }
 // 右手の握り具合（0: 開く 〜 1: 握る）
-function emoteGrip() {
-  if (!emoteState.def || !emoteState.def.grip) return 0;
-  return emoteState.def.grip(emoteState.t) * emoteState.blend;
+function emoteGrip(emote=emoteState) {
+  if (!emote.def || !emote.def.grip) return 0;
+  return emote.def.grip(emote.t) * emote.blend;
 }
-function emoteBody() {
-  if (!emoteState.def || !emoteState.def.body) return { lean: 0, crouch: 0 };
-  const { lean = 0, crouch = 0 } = emoteState.def.body(emoteState.t);
-  return { lean: lean * DEG * emoteState.blend, crouch: crouch * emoteState.blend };
+function emoteBody(emote=emoteState) {
+  if (!emote.def || !emote.def.body) return { lean: 0, crouch: 0 };
+  const { lean = 0, crouch = 0 } = emote.def.body(emote.t);
+  return { lean: lean * DEG * emote.blend, crouch: crouch * emote.blend };
 }
 // 始めと終わりは0.25秒かけて通常の腕の動きと混ぜる
 export function updateEmote(dt) {
@@ -514,8 +516,8 @@ function aimBoneWorld(bone, child, direction, weight) {
   aimTmp.q.slerp(IDENTITY_QUAT, 1 - weight);
   rotateBoneWorld(bone, aimTmp.q);
 }
-function aimBone(bone, child, dir, weight) {
-  playerGroup.getWorldQuaternion(aimTmp.body);
+function aimBone(bone, child, dir, weight,actor=playerGroup) {
+  actor.getWorldQuaternion(aimTmp.body);
   aimTmp.dir.set(dir[0], dir[1], dir[2]).applyQuaternion(aimTmp.body);
   aimBoneWorld(bone, child, aimTmp.dir, weight);
 }
@@ -614,7 +616,7 @@ const twistTmp = {
   a: new THREE.Vector3(),
   q: new THREE.Quaternion()
 };
-function twistToPalm(lower, hand, palmLocal, dir, weight) {
+function twistToPalm(lower, hand, palmLocal, dir, weight,actor=playerGroup) {
   if (!lower || !hand || !palmLocal || weight <= 0) return;
   lower.getWorldPosition(twistTmp.a);
   hand.getWorldPosition(twistTmp.axis).sub(twistTmp.a);
@@ -622,7 +624,7 @@ function twistToPalm(lower, hand, palmLocal, dir, weight) {
   twistTmp.axis.normalize();
   hand.updateWorldMatrix(true, false);
   twistTmp.cur.copy(palmLocal).transformDirection(hand.matrixWorld);
-  playerGroup.getWorldQuaternion(aimTmp.body);
+  actor.getWorldQuaternion(aimTmp.body);
   twistTmp.want.set(dir[0], dir[1], dir[2]).applyQuaternion(aimTmp.body);
   // 前腕の軸に垂直な面へ投影し、その面内での角度だけ回す
   twistTmp.cur.addScaledVector(twistTmp.axis, -twistTmp.cur.dot(twistTmp.axis));
@@ -635,10 +637,10 @@ function twistToPalm(lower, hand, palmLocal, dir, weight) {
   twistTmp.q.setFromAxisAngle(twistTmp.axis, angle * weight);
   rotateBoneWorld(lower, twistTmp.q);
 }
-function applyEmoteAim(rig) {
-  if (!emoteState.def || !emoteState.def.aim) return;
-  const pose = emoteState.def.aim(emoteState.t);
-  const w = emoteState.blend * (pose.weight ?? 1);
+function applyEmoteAim(rig,emote=emoteState,actor=playerGroup,remote=false) {
+  if (!emote.def || !emote.def.aim) return;
+  const pose = emote.def.aim(emote.t);
+  const w = emote.blend * (pose.weight ?? 1);
   const firstChild = (entry) => entry && entry.bone.children.find((c) => c.isBone || c.type === 'Object3D' || c.isMesh);
   [
     ['right', rig.rightHand],
@@ -650,16 +652,16 @@ function applyEmoteAim(rig) {
     const target = pose[`${side}Target`];
     const upperDirection = pose[`${side}Upper`];
     const lowerDirection = pose[`${side}Lower`];
-    if (emoteState.def.showHands && w > 0 && upper && lower && wrist && (target || upperDirection || lowerDirection)) {
+    if (!remote && emote.def.showHands && w > 0 && upper && lower && wrist && (target || upperDirection || lowerDirection)) {
       firstPersonHands.push(side);
     }
     if (target && upper && lower && wrist) {
       reachHand(upper.bone, lower.bone, wrist, target, w, pose[`${side}Bend`]);
     } else {
-      if (upperDirection && upper && lower) aimBone(upper.bone, lower.bone, upperDirection, w);
-      if (lowerDirection && lower) aimBone(lower.bone, wrist, lowerDirection, w);
+      if (upperDirection && upper && lower) aimBone(upper.bone, lower.bone, upperDirection, w,actor);
+      if (lowerDirection && lower) aimBone(lower.bone, wrist, lowerDirection, w,actor);
     }
-    if (pose[`${side}Palm`] && lower) twistToPalm(lower.bone, hand, rig[`${side}Palm`], pose[`${side}Palm`], w);
+    if (pose[`${side}Palm`] && lower) twistToPalm(lower.bone, hand, rig[`${side}Palm`], pose[`${side}Palm`], w,actor);
   });
 }
 
