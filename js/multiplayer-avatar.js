@@ -1,3 +1,4 @@
+import { annotateSharedVrm } from '../avatar-loader.js';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -16,6 +17,7 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
   try{root.traverse(o=>{metadata.set(o,o.userData);o.userData={};});model=clone(root);}
   finally{for(const [o,data] of metadata)o.userData=data;}
   try{
+    annotateSharedVrm(root,model);
     model.traverse(o=>{
       if(!o.isMesh)return;
       o.castShadow=false;o.receiveShadow=false;
@@ -119,6 +121,7 @@ export function borrowLocalAvatar(source){
   const metadata=new Map();let root;
   try{source.traverse(o=>{metadata.set(o,o.userData);o.userData={};});root=clone(source);}
   finally{for(const [o,data] of metadata)o.userData=data;}
+  annotateSharedVrm(source,root);
   root.visible=true;let released=false;
   return {root,localSource:source,release(){if(released)return;released=true;root.removeFromParent();root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});}};
 }
