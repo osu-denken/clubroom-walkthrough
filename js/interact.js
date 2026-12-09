@@ -170,7 +170,7 @@ function collectItem(c) {
     body: () => ({ lean: THREE.MathUtils.lerp(10, 40, low), crouch: 0.55 * low }),
     // 手が届くまでは開いておき、届いたら握る
     grip: (t) => THREE.MathUtils.smoothstep(t, PICKUP_GRAB - 0.05, PICKUP_GRAB + 0.12)
-  });
+  },{low,target:pickupReachDir(c,true)});
   pickups.push({ item: c, t: 0, from: c.group.position.clone() });
   collected.add(c.id);
   saveCollected();
