@@ -13,7 +13,7 @@ import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { currentAvatarRoot } from '../avatar-loader.js';
-import { AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES } from './multiplayer-avatar.js';
+import { AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET } from './multiplayer-avatar.js';
 import * as THREE from 'three';
 import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
 import { fanOn, toggleFan } from '../structure/room.js';
@@ -45,7 +45,11 @@ function refreshTransferTimer(k,t){clearTimeout(t.timer);t.timer=setTimeout(()=>
 function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
 function transferKey(m){return m.id+':'+m.hash;}
 function nextHop(to){return host?links.get(to):links.values().next().value;}
-const avatarUploads=new Map();
+const avatarUploads=new Map(),MAX_UPLOADS=2;
+const uploadQueue=[];
+function drainUploads(){while(avatarUploads.size<MAX_UPLOADS&&uploadQueue.length){const {id,hash}=uploadQueue.shift();if(members.has(id)&&localAvatar?.hash===hash)startUpload(id,hash).catch(()=>{});}}
+async function startUpload(id,hash){if(avatarUploads.has(id)||localAvatar?.hash!==hash)return;const a=localAvatar,job={hash};avatarUploads.set(id,job);try{const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};if(localAvatar===a&&avatarUploads.get(id)===job)await sendAvatarChunks(id,a,payload,job);}finally{if(avatarUploads.get(id)===job)avatarUploads.delete(id);drainUploads();}}
+function cancelUpload(id,hash){if(avatarUploads.get(id)?.hash===hash)avatarUploads.delete(id);for(let i=uploadQueue.length-1;i>=0;i--)if(uploadQueue[i].id===id&&uploadQueue[i].hash===hash)uploadQueue.splice(i,1);drainUploads();}
 async function sendAvatarChunks(to,a,payload,job){
   const c=nextHop(to);if(!c?.open)return;
   const bytes=new Uint8Array(payload.bytes),base={id:peer.id,to,hash:a.hash};
@@ -129,7 +133,7 @@ function scheduleReconnect(){
   reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true}));}catch{scheduleReconnect();}}},delay);
 }
 function leave() {
-  avatarUploads.clear();receiveAvatars=true;
+  uploadQueue.length=0;avatarUploads.clear();receiveAvatars=true;
   sessionGeneration++;starting=false;
   clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;joinCode=null;
   const old = peer; peer = undefined;
@@ -279,7 +283,7 @@ panel.querySelector('[data-apply]').onclick=async()=>{
   try{const a=await encodeAvatar(root,panel.querySelector('[data-quality]').value,size=>{if(gen!==avatarGeneration)throw Error('キャンセル');avatarProgress('変換中: '+(Number.isFinite(size)?size+'px':'オリジナル'));});if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();avatarProgress('共有モデル: '+(a.bytes.byteLength/1048576).toFixed(1)+' MiB');say('アバター共有を設定した');}catch(error){console.error('Avatar export failed',error);if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗: '+String(error?.message||error).slice(0,180));}}
 };
 function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
-panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;avatarUploads.clear();avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
+panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;uploadQueue.length=0;avatarUploads.clear();avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
 function requestAvatar(id){
   if(!receiveAvatars||pending.has(id))return;
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
@@ -308,13 +312,13 @@ async function handleAvatar(c,m){
   }
   if(typeof m.to!=='string'||!members.has(m.id))return;
   if(m.to!==peer?.id){if(host&&links.has(m.to))send(links.get(m.to),m);return;}
-  if(m.type==='avatar-cancel'){if(avatarUploads.get(m.id)?.hash===m.hash)avatarUploads.delete(m.id);return;}
+  if(m.type==='avatar-cancel'){cancelUpload(m.id,m.hash);return;}
   if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
-    if(avatarUploads.has(m.id))return;
-    const a=localAvatar,job={hash:a.hash};avatarUploads.set(m.id,job);
-    try{const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};if(localAvatar===a&&avatarUploads.get(m.id)===job)await sendAvatarChunks(m.id,a,payload,job);}
-    finally{if(avatarUploads.get(m.id)===job)avatarUploads.delete(m.id);}return;
+    if(avatarUploads.has(m.id)||uploadQueue.some(j=>j.id===m.id))return;
+    if(avatarUploads.size>=MAX_UPLOADS){uploadQueue.push({id:m.id,hash:m.hash});return;}
+    await startUpload(m.id,m.hash);return;
   }
+  if(m.type==='avatar-ack'&&localAvatar?.hash===m.hash){avatarProgress(m.ok?'相手側でアバター読み込み完了':'相手側でアバター読み込み失敗');return;}
   if(pending.get(m.id)!==m.hash)return;
   const k=transferKey(m);
   if(m.type==='avatar-begin'){
@@ -331,7 +335,7 @@ async function handleAvatar(c,m){
     if(t.offset!==t.bytes.length)return;
     clearTimeout(t.timer);transfers.delete(k);
     const o=offers.get(m.id);if(!o)return;
-    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;await installAvatar(m.id,m.hash,bytes);avatarProgress('アバター受信完了');}catch(error){pending.delete(m.id);avatarProgress('受信失敗: '+String(error?.message||error).slice(0,120));}
+    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;await installAvatar(m.id,m.hash,bytes);avatarProgress('アバター受信完了（推定メモリ '+Math.round(pool.estimatedBytes/1048576)+' / '+Math.round(AVATAR_MEMORY_BUDGET/1048576)+' MiB）');routeAvatar({type:'avatar-ack',id:peer.id,to:m.id,hash:m.hash,ok:avatarRefs.has(m.id)});}catch(error){routeAvatar({type:'avatar-ack',id:peer.id,to:m.id,hash:m.hash,ok:false});pending.delete(m.id);avatarProgress('受信失敗: '+String(error?.message||error).slice(0,120));}
   }
 }
 
