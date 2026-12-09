@@ -28,6 +28,25 @@ try{
   assert.ok(Math.abs(materialResult.toon-.65)<1e-5);
   assert.ok(Math.abs(materialResult.outline-.012)<1e-5);
   assert.ok(materialResult.shade.every((v,i)=>Math.abs(v-[.2,.3,.4][i])<1e-5));
+  const archiveResult=await page.evaluate(async()=>{
+    const {readZipEntries,readUnityPackage}=await import('/js/avatar-archive.js');
+    const fflate=window.fflate,enc=new TextEncoder();
+    const content=new Uint8Array(300000);
+    for(let i=0;i<content.length;i++)content[i]=(i*17)%251;
+    const guid='1234567890abcdef1234567890abcdef';
+    const tarEntry=(name,bytes)=>{
+      const header=new Uint8Array(512);
+      header.set(enc.encode(name));header.set(enc.encode(bytes.length.toString(8).padStart(11,'0')),124);
+      return [header,bytes,new Uint8Array((512-bytes.length%512)%512)];
+    };
+    const tar=new Uint8Array(await new Blob([...tarEntry(guid+'/asset',content),...tarEntry(guid+'/pathname',enc.encode('Assets/test.fbx')),...tarEntry(guid+'/asset.meta',enc.encode('meta')),new Uint8Array(1024)]).arrayBuffer());
+    const zip=new Blob([fflate.zipSync({'test.unitypackage':fflate.gzipSync(tar),'ignored.txt':enc.encode('ignored')})]);
+    let entries=[];
+    await readZipEntries(zip,name=>name.endsWith('.unitypackage'),async(name,blob)=>{entries=await readUnityPackage(blob,path=>path.endsWith('.fbx'),fflate);},fflate);
+    const bytes=new Uint8Array(await entries[0].blob.arrayBuffer());
+    return {names:entries.map(e=>e.name),equal:bytes.length===content.length&&bytes.every((v,i)=>v===content[i]),meta:await entries[1].blob.text()};
+  });
+  assert.deepEqual(archiveResult,{names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'});
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }finally{await browser.close();}
