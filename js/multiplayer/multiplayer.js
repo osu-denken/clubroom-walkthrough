@@ -2,7 +2,7 @@ import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../../structure/room.js';
-import { readFurniture, applyFurniture, validateFurniture } from '../room/furniture.js';
+import { readFurniture, applyFurniture, validateFurniture, getFurnitureCarry, validateFurnitureCarry, updateCarriedFurniture, cancelFurnitureCarry } from '../room/furniture.js';
 import { SharedLocks } from './multiplayer-locks.js';
 import {
   readSharedItems,
@@ -515,6 +515,7 @@ function scheduleReconnect() {
   }, delay);
 }
 function leave() {
+  cancelFurnitureCarry();
   uploadQueue.length = 0;
   avatarUploads.clear();
   receiveAvatars = true;
@@ -628,6 +629,7 @@ function receive(id, p, pose, action) {
         )
         .map((k) => [k, action.hands[k].map((v, i) => Math.max(i === 2 ? -0.5 : 0, Math.min(i === 2 ? 0.5 : 1, v)))])
     );
+  if (r.action) r.action.carry = validateFurnitureCarry(action.carry);
   r.actionAt = performance.now();
   if (r.action && Number.isInteger(action.steps) && action.steps >= 0 && action.steps <= 0xffffffff) {
     r.action.steps = action.steps;
@@ -894,11 +896,19 @@ export function updateMultiplayer(dt) {
       r.mesh.rotation.x = (prone * Math.PI) / 2;
     }
   }
+  const carried = [];
+  const now = performance.now();
+  for (const [id, r] of remotes) {
+    const carry = r.action?.carry;
+    if (!carry || now - r.actionAt > 1500 || sharedLocks.owner('furniture.' + carry.id) !== id) continue;
+    carried.push({ ...carry, position: {x:r.mesh.position.x,y:r.mesh.position.y-0.72,z:r.mesh.position.z}, heading:r.mesh.rotation.y });
+  }
+  updateCarriedFurniture(carried);
   const updatedMaterials = new Set();
   for (const [id, ref] of avatarRefs) {
     const r = remotes.get(id);
     if (!r) continue;
-    const a = r.action || {},
+    const a = { ...r.action, carry: carried.some(c => c.id === r.action?.carry?.id) ? r.action.carry : null },
       actor = ref.actor || ref.root;
     actor.position.copy(r.mesh.position);
     actor.position.y -= 0.72;
@@ -944,6 +954,7 @@ export function updateMultiplayer(dt) {
     pose,
     action: {
       steps: Math.floor(walkCycle / Math.PI) >>> 0,
+      carry: getFurnitureCarry(),
       id: emoteState.id,
       params: cleanEmoteParams(emoteState.params),
       t: emoteState.t,
