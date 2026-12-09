@@ -52,6 +52,7 @@ export class AvatarController {
       prone,
       tuck: action.tuck || 0,
       floor: action.floor,
+      carry: action.carry,
       emote: { id: active ? action.id : null, def: active ? def : null, t, blend, params: action.params, prone }
     };
   }

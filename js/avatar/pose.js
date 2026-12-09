@@ -7,6 +7,7 @@ import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from '../player/mo
 import { playFootstep } from '../core/audio.js';
 import { currentHipY, sitState } from '../player/sitting.js';
 import { inspecting } from '../room/interact.js';
+import { getFurnitureCarry, CARRY_DISTANCE, CARRY_LIFT } from '../room/furniture.js';
 
 // ==========================================
 // 6. 歩行・着座
@@ -112,6 +113,7 @@ export function getLocalPoseContext() {
     local: true,
     firstPerson: viewMode === VIEW.FIRST,
     firstPersonSwing: isFirstPersonSwing(),
+    carry: getFurnitureCarry(),
     debugGrip: debugPose.grip
   };
 }
@@ -209,7 +211,15 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
   // エモートの腕は、上体の傾きなどを反映したあとの姿勢から向きを合わせる
   if ((!proneAmt || emote.def?.allowProne) && !context.firstPersonSwing)
     applyEmoteAim(rig, emote, actor, !context.local);
-  applyTrackedHandPose(rig, dt, proneAmt, context);
+  if (context.carry) {
+    for (const side of ['left', 'right']) {
+      const upper = rig[side + 'UpperArm'], lower = rig[side + 'LowerArm'], hand = rig[side + 'Hand'];
+      if (!upper || !lower || !hand) continue;
+      const target = actor.localToWorld(new THREE.Vector3(side === 'left' ? .22 : -.22, CARRY_LIFT + .44, CARRY_DISTANCE - .21));
+      reachHand(upper.bone, lower.bone, hand, target, 1);
+      if (context.local) firstPersonHands.push(side);
+    }
+  } else applyTrackedHandPose(rig, dt, proneAmt, context);
 }
 
 const floorSampleCache = new WeakMap();
