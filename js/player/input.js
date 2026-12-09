@@ -1,3 +1,4 @@
+import { cancelFurnitureCarry } from '../room/furniture.js';
 import { whiteboardTex } from '../../structure/room.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
 import { debugPickAvatar } from '../core/debug.js';
@@ -694,6 +695,7 @@ export function openKeySettings() {
 // キー操作（移動と長押し操作は毎フレーム keys を参照する）
 // Esc は、いちばん手前に開いているものを1つだけ閉じる
 function onEscape() {
+  if (cancelFurnitureCarry()) return;
   if (radial.open) return radialBack();
   if (monitorOpen && monitorFullscreen && !fullscreenByPage) return setMonitorFullscreen(false);
   if (monitorOpen) return closeMonitor();
