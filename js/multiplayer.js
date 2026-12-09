@@ -130,7 +130,7 @@ function attach(c) {
   c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if (!m || typeof m !== 'object') return;
-    if(sharedLocks.receive(c,m)||stateSync.receive(m,c.peer))return;
+    if(sharedLocks.receive(c,m)||stateSync.receive(m,c.peer,c))return;
     if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display')return;
