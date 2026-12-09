@@ -26,7 +26,8 @@ const links = new Map(), remotes = new Map();
 export const sharedLocks=new SharedLocks({broadcast,sendHost:m=>broadcast(m),isHost:()=>host,self:()=>peer?.open?peer.id:null});
 const stateSync=new StateSync({broadcast,send,isHost:()=>host,authorize:(key,sender)=>(key==='room.8.pc'||key.startsWith('furniture.'))?sharedLocks.owner(key)===sender:!sharedLocks.owner(key)||sharedLocks.owner(key)===sender,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
 const booleanField=(read,toggle)=>({read,apply:value=>{if(read()!==value)toggle();},validate:value=>typeof value==='boolean'});
-const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
+const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map(), failedAvatars=new Map();
+const decodingAvatars=new Map();
 let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
 let syncInitialized=false;
 export function initMultiplayer(){
@@ -153,7 +154,7 @@ function refreshConnectionUi(){const active=starting||!!peer;for(const key of ['
 const say = s => { status.textContent = s;refreshConnectionUi(); };
 refreshConnectionUi();
 panel.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);say('招待コードをコピーした');}catch{input.select();}};
-function releaseAvatar(id) { if(pending.has(id)&&peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:pending.get(id)});const upload=avatarUploads.get(id);if(upload)cancelUpload(id,upload.hash);for(let i=uploadQueue.length-1;i>=0;i--)if(uploadQueue[i].id===id)uploadQueue.splice(i,1);clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
+function releaseAvatar(id) { if(pending.has(id)&&peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:pending.get(id)});const upload=avatarUploads.get(id);if(upload)cancelUpload(id,upload.hash);for(let i=uploadQueue.length-1;i>=0;i--)if(uploadQueue[i].id===id)uploadQueue.splice(i,1);clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); failedAvatars.delete(id); }
 function remove(id) {
   releaseAvatar(id);
   const r = remotes.get(id);
@@ -304,7 +305,7 @@ export function updateMultiplayer(dt) {
 // Names plus occurrence index preserve duplicate bone names in a model.
 function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localAvatar?.hash||null,mode:localAvatar?.mode||'local',source:localAvatar?.source||null});}
 panel.querySelector('[data-apply]').onclick=async()=>{
-  receiveAvatars=true;
+  receiveAvatars=true;failedAvatars.clear();
   const mode=panel.querySelector('[data-avatar]').value;
   const gen=++avatarGeneration;
   const root=currentAvatarRoot; observedRoot=root; approvedRoot=null;
@@ -317,10 +318,10 @@ panel.querySelector('[data-apply]').onclick=async()=>{
 function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
 panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;uploadQueue.length=0;avatarUploads.clear();avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
 async function requestAvatar(id){
-  if(!receiveAvatars||pending.has(id))return;
-  const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
+  if(!receiveAvatars||pending.has(id)||(LOW_MEMORY_AVATAR_DEVICE&&(pending.size>0||decodingAvatars.size>0)))return;
+  const o=offers.get(id);if(!o?.hash||!remotes.has(id)||failedAvatars.get(id)===o.hash)return;
   pending.set(id,o.hash);
-  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)&&!transfers.has(id+':'+o.hash)){pending.delete(id);if(peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:o.hash});}},180000);
+  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)&&!transfers.has(id+':'+o.hash)&&!decodingAvatars.has(id)){pending.delete(id);if(peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:o.hash});}},180000);
   const root=currentAvatarRoot;
   let source=null;try{source=await avatarSourceIdentity(root);}catch(error){console.warn('Avatar identity failed',error);}
   if(pending.get(id)!==o.hash||offers.get(id)!==o)return;
@@ -368,12 +369,12 @@ async function handleAvatar(c,m){
   }
   if(m.type==='avatar-ack'&&localAvatar?.hash===m.hash){avatarProgress(m.ok?'相手側でアバター読み込み完了':'相手側でアバター読み込み失敗');return;}
   if(pending.get(m.id)!==m.hash)return;
-  if(m.type==='avatar-failed'){pending.delete(m.id);clearTransfers(m.id);avatarProgress('相手側でアバター送信に失敗');return;}
+  if(m.type==='avatar-failed'){failedAvatars.set(m.id,m.hash);pending.delete(m.id);clearTransfers(m.id);avatarProgress('相手側でアバター送信に失敗');return;}
   if(m.type==='avatar-wait'){avatarProgress('アバター送信待ち');return;}
   const k=transferKey(m);
   if(m.type==='avatar-begin'){
     if(!receiveAvatars||!Number.isInteger(m.size)||m.size<20||m.size>MAX_AVATAR_BYTES+16||transfers.has(k))return;
-    if([...transfers.values()].reduce((n,t)=>n+t.bytes.length,0)+m.size>MAX_RECEIVING_BYTES){pending.delete(m.id);avatarProgress('同時受信容量の上限に達した');return;}
+    if([...transfers.values()].reduce((n,t)=>n+t.bytes.length,0)+m.size>MAX_RECEIVING_BYTES){pending.delete(m.id);failedAvatars.set(m.id,m.hash);routeAvatar({type:'avatar-cancel',id:peer.id,to:m.id,hash:m.hash});avatarProgress('同時受信容量の上限に達した');return;}
     if(!/^[a-f0-9]{64}$/.test(m.payloadHash||'')||m.size>MAX_RECEIVING_BYTES){pending.delete(m.id);routeAvatar({type:'avatar-cancel',id:peer.id,to:m.id,hash:m.hash});avatarProgress('端末の受信容量を超えています');return;}
     const t={id:m.id,payloadHash:m.payloadHash,bytes:new Uint8Array(m.size),offset:0,iv:m.iv,key:m.key,lastProgress:0};
     transfers.set(k,t);refreshTransferTimer(k,t);return;
@@ -388,7 +389,8 @@ async function handleAvatar(c,m){
     if(t.offset!==t.bytes.length)return;
     clearTimeout(t.timer);transfers.delete(k);
     const o=offers.get(m.id);if(!o)return;
-    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;t.bytes=null;await installAvatar(m.id,m.hash,bytes,t.payloadHash);avatarProgress('アバター受信完了（推定メモリ '+Math.round(pool.estimatedBytes/1048576)+' / '+Math.round(AVATAR_MEMORY_BUDGET/1048576)+' MiB）');routeAvatar({type:'avatar-ack',id:peer.id,to:m.id,hash:m.hash,ok:avatarRefs.has(m.id)});}catch(error){routeAvatar({type:'avatar-ack',id:peer.id,to:m.id,hash:m.hash,ok:false});pending.delete(m.id);avatarProgress('受信失敗: '+String(error?.message||error).slice(0,120));}
+    decodingAvatars.set(m.id,t);
+    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;t.bytes=null;await installAvatar(m.id,m.hash,bytes,t.payloadHash);avatarProgress('アバター受信完了（推定メモリ '+Math.round(pool.estimatedBytes/1048576)+' / '+Math.round(AVATAR_MEMORY_BUDGET/1048576)+' MiB）');routeAvatar({type:'avatar-ack',id:peer.id,to:m.id,hash:m.hash,ok:avatarRefs.has(m.id)});}catch(error){routeAvatar({type:'avatar-ack',id:peer.id,to:m.id,hash:m.hash,ok:false});if(offers.get(m.id)===o){pending.delete(m.id);failedAvatars.set(m.id,m.hash);avatarProgress('受信失敗: '+String(error?.message||error).slice(0,120));}}finally{if(decodingAvatars.get(m.id)===t)decodingAvatars.delete(m.id);}
   }
 }
 
