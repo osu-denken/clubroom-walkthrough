@@ -174,12 +174,14 @@ try{
   const carryResult=await page.evaluate(async()=>{
     const { movableFurniture }=await import('/structure/room.js');
     const { playerGroup }=await import('/js/core/scene.js');
-    const { beginFurnitureCarry, cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture }=await import('/js/room/furniture.js');
+    const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture }=await import('/js/room/furniture.js');
     const f=[...movableFurniture.values()][0],before=readFurniture(f.id);
     const oldPosition=playerGroup.position.clone(),oldYaw=playerGroup.rotation.y;
     playerGroup.position.set(f.seat.x-.4,0,f.seat.wz);playerGroup.rotation.y=0;
     try {
-      await beginFurnitureCarry(f.id);
+      window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyG',key:'g',bubbles:true}));
+      const deadline=performance.now()+2000;
+      while(!getFurnitureCarry()&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
       updateCarriedFurniture();
       const state=getFurnitureCarry();
       const picked=state?.id===f.id&&!f.group.visible&&isFurnitureCarried(f.seat);
