@@ -2,7 +2,7 @@ import { encodeState, decodeState } from './multiplayer-codec.js';
 import { movableFurniture } from '../structure/room.js';
 import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
 import { SharedLocks } from './multiplayer-locks.js';
-import { readSharedItems, validateSharedItems, applySharedItems } from './interact.js';
+import { readSharedItems, validateSharedItems, applySharedItems, setUiModal, uiModal, hideInspect } from './interact.js';
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend } from './movement.js';
@@ -75,16 +75,18 @@ export function shareScreen(stream) {
 export function shareDisplayUrl(url) { if(!peer?.open)return;const safe=safeUrl(url);if(safe)sharedDisplay=safe; }
 function safeUrl(value) { try { if(typeof value!=='string'||value.length>2048)return null; const u=new URL(value); if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null; return u.href; } catch{return null;} }
 const panel = document.createElement('dialog');
-panel.style.cssText = 'width:min(420px,90vw);max-height:85dvh;overflow:auto;color:#f1f5f9;background:#20252e;border:1px solid #64748b;border-radius:12px;padding:16px;box-sizing:border-box';
-panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><h3>マルチプレイ</h3><button data-close>閉じる</button></div><p data-count>参加者: 0</p><p>アバター共有: <select data-avatar><option value="local">Local（共有しない）</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select> <button data-apply>適用</button></p><small>受信モデルはメモリのみ。退出時に解放する。</small><label>招待コード <input autocomplete="off" maxlength="80" style="width:100%;box-sizing:border-box"><button data-copy type="button">コピー</button></label><p><button data-host>ホスト</button> <button data-join>参加</button> <button data-leave>退出</button></p><p data-status>未接続</p>';
+panel.className='game-dialog';
+panel.dataset.kind='multiplayer';
+panel.setAttribute('aria-label','マルチプレイ');
+panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="80"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
-const input = panel.querySelector('input'), status = panel.querySelector('[data-status]');
-const button = document.createElement('button');
-button.textContent = 'マルチ';
-button.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:1000;padding:8px 14px';
-document.body.append(button);
-button.onclick = () => { document.exitPointerLock?.(); panel.showModal(); };
-panel.querySelector('[data-close]').onclick = () => panel.close();
+const input=panel.querySelector('input'),status=panel.querySelector('[data-status]');
+const button=document.createElement('button');
+button.className='btn';button.innerHTML='<i class="icon fa-solid fa-users" aria-hidden="true"></i><span>マルチ</span>';
+document.querySelector('.toolbar').append(button);
+button.onclick=()=>{if(uiModal||panel.open)return;document.exitPointerLock?.();hideInspect();setUiModal(true);panel.showModal();};
+panel.addEventListener('close',()=>setUiModal(false));
+panel.querySelector('[data-close]').onclick=()=>panel.close();
 const say = s => { status.textContent = s; };
 panel.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);say('招待コードをコピーした');}catch{input.select();}};
 function releaseAvatar(id) { clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
@@ -139,7 +141,8 @@ function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
   let last=0;const sequences=new Map();
-  c.on('open',()=>{clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;lastFullAnimation=0;say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
+  const connectTimeout=setTimeout(()=>{if(!c.open)c.close();},12000);
+  c.on('open',()=>{clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;lastFullAnimation=0;say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if(m instanceof ArrayBuffer)m=decodeState(m);
     if (!m || typeof m !== 'object') return;
@@ -155,7 +158,7 @@ function attach(c) {
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
-  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);previousAnimation.clear();lastFullAnimation=0;scheduleReconnect();} });
+  c.on('close',()=>{clearTimeout(connectTimeout); if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);previousAnimation.clear();lastFullAnimation=0;scheduleReconnect();} });
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
