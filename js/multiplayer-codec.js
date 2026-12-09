@@ -1,9 +1,13 @@
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
-const MAGIC=0x4357,VERSION=3;
+const MAGIC=0x4357;
+export const PROTOCOL_VERSION=3;
+const VERSION=PROTOCOL_VERSION;
 export function encodeState(m){
+  if(!Array.isArray(m.p)||m.p.length!==4||!m.p.every(Number.isFinite)||m.p.slice(0,3).some(v=>Math.abs(v)>32)||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return null;
+  if(m.pose&&(!Array.isArray(m.pose)||m.pose.length!==8||!m.pose.every(Number.isFinite)||m.pose.slice(0,7).some(v=>Math.abs(v)>3)))return null;
   const id=encoder.encode(m.id||''),hash=encoder.encode(m.hash||'');
   const nodes=Array.isArray(m.animation)?m.animation:[];
-  if(id.length>255||hash.length>64||nodes.length>256)return null;
+  if(id.length>255||hash.length>64||nodes.length>256||nodes.some(e=>!Array.isArray(e)||e.length!==2||!Number.isInteger(e[0])||e[0]<0||e[0]>0xffffffff||!Array.isArray(e[1])||e[1].length>64||!e[1].every(Number.isFinite)))return null;
   const size=40+id.length+hash.length+nodes.reduce((n,[k,v])=>n+5+2*v.length,0);
   if(size>262144)return null;
   const b=new ArrayBuffer(size),d=new DataView(b),u=new Uint8Array(b);let o=0;
@@ -26,7 +30,7 @@ export function decodeState(b){
     const p=[i16()/1000,i16()/1000,i16()/1000,f32()],pose=Array.from({length:7},()=>i16()/10000);pose.push(f32());
     const id=str(il),hash=str(hl),animation=[];
     for(let i=0;i<count;i++){const key=d.getUint32(o,true);o+=4;const len=u8();if(len>64)return null;animation.push([key,Array.from({length:len},()=>i16()/30000)]);}
-    if(o!==u.length)return null;
+    if(o!==u.length||!p.every(Number.isFinite)||!pose.every(Number.isFinite)||(!(flags&4)&&count))return null;
     return {type:'state',seq,id,hash:hash||null,p,pose:flags&2?pose:null,animation:flags&4?animation:null,full:!!(flags&1)};
   }catch{return null;}
 }
