@@ -92,7 +92,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
-  stateSync.reset();sharedDisplay=null;
+  stateSync.reset();sharedDisplay=null;previousAnimation.clear();previousAnimationHash=null;lastFullAnimation=0;
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
@@ -109,7 +109,7 @@ function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
     Math.abs(p[0]) <= 12 && p[1] >= -1 && p[1] <= 5 && Math.abs(p[2]) <= 12 && Math.abs(p[3]) <= 10000;
 }
-function receive(id,p,pose,animation,hash) {
+function receive(id,p,pose,animation,hash,full) {
   if (!valid(p) || id === peer?.id) return;
   let r = remotes.get(id);
   if (!r) {
@@ -119,7 +119,7 @@ function receive(id,p,pose,animation,hash) {
     r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
   }
   r.target.set(p[0],p[1]+.72,p[2]);
-  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(hash===offers.get(id)?.hash&&validAnimation(animation)){r.animation=animation;r.animationHash=hash;} if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
+  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(hash&&hash===offers.get(id)?.hash&&validAnimation(animation)){if(full===true||r.animationHash!==hash)r.animation=new Map();if(r.animation instanceof Map){for(const [key,v] of animation){if(r.animation.has(key)||r.animation.size<256)r.animation.set(key,v);}r.animationHash=hash;}} if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
@@ -134,8 +134,8 @@ function attach(c) {
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
     if (m.type==='state') {
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:remotes.get(c.peer)?.animation,hash:remotes.get(c.peer)?.animationHash},c.peer); }
-      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash);
+      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
+      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
     } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
   });
   c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
@@ -165,7 +165,8 @@ export function updateMultiplayer(dt) {
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
-  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:readAnimation(),hash:localAvatar?.hash});
+  const frame=animationFrame();
+  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:frame.values,full:frame.full,hash:localAvatar?.hash});
 }
 
 // Names plus occurrence index preserve duplicate bone names in a model.
@@ -175,6 +176,15 @@ function animationNodes(root){
   return nodes;
 }
 let animationRoot=null, animationMap=null;
+let previousAnimation=new Map(),previousAnimationHash=null,lastFullAnimation=0;
+function animationFrame(){
+  const values=readAnimation(),hash=localAvatar?.hash||null,now=performance.now();
+  if(!values){previousAnimation.clear();previousAnimationHash=null;return {values:null,full:false};}
+  const full=hash!==previousAnimationHash||now-lastFullAnimation>=1000;
+  if(full){previousAnimation.clear();lastFullAnimation=now;previousAnimationHash=hash;}
+  const delta=[];for(const [key,v] of values){const old=previousAnimation.get(key);if(full||!old||old.length!==v.length||v.some((x,i)=>Math.abs(x-old[i])>=.003)){delta.push([key,v]);previousAnimation.set(key,v);}}
+  return {values:delta.length||full?delta:null,full};
+}
 function readAnimation(){
   if(!localAvatar||!currentAvatarRoot)return null;
   const result=[];
