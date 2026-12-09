@@ -27,10 +27,12 @@ import {
 } from '../avatar/pose.js';
 import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar/avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
-import { rackDoor } from '../../structure/room.js';
+import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from '../player/input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
+import { MAX_NAME_LENGTH, MAX_TEXT_LENGTH, cleanText, createRateLimiter, loadName, saveName, validateChat } from './chat.js';
+import { showToast } from '../core/util.js';
 import {
   currentAvatarRoot,
   avatarSourceIdentity,
@@ -152,6 +154,12 @@ export function initMultiplayer() {
     apply: applyRemoteRack,
     validate: (v) => typeof v === 'boolean'
   });
+  for (const part of ['upper', 'lower'])
+    stateSync.register('room.8.fridge.' + part, {
+      read: () => readFridgeOpen(part),
+      apply: value => setFridgeOpen(part, value),
+      validate: value => typeof value === 'boolean'
+    });
   for (const n of [7, 8, 9])
     stateSync.register('room.' + n + '.door', {
       read: () => readEntranceOpen(n),
@@ -418,8 +426,82 @@ panel.className = 'game-dialog';
 panel.dataset.kind = 'multiplayer';
 panel.setAttribute('aria-label', 'マルチプレイ');
 panel.innerHTML =
-  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' + MAX_NAME_LENGTH + '" placeholder="ほかの参加者に表示する名前"></div><label>チャット</label><ul class="multiplayer-chat-log" data-chat-log aria-live="polite"></ul><form class="multiplayer-row" data-chat-form><input data-chat-input aria-label="チャットのメッセージ" autocomplete="off" maxlength="' + MAX_TEXT_LENGTH + '" placeholder="メッセージ"><button class="btn" data-chat-send>送信</button></form><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
+
+// ------------------------------------------
+// 表示名とチャット
+// ------------------------------------------
+const names = new Map(); // 参加者の ID → 表示名
+const chatLimiter = createRateLimiter();
+const nameInput = panel.querySelector('[data-name]');
+const chatLog = panel.querySelector('[data-chat-log]');
+const chatInput = panel.querySelector('[data-chat-input]');
+nameInput.value = loadName(localStorage);
+const myName = () => cleanText(nameInput.value, MAX_NAME_LENGTH);
+// 画面共有の選択などで使用する、参加者の表示名（未設定なら ID の先頭）
+export function memberLabel(id) {
+  return names.get(id) || '参加者 ' + String(id).slice(0, 8);
+}
+function appendChat(label, text, self = false) {
+  const item = document.createElement('li');
+  if (self) item.className = 'is-self';
+  const who = document.createElement('b');
+  who.textContent = label;
+  item.append(who, document.createTextNode(' ' + text));
+  chatLog.append(item);
+  while (chatLog.children.length > 50) chatLog.firstElementChild.remove();
+  chatLog.scrollTop = chatLog.scrollHeight;
+  if (!self && !panel.open) showToast(label + ': ' + text, 5000);
+}
+function rememberName(id, name) {
+  if (name) names.set(id, name);
+  else names.delete(id);
+  window.dispatchEvent(new CustomEvent('multiplayer-names'));
+}
+// 表示名を全員へ知らせる。参加者はホストへ送り、ホストが送信者の ID を付けて中継する
+function sendProfile() {
+  if (!peer?.open) return;
+  const name = myName();
+  broadcast(host ? { type: 'profile', id: peer.id, name } : { type: 'profile', name });
+}
+nameInput.addEventListener('change', () => {
+  saveName(localStorage, nameInput.value);
+  nameInput.value = myName() || '';
+  sendProfile();
+});
+panel.querySelector('[data-chat-form]').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = cleanText(chatInput.value, MAX_TEXT_LENGTH);
+  if (!text) return;
+  if (!peer?.open || !links.size) {
+    say('チャットはルームに接続してから送信できます');
+    return;
+  }
+  if (!chatLimiter.allow(peer.id)) return;
+  const name = myName();
+  broadcast(host ? { type: 'chat', id: peer.id, name, text } : { type: 'chat', name, text });
+  appendChat(name || '自分', text, true);
+  chatInput.value = '';
+});
+// チャットと表示名のメッセージを処理したら true を返す
+function receiveSocial(c, m) {
+  if (m.type !== 'chat' && m.type !== 'profile') return false;
+  const sender = host ? c.peer : m.id;
+  if (typeof sender !== 'string' || sender === peer?.id || (host && !members.has(sender))) return true;
+  if (m.type === 'profile') {
+    const name = cleanText(m.name, MAX_NAME_LENGTH);
+    rememberName(sender, name);
+    if (host) broadcast({ type: 'profile', id: sender, name }, c.peer);
+    return true;
+  }
+  const chat = validateChat(m);
+  if (!chat || (host && !chatLimiter.allow(sender))) return true;
+  if (chat.name) rememberName(sender, chat.name);
+  if (host) broadcast({ type: 'chat', id: sender, name: chat.name, text: chat.text }, c.peer);
+  appendChat(memberLabel(sender), chat.text);
+  return true;
+}
 const input = panel.querySelector('input'),
   status = panel.querySelector('[data-status]');
 const button = document.createElement('button');
@@ -471,6 +553,8 @@ function releaseAvatar(id) {
 }
 function remove(id) {
   releaseAvatar(id);
+  chatLimiter.forget(id);
+  if (names.delete(id)) window.dispatchEvent(new CustomEvent('multiplayer-names'));
   const r = remotes.get(id);
   if (!r) return;
   scene.remove(r.mesh);
@@ -676,6 +760,9 @@ function attach(c) {
       sharedLocks.initial(c);
     }
     stateSync.snapshot();
+    sendProfile();
+    // 後から参加した人にも、ほかの参加者の表示名を知らせる
+    if (host) for (const [id, name] of names) if (id !== c.peer) send(c, { type: 'profile', id, name });
     announceAvatar();
   });
   c.on('data', (m) => {
@@ -693,6 +780,7 @@ function attach(c) {
       handleAvatar(c, m).catch((error) => console.warn('Avatar transfer failed', error));
       return;
     }
+    if (receiveSocial(c, m)) return;
     if (m.type === 'members' && !host && Array.isArray(m.ids)) {
       updateMembers(m.ids);
       return;

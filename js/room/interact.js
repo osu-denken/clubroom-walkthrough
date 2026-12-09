@@ -6,8 +6,9 @@ import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
-import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../../structure/room.js';
+import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan, fridgeTarget, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
+import { playSfx } from '../core/audio.js';
 import { showAchievement } from '../core/achievement.js';
 import {
   distToPlayer,
@@ -19,6 +20,8 @@ import {
   toggleEmptyLights
 } from '../core/scene.js';
 import {
+  crouchBlend,
+  jump,
   canUseEntrance,
   canUseEmptyDoor,
   useEmptyDoor,
@@ -316,6 +319,17 @@ const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉',
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
 const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
+const fridgeActions = Object.fromEntries(['upper', 'lower'].map(part => {
+  const name = part === 'upper' ? '冷蔵庫（上段）' : '冷蔵庫（下段）';
+  return [part, [false, true].map(open => ({
+    verb: open ? '閉める' : '開ける',
+    name,
+    run: () => {
+      setFridgeOpen(part, !open);
+      playSfx(open ? 'rack-close' : 'rack-open');
+    }
+  }))];
+}));
 function collectibleAction(c) {
   return {
     target: c,
@@ -396,6 +410,10 @@ function findAction() {
       bestD = d;
       best = action;
     }
+  }
+  if (!sitState.active && !jump.active && playerGroup.position.y <= 0 && distToPlayer(fridgeTarget) <= 0.72) {
+    const part = crouchBlend > 0.45 ? 'lower' : 'upper';
+    return fridgeActions[part][Number(readFridgeOpen(part))];
   }
   if (!photoMode && canUseRack() && rackHandleDistance() + 0.3 < bestD) {
     return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;

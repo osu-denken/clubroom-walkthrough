@@ -154,6 +154,23 @@ try{
     return {menu:Object.keys(EMOTES),labels:Object.values(EMOTES).every(e=>typeof e.label==='string'&&typeof e.icon==='string'),internal:['swing','inspect','pickup'].every(id=>isSharedEmote(id)&&!!resolveSharedEmote(id)),unknown:isSharedEmote('undefined')};
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});
+  const fridgeResult = await page.evaluate(async () => {
+    const { fridgeDoors, readFridgeOpen, setFridgeOpen, updateFridge } = await import('/structure/room.js');
+    setFridgeOpen('upper', true);
+    updateFridge(0.05);
+    const moving = fridgeDoors.upper.rotation.y > 0 && fridgeDoors.upper.rotation.y < Math.PI / 2;
+    for (let i = 0; i < 20; i++) updateFridge(0.05);
+    const upperOnly = readFridgeOpen('upper') && !readFridgeOpen('lower') &&
+      fridgeDoors.upper.rotation.y === Math.PI / 2 && fridgeDoors.lower.rotation.y === 0;
+    setFridgeOpen('upper', false);
+    setFridgeOpen('lower', true);
+    for (let i = 0; i < 20; i++) updateFridge(0.05);
+    const lowerOnly = !readFridgeOpen('upper') && readFridgeOpen('lower') &&
+      fridgeDoors.upper.rotation.y === 0 && fridgeDoors.lower.rotation.y === Math.PI / 2;
+    setFridgeOpen('lower', false);
+    return { moving, upperOnly, lowerOnly, dynamic: Object.values(fridgeDoors).every(door => door.matrixAutoUpdate && door.children.length > 0) };
+  });
+  assert.deepEqual(fridgeResult, { moving: true, upperOnly: true, lowerOnly: true, dynamic: true });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }finally{await browser.close();}
