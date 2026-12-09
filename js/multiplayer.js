@@ -87,7 +87,10 @@ document.querySelector('.toolbar').append(button);
 button.onclick=()=>{if(uiModal||panel.open)return;document.exitPointerLock?.();hideInspect();setUiModal(true);panel.showModal();};
 panel.addEventListener('close',()=>setUiModal(false));
 panel.querySelector('[data-close]').onclick=()=>panel.close();
-const say = s => { status.textContent = s; };
+let starting=false,sessionGeneration=0;
+function refreshConnectionUi(){const active=starting||!!peer;for(const key of ['host','join'])panel.querySelector('[data-'+key+']').disabled=active;panel.querySelector('[data-leave]').disabled=!active;panel.querySelector('[data-copy]').disabled=!host||!peer?.open;input.readOnly=active;}
+const say = s => { status.textContent = s;refreshConnectionUi(); };
+refreshConnectionUi();
 panel.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);say('招待コードをコピーした');}catch{input.select();}};
 function releaseAvatar(id) { clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
 function remove(id) {
@@ -105,6 +108,7 @@ function scheduleReconnect(){
   reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true}));}catch{scheduleReconnect();}}},delay);
 }
 function leave() {
+  sessionGeneration++;starting=false;
   clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;joinCode=null;
   const old = peer; peer = undefined;
   sharedLocks.reset();stateSync.reset();sharedDisplay=null;previousAnimation.clear();previousAnimationHash=null;lastFullAnimation=0;
@@ -162,21 +166,28 @@ function attach(c) {
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
+  if(starting||peer)return;
   leave(); host=asHost; const code=input.value.trim().toUpperCase();
   if(!host && !/^[A-HJ-NP-Z2-9]{8}$/.test(code)){say('招待コードを入力');return;}
   joinCode=host?null:'den-room-'+code;
+  const generation=++sessionGeneration;starting=true;
   say('接続準備中');
   try {
     const {Peer}=await import('https://esm.sh/peerjs@1.5.5');
+    if(generation!==sessionGeneration)return;
+    let retries=0;
+    function createPeer(){
     const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const roomCode=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');
     const p=asHost?new Peer('den-room-'+roomCode):new Peer(); peer=p;
-    p.on('open',id=>{if(peer!==p)return;if(asHost){input.value=roomCode;say('招待コードを共有して参加を待つ');}else attach(p.connect(joinCode,{reliable:true}));});
+    p.on('open',id=>{if(peer!==p)return;starting=false;if(asHost){input.value=roomCode;say('招待コードを共有して参加を待つ');}else {say('ルームに接続中');attach(p.connect(joinCode,{reliable:true}));}});
     p.on('call',c=>{if(peer!==p||c.metadata?.kind!=='screen'){c.close();return;} const accept=()=>{if(peer!==p||!members.has(c.peer)||incoming.has(c.peer)){c.close();return;}bindCall(c,incoming);c.answer();}; if(members.has(c.peer))accept();else setTimeout(accept,1200);});
     p.on('connection',c=>{if(peer!==p||!asHost)c.close();else attach(c);});
     p.on('disconnected',()=>{if(peer!==p)return;if(asHost){try{p.reconnect();}catch{}}else scheduleReconnect();});
-    p.on('error',e=>{if(peer!==p)return;if(!asHost&&!p.destroyed){for(const c of links.values())if(!c.open)c.close();scheduleReconnect();}else say('接続エラー: '+e.type);});
-  } catch {say('PeerJSの読み込みに失敗');}
+    p.on('error',e=>{if(peer!==p)return;if(asHost&&e.type==='unavailable-id'&&starting&&retries++<5){peer=undefined;p.destroy();createPeer();return;}if(!asHost&&!p.destroyed){for(const c of links.values())if(!c.open)c.close();scheduleReconnect();}else {leave();say('接続エラー: '+e.type);}});
+    }
+    createPeer();
+  } catch {if(generation===sessionGeneration){leave();say('PeerJSの読み込みに失敗');}}
 }
 panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
