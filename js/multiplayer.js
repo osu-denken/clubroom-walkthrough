@@ -1,3 +1,5 @@
+import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
+import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { currentAvatarRoot } from '../avatar-loader.js';
@@ -14,6 +16,8 @@ stateSync.register('room.7.light',booleanField(()=>emptyLightsOn(7),()=>toggleEm
 stateSync.register('room.8.light',booleanField(()=>roomLightsOn,toggleRoomLights));
 stateSync.register('room.9.light',booleanField(()=>emptyLightsOn(9),()=>toggleEmptyLights(9)));
 stateSync.register('room.8.fan',booleanField(()=>fanOn,toggleFan));
+stateSync.register('room.8.rack',{read:()=>!!rackDoor.userData.open,apply:applyRemoteRack,validate:v=>typeof v==='boolean'});
+for(const n of [7,8,9])stateSync.register('room.'+n+'.door',{read:()=>readEntranceOpen(n),apply:v=>applyRemoteEntrance(n,v),validate:v=>typeof v==='boolean'});
 stateSync.register('room.8.whiteboard',{read:readWhiteboard,apply:applyWhiteboard,validate:value=>typeof value==='string'&&value.length<=524288&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)});
 const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
 let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
