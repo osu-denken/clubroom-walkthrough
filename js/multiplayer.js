@@ -45,7 +45,24 @@ function refreshTransferTimer(k,t){clearTimeout(t.timer);t.timer=setTimeout(()=>
 function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
 function transferKey(m){return m.id+':'+m.hash;}
 function nextHop(to){return host?links.get(to):links.values().next().value;}
-async function sendAvatarChunks(to,a,payload){const c=nextHop(to);if(!c?.open)return;const bytes=new Uint8Array(payload.bytes);const base={id:peer.id,to,hash:a.hash};send(c,{...base,type:'avatar-begin',size:bytes.length,iv:payload.iv,key:payload.key});for(let offset=0;offset<bytes.length;offset+=CHUNK){while(c.open&&c.bufferSize>32)await new Promise(r=>setTimeout(r,30));if(!c.open||localAvatar!==a)return;send(c,{...base,type:'avatar-chunk',offset,bytes:bytes.slice(offset,offset+CHUNK).buffer});}}
+const avatarUploads=new Map();
+async function sendAvatarChunks(to,a,payload,job){
+  const c=nextHop(to);if(!c?.open)return;
+  const bytes=new Uint8Array(payload.bytes),base={id:peer.id,to,hash:a.hash};
+  const active=()=>c.open&&localAvatar===a&&avatarUploads.get(to)===job&&members.has(to);
+  if(!active())return;
+  send(c,{...base,type:'avatar-begin',size:bytes.length,iv:payload.iv,key:payload.key});
+  let lastProgress=0;
+  for(let offset=0;offset<bytes.length;offset+=CHUNK){
+    while(active()&&c.bufferSize>32)await new Promise(r=>setTimeout(r,30));
+    if(!active())return;
+    const chunk=bytes.slice(offset,offset+CHUNK);
+    send(c,{...base,type:'avatar-chunk',offset,bytes:chunk.buffer});
+    const now=performance.now();
+    if(now-lastProgress>250||offset+chunk.length===bytes.length){lastProgress=now;avatarProgress('送信中: '+Math.floor((offset+chunk.length)/bytes.length*100)+'%');}
+  }
+  avatarProgress('アバター送信キューへの追加完了');
+}
 const members = new Set(), outgoing = new Map(), incoming = new Map();
 let screenStream = null;
 const screenEvent = (stream, id) => window.dispatchEvent(new CustomEvent('multiplayer-screen', {detail:{stream,id}}));
@@ -96,7 +113,7 @@ function refreshConnectionUi(){const active=starting||!!peer;for(const key of ['
 const say = s => { status.textContent = s;refreshConnectionUi(); };
 refreshConnectionUi();
 panel.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(input.value);say('招待コードをコピーした');}catch{input.select();}};
-function releaseAvatar(id) { clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
+function releaseAvatar(id) { if(pending.has(id)&&peer?.open)routeAvatar({type:'avatar-cancel',id:peer.id,to:id,hash:pending.get(id)});avatarUploads.delete(id);clearTransfers(id); avatarRefs.get(id)?.release(); avatarRefs.delete(id); offers.delete(id); pending.delete(id); }
 function remove(id) {
   releaseAvatar(id);
   const r = remotes.get(id);
@@ -112,6 +129,7 @@ function scheduleReconnect(){
   reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true}));}catch{scheduleReconnect();}}},delay);
 }
 function leave() {
+  avatarUploads.clear();receiveAvatars=true;
   sessionGeneration++;starting=false;
   clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;joinCode=null;
   const old = peer; peer = undefined;
@@ -261,7 +279,7 @@ panel.querySelector('[data-apply]').onclick=async()=>{
   try{const a=await encodeAvatar(root,panel.querySelector('[data-quality]').value,size=>{if(gen!==avatarGeneration)throw Error('キャンセル');avatarProgress('変換中: '+(Number.isFinite(size)?size+'px':'オリジナル'));});if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();avatarProgress('共有モデル: '+(a.bytes.byteLength/1048576).toFixed(1)+' MiB');say('アバター共有を設定した');}catch(error){console.error('Avatar export failed',error);if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗: '+String(error?.message||error).slice(0,180));}}
 };
 function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
-panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
+panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;avatarUploads.clear();avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
 function requestAvatar(id){
   if(!receiveAvatars||pending.has(id))return;
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
@@ -290,10 +308,12 @@ async function handleAvatar(c,m){
   }
   if(typeof m.to!=='string'||!members.has(m.id))return;
   if(m.to!==peer?.id){if(host&&links.has(m.to))send(links.get(m.to),m);return;}
+  if(m.type==='avatar-cancel'){if(avatarUploads.get(m.id)?.hash===m.hash)avatarUploads.delete(m.id);return;}
   if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
-    const a=localAvatar;const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};
-    if(localAvatar!==a)return;
-    await sendAvatarChunks(m.id,a,payload);return;
+    if(avatarUploads.has(m.id))return;
+    const a=localAvatar,job={hash:a.hash};avatarUploads.set(m.id,job);
+    try{const payload=a.mode==='private'?await encryptAvatar(a.bytes):{bytes:a.bytes};if(localAvatar===a&&avatarUploads.get(m.id)===job)await sendAvatarChunks(m.id,a,payload,job);}
+    finally{if(avatarUploads.get(m.id)===job)avatarUploads.delete(m.id);}return;
   }
   if(pending.get(m.id)!==m.hash)return;
   const k=transferKey(m);
