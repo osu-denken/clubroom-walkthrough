@@ -409,7 +409,7 @@ function renderActionPrompt(el, icon, verb, name = '') {
   el.classList.add('prompt-enter');
 }
 export function updateInteraction() {
-  furnitureButton.style.display=!sitState.active&&!isInCorridor()&&!isInEmptyRoom()&&!photoMode&&nearestMovable()?'block':'none';
+  furnitureButton.style.display=!uiModal&&!sitState.active&&!isInCorridor()&&!isInEmptyRoom()&&!photoMode&&nearestMovable()?'block':'none';
   // 写真モードでも、画面を出さない操作（拾う・組み立てる・座る）は案内を出さずに使える
   currentAction = pcSelectionOpen || (uiModal && !photoMode) ? null : findAction();
   if (photoMode && currentAction && currentAction.opensUi) currentAction = null;
@@ -447,6 +447,6 @@ export function readSharedItems(){return JSON.stringify(COLLECTIBLES.filter(c=>c
 export function validateSharedItems(value){try{if(typeof value!=='string'||value.length>4096)return false;const ids=JSON.parse(value);return Array.isArray(ids)&&new Set(ids).size===ids.length&&ids.every(id=>COLLECTIBLES.some(c=>c.pcPart&&c.id===id));}catch{return false;}}
 export function applySharedItems(value){const ids=new Set(JSON.parse(value));for(const c of COLLECTIBLES){if(!c.pcPart)continue;if(ids.has(c.id))collected.add(c.id);else collected.delete(c.id);c.group.visible=!collected.has(c.id);}}
 
-const furnitureButton=document.createElement('button');furnitureButton.textContent='家具配置';furnitureButton.style.cssText='position:fixed;right:12px;top:84px;z-index:20;display:none';document.body.append(furnitureButton);
+const furnitureButton=document.createElement('button');furnitureButton.textContent='家具配置';furnitureButton.className='btn';furnitureButton.style.display='none';document.querySelector('.toolbar').append(furnitureButton);
 function nearestMovable(){return [...movableFurniture.values()].filter(f=>distToPlayer(f.seat)<1.2).sort((a,b)=>distToPlayer(a.seat)-distToPlayer(b.seat))[0];}
 furnitureButton.onclick=()=>{const f=nearestMovable();if(f&&!sitState.active)editFurniture(f.id);};
