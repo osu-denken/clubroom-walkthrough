@@ -99,7 +99,7 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
   if(!context)firstPersonHands.length = 0;
   const root=context?.root||currentAvatarRoot, actor=context?.actor||playerGroup, emote=context?.emote||emoteState;
   const crouch=context?.crouch??crouchBlend, deep=context?.deep??deepCrouchBlend, prone=context?.prone??proneBlend, tuckValue=context?.tuck??jumpTuck();
-  const rig = context?.rig || riggedBones || (!currentVrm ? defaultAvatarParts : null);
+  const rig = context ? context.rig : riggedBones || (!currentVrm ? defaultAvatarParts : null);
   if (!rig) return;
   const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
   const l = legAngles(u, runAmt, sprintAmt);
@@ -781,4 +781,10 @@ export function advanceGait(dt, speed) {
   walkCycle += dt * speed * ((Math.PI * 2) / stride);
   const after = Math.floor(walkCycle / Math.PI);
   if (after !== before) playFootstep(runBlend, after % 2 === 0 ? -1 : 1);
+}
+
+export function getHeadLookState(){return {yaw:headLook.yaw,pitch:headLook.pitch};}
+export function applyRemoteHeadLook(rig,actor,yaw,pitch){
+  const parts=[rig?.neck,rig?.head].filter(Boolean);actor.getWorldQuaternion(headTmp.body);
+  for(const p of parts){p.bone.quaternion.copy(p.baseQuat);const share=parts.length===1?1:p===rig.neck?0.4:0.6;headTmp.axis.set(0,1,0).applyQuaternion(headTmp.body);headTmp.q.setFromAxisAngle(headTmp.axis,yaw*share);rotateBoneWorld(p.bone,headTmp.q);headTmp.axis.set(1,0,0).applyQuaternion(headTmp.body);headTmp.q.setFromAxisAngle(headTmp.axis,pitch*share);rotateBoneWorld(p.bone,headTmp.q);}
 }
