@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { applyBodyPose, applyAvatarHeadLook, updateHeadLook, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
-import { createExpressionController, collectMorphTargets, updateExpression } from '../avatar-loader.js';
+import { createExpressionController } from './avatar-expression.js';
+import { collectMorphTargets, updateExpression } from '../avatar-loader.js';
 
 export class AvatarController {
   constructor({root,actor=root,rig=null,height=1.6,local=false}={}){
