@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../structure/room.js';
-import { corridorGroup, emptyRoomGroup } from '../structure/corridor.js';
+import { corridorGroup, emptyRoomGroup, emptyLightBarMat, emptyLightSwitchMat } from '../structure/corridor.js';
 import { initAvatarLoader } from '../avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
 import { debugLog } from './debug-log.js';
@@ -42,8 +42,14 @@ export function toggleRoomLights() {
   roomLightBarMat.color.setHex(roomLightsOn ? 0xffffff : 0x777b80);
   roomLightSwitchMat.color.setHex(roomLightsOn ? 0xe2e8f0 : 0x94a3b8);
 }
-export function updateRoomLighting(inCorridor) {
-  const lit = roomLightsOn || inCorridor;
+export let emptyLightsOn = true;
+export function toggleEmptyLights() {
+  emptyLightsOn = !emptyLightsOn;
+  emptyLightBarMat.color.setHex(emptyLightsOn ? 0xffffff : 0x777b80);
+  emptyLightSwitchMat.color.setHex(emptyLightsOn ? 0xe2e8f0 : 0x94a3b8);
+}
+export function updateRoomLighting(inCorridor, inEmptyRoom = false) {
+  const lit = inCorridor || (inEmptyRoom ? emptyLightsOn : roomLightsOn);
   ambientLight.intensity = lit ? 1.35 : 0.22;
   hemiLight.intensity = lit ? 0.75 : 0.18;
   dirLight.intensity = lit ? 0.75 : 0.08;
