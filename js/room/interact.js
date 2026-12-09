@@ -4,6 +4,7 @@ import {
   beginFurnitureCarry,
   getFurnitureCarry,
   isFurnitureCarried,
+  isFurnitureIdCarried,
   canPlaceCarriedFurniture,
   placeCarriedFurniture,
   cancelFurnitureCarry,
@@ -364,8 +365,8 @@ function collectibleAction(c) {
     available: () => c.group.visible && !collected.has(c.id)
   };
 }
-const fanTarget = inspectables.find((it) => it.title === '扇風機');
-const FAN_ON_ACTION = { target: fanTarget, margin: 0.15, verb: '電源を入れる', name: '扇風機', run: toggleFan };
+const fanTarget = movableFurniture.get('fan').target;
+const FAN_ON_ACTION = { target: fanTarget, margin: 0.15, verb: '電源を入れる', name: '扇風機', run: toggleFan, available: () => !isFurnitureIdCarried('fan') };
 const FAN_OFF_ACTION = { ...FAN_ON_ACTION, verb: '電源を切る' };
 const actionTargets = [
   PC_ACTION,
@@ -378,7 +379,7 @@ const actionTargets = [
     run: () => sitDown(seat)
   })),
   ...inspectables
-    .filter((it) => it !== fanTarget)
+    .filter((it) => it.title !== '扇風機')
     .map((it) => ({
       target: it,
       margin: 0.15,
@@ -547,8 +548,8 @@ furnitureButton.style.display = 'none';
 document.querySelector('.toolbar').append(furnitureButton);
 function nearestMovable() {
   return [...movableFurniture.values()]
-    .filter((f) => !isFurnitureCarried(f.seat) && distToPlayer(f.seat) < 1.2)
-    .sort((a, b) => distToPlayer(a.seat) - distToPlayer(b.seat))[0];
+    .filter((f) => !isFurnitureIdCarried(f.id) && distToPlayer(f.target) < 1.2)
+    .sort((a, b) => distToPlayer(a.target) - distToPlayer(b.target))[0];
 }
 furnitureButton.onclick = () => {
   const f = nearestMovable();
