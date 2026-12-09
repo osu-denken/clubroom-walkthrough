@@ -1,23 +1,85 @@
 // Read archives in bounded chunks instead of materializing the entire compressed
 // archive and its decompressed contents as ArrayBuffers at the same time.
-const CHUNK=64*1024;
+const KiB=1024;
+const PROFILES=Object.freeze({
+  compact:Object.freeze({chunk:64*KiB,native:false,directoryCache:0}),
+  fast:Object.freeze({chunk:256*KiB,native:true,directoryCache:256*KiB})
+});
+export function archiveProfile(device=globalThis.navigator){
+  const ios=/iPhone|iPad|iPod/i.test(device?.userAgent||'')||(device?.platform==='MacIntel'&&device?.maxTouchPoints>1);
+  return ios||(device?.deviceMemory>0&&device.deviceMemory<=3)?'compact':'fast';
+}
+function settings(profile){return PROFILES[profile]||PROFILES.compact;}
+function nativeInflater(format,profile){
+  if(!profile.native||typeof DecompressionStream!=='function')return null;
+  try{return new DecompressionStream(format);}catch{return null;}
+}
 const decoder=new TextDecoder();
 const latin=new TextDecoder('windows-1252');
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
-async function feedBlob(blob,consume,progress=()=>{}){
-  for(let offset=0;offset<blob.size;offset+=CHUNK){
-    const end=Math.min(blob.size,offset+CHUNK);
-    consume(new Uint8Array(await blob.slice(offset,end).arrayBuffer()),end===blob.size);
-    if(end===blob.size||offset%(16*CHUNK)===0){progress(end,blob.size);await pause();}
-  }
-  if(!blob.size)consume(new Uint8Array(),true);
+function progressReporter(profile,progress){
+  let last=performance.now();
+  return async(done,total,force=false)=>{
+    if(!force&&performance.now()-last<80)return;
+    progress(done,total);last=performance.now();
+    if(!profile.native)await pause();
+  };
 }
+async function feedBlob(blob,consume,progress,profile){
+  const report=progressReporter(profile,progress);
+  let lastYield=performance.now();
+  for(let offset=0;offset<blob.size;offset+=profile.chunk){
+    const end=Math.min(blob.size,offset+profile.chunk);
+    await consume(new Uint8Array(await blob.slice(offset,end).arrayBuffer()),end===blob.size);
+    if(profile.native){
+      await report(end,blob.size,end===blob.size);
+      if(performance.now()-lastYield>=40){await pause();lastYield=performance.now();}
+    }else if(end===blob.size||offset%(16*profile.chunk)===0){progress(end,blob.size);await pause();}
+  }
+  if(!blob.size)await consume(new Uint8Array(),true);
+}
+// Native decompression is streamed, not collected in a single ArrayBuffer.
+// No fallback after partial output: a corrupt archive must fail rather than mix outputs.
+async function feedNative(blob,inflater,consume,progress,profile){
+  let offset=0;
+  const report=progressReporter(profile,progress);
+  const source=new ReadableStream({async pull(controller){
+    if(offset>=blob.size){controller.close();return;}
+    const end=Math.min(blob.size,offset+profile.chunk);
+    const bytes=new Uint8Array(await blob.slice(offset,end).arrayBuffer());
+    offset=end;controller.enqueue(bytes);
+    await report(offset,blob.size,offset===blob.size);
+  }});
+  const reader=source.pipeThrough(inflater).getReader();
+  let lastYield=performance.now();
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      await consume(value);
+      if(performance.now()-lastYield>=40){await pause();lastYield=performance.now();}
+    }
+  }catch(error){await reader.cancel(error).catch(()=>{});throw error;}
+  finally{reader.releaseLock();}
+}
+function cachedReader(file,end,capacity){
+  let start=-1,bytes=null;
+  return async(offset,length)=>{
+    if(!capacity||length>capacity)return new Uint8Array(await file.slice(offset,offset+length).arrayBuffer());
+    if(!bytes||offset<start||offset+length>start+bytes.length){
+      start=offset;bytes=new Uint8Array(await file.slice(start,Math.min(end,start+Math.max(length,capacity))).arrayBuffer());
+    }
+    return bytes.subarray(offset-start,offset-start+length);
+  };
+}
+
 const view=bytes=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
 function check(value,message='破損したアーカイブ'){if(!value)throw Error(message);}
 
 // Read ZIP central directory only. Local file sizes can be absent when a data
 // descriptor is used, so the central directory is authoritative.
-export async function readZipEntries(file,filter,onEntry,fflate,progress=()=>{}){
+export async function readZipEntries(file,filter,onEntry,fflate,progress=()=>{},profileName=archiveProfile()){
+  const profile=settings(profileName);
   const start=Math.max(0,file.size-65557);
   const tail=new Uint8Array(await file.slice(start).arrayBuffer()),td=view(tail);
   let end=-1;
@@ -27,14 +89,15 @@ export async function readZipEntries(file,filter,onEntry,fflate,progress=()=>{})
   check(!td.getUint16(end+4,true)&&!td.getUint16(end+6,true)&&td.getUint16(end+8,true)===count,'分割ZIPは未対応です');
   check(count!==65535&&size!==0xffffffff&&offset!==0xffffffff,'ZIP64は未対応です');
   check(offset+size<=start+end);
-  let cursor=offset;
+  const readDirectory=cachedReader(file,offset+size,profile.directoryCache);
+  let cursor=offset,lastYield=performance.now();
   for(let index=0;index<count;index++){
-    const fixed=new Uint8Array(await file.slice(cursor,cursor+46).arrayBuffer()),d=view(fixed);
+    const fixed=await readDirectory(cursor,46),d=view(fixed);
     check(fixed.length===46&&d.getUint32(0,true)===0x02014b50);
     const flags=d.getUint16(8,true),method=d.getUint16(10,true),compressed=d.getUint32(20,true),length=d.getUint32(24,true);
     const nl=d.getUint16(28,true),xl=d.getUint16(30,true),cl=d.getUint16(32,true),local=d.getUint32(42,true);
     check(cursor+46+nl+xl+cl<=offset+size);
-    const nameBytes=new Uint8Array(await file.slice(cursor+46,cursor+46+nl).arrayBuffer());
+    const nameBytes=await readDirectory(cursor+46,nl);
     const name=(flags&2048?decoder:latin).decode(nameBytes);
     cursor+=46+nl+xl+cl;
     if(!filter(name))continue;
@@ -49,16 +112,22 @@ export async function readZipEntries(file,filter,onEntry,fflate,progress=()=>{})
     if(method===0){check(compressed===length);blob=input;}
     else if(method===8){
       const parts=[];let total=0;
-      const inflater=new fflate.Inflate((chunk)=>{
+      const consume=chunk=>{
         total+=chunk.length;check(total<=length,'ZIPの展開サイズが不正です');
         if(chunk.length)parts.push(new Blob([chunk]));
-      });
-      await feedBlob(input,(chunk,final)=>inflater.push(chunk,final),(done,all)=>progress(index,count,name,done,all));
+      };
+      const update=(done,all)=>progress(index,count,name,done,all);
+      const native=nativeInflater('deflate-raw',profile);
+      if(native)await feedNative(input,native,consume,update,profile);
+      else{
+        const inflater=new fflate.Inflate(consume);
+        await feedBlob(input,(chunk,final)=>inflater.push(chunk,final),update,profile);
+      }
       check(total===length,'ZIPの展開サイズが一致しません');blob=new Blob(parts);
     }else throw Error('未対応のZIP圧縮方式: '+method);
     await onEntry(name,blob);
     progress(index+1,count,name,compressed,compressed);
-    await pause();
+    if(!profile.native||performance.now()-lastYield>=40){await pause();lastYield=performance.now();}
   }
 }
 
@@ -132,17 +201,22 @@ class UnityTarReader{
     return result;
   }
 }
-export async function readUnityPackage(file,relevant,fflate,progress=()=>{}){
-  const reader=new UnityTarReader(relevant);
+export async function readUnityPackage(file,relevant,fflate,progress=()=>{},profileName=archiveProfile()){
+  const profile=settings(profileName),reader=new UnityTarReader(relevant);
   const head=new Uint8Array(await file.slice(0,2).arrayBuffer());
   const gzip=head[0]===0x1f&&head[1]===0x8b;
-  const gunzip=gzip?new fflate.Gunzip(chunk=>reader.push(chunk)):null;
-  for(let offset=0;offset<file.size;offset+=CHUNK){
-    const end=Math.min(file.size,offset+CHUNK);
-    const bytes=new Uint8Array(await file.slice(offset,end).arrayBuffer());
-    if(gunzip)gunzip.push(bytes,end===file.size);else reader.push(bytes);
-    await reader.flushPaths();
-    if(end===file.size||offset%(16*CHUNK)===0){progress(end,file.size);await pause();}
+  const native=gzip?nativeInflater('gzip',profile):null;
+  if(native){
+    await feedNative(file,native,async chunk=>{
+      reader.push(chunk);
+      if(reader.pendingPaths.size)await reader.flushPaths();
+    },progress,profile);
+  }else{
+    const gunzip=gzip?new fflate.Gunzip(chunk=>reader.push(chunk)):null;
+    await feedBlob(file,async(bytes,final)=>{
+      if(gunzip)gunzip.push(bytes,final);else reader.push(bytes);
+      if(reader.pendingPaths.size)await reader.flushPaths();
+    },progress,profile);
   }
   return reader.results();
 }
