@@ -1,5 +1,5 @@
 import { movableFurniture } from '../../structure/room.js';
-import { editFurniture } from './furniture.js';
+import { editFurniture, beginFurnitureCarry, getFurnitureCarry, isFurnitureCarried, canPlaceCarriedFurniture, placeCarriedFurniture, cancelFurnitureCarry, rotateCarriedFurniture } from './furniture.js';
 import { adjacentRooms } from '../../structure/corridor.js';
 import { openWhiteboard } from '../player/input.js';
 import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
@@ -351,7 +351,7 @@ const actionTargets = [
     margin: 0.1,
     verb: '座る',
     name: seat.label,
-    available: () => playerGroup.position.y <= 0,
+    available: () => playerGroup.position.y <= 0 && !isFurnitureCarried(seat),
     run: () => sitDown(seat)
   })),
   ...inspectables
@@ -367,7 +367,10 @@ const actionTargets = [
     }))
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
+const PLACE_FURNITURE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
+const BLOCKED_FURNITURE_ACTION = { ...PLACE_FURNITURE_ACTION, verb: '配置できない位置' };
 function findAction() {
+  if (getFurnitureCarry()) return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
   if (isUsingDoor() || buildState.phase !== 'none') return null;
   if (
     !sitState.active &&
@@ -438,10 +441,11 @@ function renderActionPrompt(el, icon, verb, name = '') {
   el.classList.add('prompt-enter');
 }
 export function updateInteraction() {
-  furnitureButton.style.display =
-    !uiModal && !sitState.active && !isInCorridor() && !isInEmptyRoom() && !photoMode && nearestMovable()
-      ? 'block'
-      : 'none';
+  const carrying = !!getFurnitureCarry();
+  const nearbyFurniture = !carrying && !uiModal && !sitState.active && !isProne() && !isInCorridor() && !isInEmptyRoom() && !photoMode && nearestMovable();
+  furnitureButton.style.display = nearbyFurniture ? 'block' : 'none';
+  carryButton.style.display = nearbyFurniture ? 'block' : 'none';
+  for (const b of carryControls) b.style.display = carrying && !uiModal ? 'block' : 'none';
   // 写真モードでも、画面を出さない操作（拾う・組み立てる・座る）は案内を出さずに使える
   currentAction = pcSelectionOpen || (uiModal && !photoMode) ? null : findAction();
   if (photoMode && currentAction && currentAction.opensUi) currentAction = null;
@@ -512,10 +516,29 @@ furnitureButton.style.display = 'none';
 document.querySelector('.toolbar').append(furnitureButton);
 function nearestMovable() {
   return [...movableFurniture.values()]
-    .filter((f) => distToPlayer(f.seat) < 1.2)
+    .filter((f) => !isFurnitureCarried(f.seat) && distToPlayer(f.seat) < 1.2)
     .sort((a, b) => distToPlayer(a.seat) - distToPlayer(b.seat))[0];
 }
 furnitureButton.onclick = () => {
   const f = nearestMovable();
   if (f && !sitState.active) editFurniture(f.id);
 };
+
+function furnitureToolbarButton(label, run) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.className = 'btn';
+  button.style.display = 'none';
+  button.onclick = run;
+  document.querySelector('.toolbar').append(button);
+  return button;
+}
+const carryButton = furnitureToolbarButton('家具を持つ', () => {
+  const f = nearestMovable();
+  if (f) void beginFurnitureCarry(f.id);
+});
+const carryControls = [
+  furnitureToolbarButton('左回転', () => rotateCarriedFurniture(-Math.PI/12)),
+  furnitureToolbarButton('右回転', () => rotateCarriedFurniture(Math.PI/12)),
+  furnitureToolbarButton('元に戻す', cancelFurnitureCarry)
+];
