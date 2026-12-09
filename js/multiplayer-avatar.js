@@ -18,6 +18,7 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
   try{
     model.traverse(o=>{
       if(!o.isMesh)return;
+      o.castShadow=false;o.receiveShadow=false;
       const convert=m=>{
         if(!m)return m;
         if(materials.has(m))return materials.get(m);
@@ -28,7 +29,7 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
       o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
     });
     model.updateMatrixWorld(true);
-    const sizes={original:[Infinity,4096,2048,1024,512],high:[4096,2048,1024,512],medium:[2048,1024,512],low:[1024,512]};
+    const sizes={original:[Infinity,4096,2048,1024,512],high:[4096,2048,1024,512],medium:[1024,512],low:[512,256]};
     for(const maxTextureSize of sizes[quality]||sizes.original){
       onProgress(maxTextureSize);
       const bytes=await new GLTFExporter().parseAsync(model,{binary:true,onlyVisible:true,maxTextureSize});
