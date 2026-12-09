@@ -188,7 +188,7 @@ const takeFreeTex = makeCanvasTexture(256, 160, (ctx, w, h) => {
 });
 
 // ホワイトボード手書き風テクスチャ
-const whiteboardTex = makeCanvasTexture(256, 340, (ctx, w, h) => {
+export const whiteboardTex = makeCanvasTexture(256, 340, (ctx, w, h) => {
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#334155';
