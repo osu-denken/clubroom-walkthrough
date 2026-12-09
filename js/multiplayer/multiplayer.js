@@ -1,3 +1,4 @@
+import { getLocalBlinkClock, validateBlinkClock } from '../avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
@@ -791,6 +792,7 @@ function receive(id, p, pose, action) {
           floor: action.floor === true,
           tuck: Number.isFinite(action.tuck) ? Math.max(0, Math.min(1, action.tuck)) : 0,
           blink: action.blink !== false,
+          blinkClock: validateBlinkClock(action.blinkClock),
           expression: typeof action.expression === 'string' ? action.expression.slice(0, 64) : null,
           cloth: Array.isArray(action.cloth)
             ? action.cloth.slice(0, 32).map((i) => (Number.isInteger(i) && i >= 0 && i < 16 ? i : 0))
@@ -1193,6 +1195,7 @@ export function updateMultiplayer(dt) {
       floor: !!sitState.seat?.floor,
       tuck: jumpTuck(),
       blink: getAutoBlinkEnabled(),
+      blinkClock: getLocalBlinkClock(),
       expression: getActiveExpression(),
       hidden: hiddenAvatarParts().slice(0, 64),
       cloth: clothVariantIndices().slice(0, 32),
