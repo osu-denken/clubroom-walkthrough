@@ -91,6 +91,7 @@ function updateMembers(ids) {
   for(const id of members)callScreen(id);
 }
 function publishMembers() {
+  if(!peer?.open)return;
   const ids=[peer.id,...Array.from(links.values()).filter(c=>c.open).map(c=>c.peer)];
   updateMembers(ids);broadcast({type:'members',ids});
 }
@@ -150,7 +151,11 @@ function leave() {
   say('未接続');
 }
 function send(c, msg) { if (c.open) { try { const payload=msg.type==='state'?encodeState(msg):msg;if(payload)c.send(payload); } catch {} } }
-function broadcast(msg, except) { for (const [id,c] of links) if (id !== except) send(c,msg); }
+function broadcast(msg, except) {
+  const payload=msg.type==='state'?encodeState(msg):msg;
+  if(!payload)return;
+  for(const [id,c] of links)if(id!==except&&c.open){try{c.send(payload);}catch(error){console.debug('Multiplayer send failed',error);}}
+}
 function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
     Math.abs(p[0]) <= 12 && p[1] >= -1 && p[1] <= 5 && Math.abs(p[2]) <= 12 && Math.abs(p[3]) <= 10000;
@@ -180,14 +185,14 @@ function attach(c) {
     if (!m || typeof m !== 'object') return;
     if(m.type==='protocol-error'&&!host){leave();say('バージョンが異なります。ページを更新してください。');return;}
     if(sharedLocks.receive(c,m)||stateSync.receive(m,c.peer,c))return;
-    if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
+    if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(error=>console.warn('Avatar transfer failed',error)); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display')return;
     if (m.type==='state') {
       const sender=host?c.peer:m.id;if(typeof sender!=='string'||(!host&&!members.has(sender))||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return;
       const prev=sequences.get(sender);if(prev!==undefined&&((m.seq-prev)>>>0)>=0x80000000)return;if(prev===m.seq)return;sequences.set(sender,m.seq);
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
+      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
