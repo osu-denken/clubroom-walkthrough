@@ -50,6 +50,7 @@ import { getLocalAvatarController } from './js/avatar-controller.js';
 // ==========================================
 export const clock = new THREE.Clock();
 
+let avatarFrameError=null;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -72,16 +73,23 @@ function animate() {
   setRunBlend(THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt));
   setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
   updateEmote(dt);
-  getLocalAvatarController().update(dt,{pose:[sitState.blend,0,0,0,walkBlend,runBlend,sprintBlend,walkCycle]});
   const firstPersonSwing = isFirstPersonSwing();
-  if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
-  keepProneAboveFloor();
+  try{
+    getLocalAvatarController().update(dt,{pose:[sitState.blend,0,0,0,walkBlend,runBlend,sprintBlend,walkCycle]});
+    if(currentVrm&&!firstPersonSwing)currentVrm.update(dt);
+    keepProneAboveFloor();
+    avatarFrameError=null;
+  }catch(error){
+    const message=String(error?.message||error);
+    if(avatarFrameError!==message)console.error('Local avatar update failed',error);
+    avatarFrameError=message;
+  }
 
   updateMultiplayer(dt);
   updateCamera(dt);
-  if (firstPersonSwing) {
-    applyFirstPersonSwing();
-    if (currentVrm) currentVrm.update(dt);
+  if (firstPersonSwing&&!avatarFrameError) {
+    try{applyFirstPersonSwing();if(currentVrm)currentVrm.update(dt);}
+    catch(error){console.error('First person avatar update failed',error);}
   }
   const workbenchCamera = updatePcSelectionView();
   const renderCamera = workbenchCamera || camera;
