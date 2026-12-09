@@ -11,7 +11,7 @@ import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights, emptyLightsOn, toggleEmptyLights } from './scene.js';
 import { canUseEntrance, canUseEmptyDoor, useEmptyDoor, isInEmptyRoom, getAdjacentRoomNumber, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
-import { foregroundHandTarget, playEmote, pickupEmote, EMOTES } from './pose.js';
+import { foregroundHandTarget, playEmote, pickupEmote, resolveSharedEmote } from './pose.js';
 import { viewMode } from './camera.js';
 import { sitDown, sitState, standUp } from './sitting.js';
 import { openMonitor } from './monitor.js';
@@ -210,7 +210,7 @@ export let inspecting = null;
 // 調べる動作: 物の方を向き、少しのぞき込むように前かがみになる（顔は物を見続ける）
 function showInspect(it) {
   inspecting = it;
-  playEmote('inspect',{...EMOTES.inspect,face:{x:it.x,z:it.wz}});
+  playEmote('inspect',{...resolveSharedEmote('inspect'),face:{x:it.x,z:it.wz}});
   inspectCard.innerHTML = '';
   const h = createElement('div', 'inspect-card-title', { textContent: it.title });
   const b = document.createElement('div');
