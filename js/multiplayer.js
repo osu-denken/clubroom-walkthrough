@@ -1,3 +1,4 @@
+import { encodeState, decodeState } from './multiplayer-codec.js';
 import { movableFurniture } from '../structure/room.js';
 import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
 import { SharedLocks } from './multiplayer-locks.js';
@@ -108,7 +109,7 @@ function leave() {
   panel.querySelector('[data-count]').textContent='参加者: 0';
   say('未接続');
 }
-function send(c, msg) { if (c.open) { try { c.send(msg); } catch {} } }
+function send(c, msg) { if (c.open) { try { c.send(msg.type==='state'?(encodeState(msg)||msg):msg); } catch {} } }
 function broadcast(msg, except) { for (const [id,c] of links) if (id !== except) send(c,msg); }
 function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
@@ -132,6 +133,7 @@ function attach(c) {
   let last=0;
   c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
+    if(m instanceof ArrayBuffer)m=decodeState(m);
     if (!m || typeof m !== 'object') return;
     if(sharedLocks.receive(c,m)||stateSync.receive(m,c.peer,c))return;
     if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
