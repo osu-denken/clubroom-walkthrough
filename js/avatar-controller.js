@@ -9,6 +9,7 @@ export class AvatarController {
     this.humanoid=humanoid;this.hands={};this.look=local?getLocalHeadLookState():{yaw:0,pitch:0};
     this.sharedExpressions=local?null:createSharedExpressions(root);
     this.springs=local?null:createSharedSprings(root);
+    this.springPosition=null;
     this.expression=local?null:createExpressionController(this.sharedExpressions?.targets||collectMorphTargets(root),this.sharedExpressions);
   }
   getPoseContext(action,pose,actionAge){
@@ -45,7 +46,14 @@ export class AvatarController {
     this.expression.update(dt,input);
     this.humanoid?.update();
     this.sharedExpressions?.expressionManager.update();
-    this.springs?.update(Math.min(dt,.05));
+    if(this.springs){
+      const position=this.actor.getWorldPosition(this.actor.position.clone());
+      const reset=!this.springPosition||this.springPosition.distanceToSquared(position)>.5*.5;
+      this.springPosition=position;
+      this.actor.updateMatrixWorld(true);
+      if(reset)this.springs.reset();
+      else this.springs.update(Math.min(dt,.05));
+    }
   }
 }
 let localAvatarController=null;
