@@ -1,3 +1,8 @@
+import { pcBuild } from './pc-station.js';
+import { sitState } from './sitting.js';
+import { crouchBlend, deepCrouchBlend, proneBlend } from './movement.js';
+import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState } from './pose.js';
+import { getActiveExpression } from '../avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
 import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
@@ -8,6 +13,7 @@ import * as THREE from 'three';
 import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
 import { fanOn, toggleFan } from '../structure/room.js';
 
+let sharedDisplay=null;
 let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
 const stateSync=new StateSync({broadcast,send,isHost:()=>host,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
@@ -21,6 +27,8 @@ for(const n of [7,8,9])stateSync.register('room.'+n+'.door',{read:()=>readEntran
 stateSync.register('room.8.whiteboard',{read:readWhiteboard,apply:applyWhiteboard,validate:value=>typeof value==='string'&&value.length<=524288&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)});
 const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
 let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
+stateSync.register('room.8.display',{read:()=>sharedDisplay,apply:value=>{sharedDisplay=value;if(value)window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:value}));},validate:v=>v===null||safeUrl(v)===v});
+stateSync.register('room.8.pc',{read:()=>pcBuild.readSharedState(),apply:v=>pcBuild.applySharedState(v),validate:v=>{try{if(typeof v!=='string'||v.length>4096)return false;const s=JSON.parse(v);return Array.isArray(s.parts)&&s.parts.length<=pcBuild.partIds.length&&new Set(s.parts).size===s.parts.length&&s.parts.every(id=>pcBuild.partIds.includes(id))&&typeof s.powered==='boolean';}catch{return false;}}});
 const transfers=new Map(), CHUNK=48*1024;
 function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
 function transferKey(m){return m.id+':'+m.hash;}
@@ -55,7 +63,7 @@ export function shareScreen(stream) {
   for(const id of outgoing.keys())closeMedia(outgoing,id);
   screenStream=stream;if(stream)for(const id of members)callScreen(id);
 }
-export function shareDisplayUrl(url) { if(!peer?.open)return; broadcast({type:'display',url}); }
+export function shareDisplayUrl(url) { if(!peer?.open)return;const safe=safeUrl(url);if(safe)sharedDisplay=safe; }
 function safeUrl(value) { try { if(typeof value!=='string'||value.length>2048)return null; const u=new URL(value); if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null; return u.href; } catch{return null;} }
 const panel = document.createElement('dialog');
 panel.style.cssText = 'max-width:90vw;color:inherit;background:#20252e;border:1px solid #64748b;border-radius:12px;padding:16px';
@@ -80,7 +88,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
-  stateSync.reset();
+  stateSync.reset();sharedDisplay=null;
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
@@ -96,7 +104,7 @@ function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
     Math.abs(p[0]) <= 12 && p[1] >= -1 && p[1] <= 5 && Math.abs(p[2]) <= 12 && Math.abs(p[3]) <= 10000;
 }
-function receive(id,p) {
+function receive(id,p,pose) {
   if (!valid(p) || id === peer?.id) return;
   let r = remotes.get(id);
   if (!r) {
@@ -106,7 +114,7 @@ function receive(id,p) {
     r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
   }
   r.target.set(p[0],p[1]+.72,p[2]);
-  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3];
+  if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
@@ -121,8 +129,8 @@ function attach(c) {
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
     if (m.type==='state') {
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p))return; receive(c.peer,m.p); broadcast({type:'state',id:c.peer,p:m.p},c.peer); }
-      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p);
+      if(host) { if(!valid(m.p))return; receive(c.peer,m.p,m.pose); broadcast({type:'state',id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose},c.peer); }
+      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose);
     } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
   });
   c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
@@ -147,12 +155,12 @@ panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
   stateSync.tick();
   if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
-  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;}}
+  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
-  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y]});
+  broadcast({type:'state',id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle]});
 }
 
 function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localAvatar?.hash||null,mode:localAvatar?.mode||'local'});}
