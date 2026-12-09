@@ -2344,7 +2344,7 @@ export function annotateSharedVrm(source,target){
   if(!currentVrm){
     // The exact FBX rig chosen at import time must survive glTF renaming
     // (FBX can contain several distinct bones with the same name).
-    annotateSharedPoseRig(target,map,riggedBones);
+    annotateSharedPoseRig(target,map,riggedBones||defaultAvatarParts);
     return;
   }
   const humanoid=currentVrm.humanoid;
@@ -2420,7 +2420,7 @@ function annotateSharedSprings(vrm,model,map){
 }
 
 const SHARED_POSE_JOINTS=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head'];
-function annotateSharedPoseRig(target,map,rig){
+export function annotateSharedPoseRig(target,map,rig){
   if(!rig)return;
   let next=1;
   const idFor=bone=>{
@@ -2438,7 +2438,7 @@ function annotateSharedPoseRig(target,map,rig){
   for(const key of SHARED_POSE_JOINTS)if(rig[key])joints[key]=encodeJoint(rig[key]);
   target.userData.sharedPoseRig={
     version:1,joints,
-    leftHand:idFor(rig.leftHand),rightHand:idFor(rig.rightHand),
+    leftHand:idFor(rig.leftHand),rightHand:idFor(rig.rightHand),torsoPivot:idFor(rig.torsoPivot),
     leftPalm:rig.leftPalm?.toArray(),rightPalm:rig.rightPalm?.toArray(),
     rightFingers:(rig.rightFingers||[]).map(encodeJoint).filter(Boolean),
     hipY:rig.hipY
