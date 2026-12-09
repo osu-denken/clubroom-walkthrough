@@ -1,3 +1,4 @@
+import { SharedLocks } from './multiplayer-locks.js';
 import { readSharedItems, validateSharedItems, applySharedItems } from './interact.js';
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
@@ -17,6 +18,7 @@ import { fanOn, toggleFan } from '../structure/room.js';
 let sharedDisplay=null;
 let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
+export const sharedLocks=new SharedLocks({broadcast,sendHost:m=>broadcast(m),isHost:()=>host,self:()=>peer?.open?peer.id:null});
 const stateSync=new StateSync({broadcast,send,isHost:()=>host,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
 const booleanField=(read,toggle)=>({read,apply:value=>{if(read()!==value)toggle();},validate:value=>typeof value==='boolean'});
 stateSync.register('room.7.light',booleanField(()=>emptyLightsOn(7),()=>toggleEmptyLights(7)));
@@ -92,7 +94,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
-  stateSync.reset();sharedDisplay=null;previousAnimation.clear();previousAnimationHash=null;lastFullAnimation=0;
+  sharedLocks.reset();stateSync.reset();sharedDisplay=null;previousAnimation.clear();previousAnimationHash=null;lastFullAnimation=0;
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
@@ -125,10 +127,10 @@ function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
   let last=0;
-  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);} stateSync.snapshot(); announceAvatar();});
+  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if (!m || typeof m !== 'object') return;
-    if(stateSync.receive(m))return;
+    if(sharedLocks.receive(c,m)||stateSync.receive(m))return;
     if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
@@ -138,7 +140,7 @@ function attach(c) {
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
     } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
   });
-  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
+  c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
@@ -158,7 +160,7 @@ panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
-  stateSync.tick();
+  sharedLocks.tick();stateSync.tick();
   if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
   for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash)applyAnimation(ref,r.animation,dt);}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
