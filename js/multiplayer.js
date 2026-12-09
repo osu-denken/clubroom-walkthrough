@@ -265,7 +265,7 @@ export function updateMultiplayer(dt) {
       const def=resolveSharedEmote(a.id,a.params||{}),t=(a.t||0)+Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000);
       const active=def&&t<def.duration;
       const blend=active?Math.max(0,Math.min(1,t/(def.blendTime||.25),(def.duration-t)/(def.blendTime||.25))):0;
-      applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor,rig:ref.rig,hands:ref.hands,height:ref.height,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:a.tuck||0,floor:a.floor,emote:{id:active?a.id:null,def:active?def:null,t,blend,params:a.params}});
+      applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor,rig:ref.rig,hands:ref.hands,height:ref.height,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:a.tuck||0,floor:a.floor,emote:{id:active?a.id:null,def:active?def:null,t,blend,params:a.params,prone}});
       ref.look??=[0,0];for(let i=0;i<2;i++)ref.look[i]=THREE.MathUtils.damp(ref.look[i],a.look?.[i]||0,12,dt);
       applyRemoteHeadLook(ref.rig,actor,...ref.look);
     }
@@ -378,4 +378,4 @@ function updateRemoteExpression(ref,action,dt){
 }
 
 function hasSharedHumanoid(root){let found=false;root.traverse(o=>{if(o.userData.sharedHumanoid)found=true;});return found;}
-function cleanEmoteParams(p){if(!p||typeof p!=='object')return null;const vec=(v,n,max)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite)?v.map(x=>Math.round(Math.max(-max,Math.min(max,x))*1000)/1000):undefined;return {low:Number.isFinite(p.low)?Math.max(0,Math.min(1,p.low)):undefined,target:vec(p.target,3,12),facing:vec(p.facing,2,Math.PI)};}
+function cleanEmoteParams(p){if(!p||typeof p!=='object')return null;const vec=(v,n,max)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite)?v.map(x=>Math.round(Math.max(-max,Math.min(max,x))*1000)/1000):undefined;return {low:Number.isFinite(p.low)?Math.max(0,Math.min(1,p.low)):undefined,target:vec(p.target,3,12),position:vec(p.position,3,32),facing:vec(p.facing,2,Math.PI)};}
