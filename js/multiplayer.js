@@ -37,7 +37,11 @@ let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
 stateSync.register('room.8.display',{read:()=>sharedDisplay,apply:value=>{sharedDisplay=value;if(value)window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:value}));},validate:v=>v===null||safeUrl(v)===v});
 stateSync.register('room.8.items',{read:readSharedItems,apply:applySharedItems,validate:validateSharedItems});
 stateSync.register('room.8.pc',{read:()=>pcBuild.readSharedState(),apply:v=>pcBuild.applySharedState(v),validate:v=>{try{if(typeof v!=='string'||v.length>4096)return false;const s=JSON.parse(v);return Array.isArray(s.parts)&&s.parts.length<=pcBuild.partIds.length&&new Set(s.parts).size===s.parts.length&&s.parts.every(id=>pcBuild.partIds.includes(id))&&typeof s.powered==='boolean';}catch{return false;}}});
-const transfers=new Map(), CHUNK=48*1024;
+const transfers=new Map(), CHUNK=48*1024, MAX_RECEIVING_BYTES=256*1024*1024;
+let receiveAvatars=true;
+function avatarProgress(message){panel.querySelector('[data-avatar-progress]').textContent=message;}
+function refreshTransferTimer(k,t){clearTimeout(t.timer);t.timer=setTimeout(()=>{if(transfers.get(k)===t){transfers.delete(k);pending.delete(t.id);avatarProgress('アバター受信がタイムアウトした');}},60000);}
+
 function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
 function transferKey(m){return m.id+':'+m.hash;}
 function nextHop(to){return host?links.get(to):links.values().next().value;}
@@ -78,7 +82,7 @@ const panel = document.createElement('dialog');
 panel.className='game-dialog';
 panel.dataset.kind='multiplayer';
 panel.setAttribute('aria-label','マルチプレイ');
-panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+panel.innerHTML='<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
 const input=panel.querySelector('input'),status=panel.querySelector('[data-status]');
 const button=document.createElement('button');
@@ -246,6 +250,7 @@ function applyAnimation(ref,values,dt){
 }
 function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localAvatar?.hash||null,mode:localAvatar?.mode||'local'});}
 panel.querySelector('[data-apply]').onclick=async()=>{
+  receiveAvatars=true;
   const mode=panel.querySelector('[data-avatar]').value;
   const gen=++avatarGeneration;
   const root=currentAvatarRoot; observedRoot=root; approvedRoot=null;
@@ -253,13 +258,15 @@ panel.querySelector('[data-apply]').onclick=async()=>{
   if(mode==='local')return;
   if(!confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？')){panel.querySelector('[data-avatar]').value='local';return;}
   approvedRoot=root;
-  try{const a=await encodeAvatar(root);if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();say('アバター共有を設定した');}catch(error){console.error('Avatar export failed',error);if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗: '+String(error?.message||error).slice(0,180));}}
+  try{const a=await encodeAvatar(root,panel.querySelector('[data-quality]').value,size=>{if(gen!==avatarGeneration)throw Error('キャンセル');avatarProgress('変換中: '+(Number.isFinite(size)?size+'px':'オリジナル'));});if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();avatarProgress('共有モデル: '+(a.bytes.byteLength/1048576).toFixed(1)+' MiB');say('アバター共有を設定した');}catch(error){console.error('Avatar export failed',error);if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗: '+String(error?.message||error).slice(0,180));}}
 };
 function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
+panel.querySelector('[data-avatar-cancel]').onclick=()=>{receiveAvatars=false;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();for(const id of [...offers.keys()]){releaseAvatar(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}avatarProgress('アバター共有・受信を停止した');};
 function requestAvatar(id){
+  if(!receiveAvatars||pending.has(id))return;
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
   pending.set(id,o.hash);
-  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)){clearTransfers(id);pending.delete(id);}},65000);
+  setTimeout(()=>{if(pending.get(id)===o.hash&&!avatarRefs.has(id)&&!transfers.has(id+':'+o.hash))pending.delete(id);},65000);
   if(pool.entries.has(o.hash)){installAvatar(id,o.hash).catch(()=>{pending.delete(id);});return;}
   routeAvatar({type:'avatar-request',id:peer.id,to:id,hash:o.hash});
 }
@@ -291,19 +298,20 @@ async function handleAvatar(c,m){
   if(pending.get(m.id)!==m.hash)return;
   const k=transferKey(m);
   if(m.type==='avatar-begin'){
-    if(!Number.isInteger(m.size)||m.size<20||m.size>MAX_AVATAR_BYTES+16||transfers.has(k))return;
+    if(!receiveAvatars||!Number.isInteger(m.size)||m.size<20||m.size>MAX_AVATAR_BYTES+16||transfers.has(k))return;
+    if([...transfers.values()].reduce((n,t)=>n+t.bytes.length,0)+m.size>MAX_RECEIVING_BYTES){pending.delete(m.id);avatarProgress('同時受信容量の上限に達した');return;}
     const t={id:m.id,bytes:new Uint8Array(m.size),offset:0,iv:m.iv,key:m.key};
-    t.timer=setTimeout(()=>{if(transfers.get(k)===t){transfers.delete(k);pending.delete(m.id);}},60000);
-    transfers.set(k,t);return;
+    transfers.set(k,t);refreshTransferTimer(k,t);return;
   }
   if(m.type==='avatar-chunk'){
     const t=transfers.get(k);
     if(!t||!(m.bytes instanceof ArrayBuffer)||m.offset!==t.offset||m.bytes.byteLength!==Math.min(CHUNK,t.bytes.length-t.offset))return;
-    t.bytes.set(new Uint8Array(m.bytes),t.offset);t.offset+=m.bytes.byteLength;
+    t.bytes.set(new Uint8Array(m.bytes),t.offset);t.offset+=m.bytes.byteLength;refreshTransferTimer(k,t);
+    avatarProgress('受信中: '+Math.floor(t.offset/t.bytes.length*100)+'% ('+(t.bytes.length/1048576).toFixed(1)+' MiB)');
     if(t.offset!==t.bytes.length)return;
     clearTimeout(t.timer);transfers.delete(k);
     const o=offers.get(m.id);if(!o)return;
-    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;await installAvatar(m.id,m.hash,bytes);}catch{pending.delete(m.id);}
+    try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;await installAvatar(m.id,m.hash,bytes);avatarProgress('アバター受信完了');}catch(error){pending.delete(m.id);avatarProgress('受信失敗: '+String(error?.message||error).slice(0,120));}
   }
 }
 
