@@ -1280,31 +1280,7 @@ function collectExpressions(root, vrmInstance, fileName = '') {
       if (vrmInstance.expressionManager.getExpression(p.vrm)) expressionTargets.set(p.id, p.vrm);
     });
   } else {
-    let isNemesis = NEMESIS_NAME.test(fileName);
-    root.traverse((obj) => {
-      isNemesis ||= NEMESIS_NAME.test(obj.name);
-    });
-    root.traverse((obj) => {
-      if (!obj.isMesh || !obj.morphTargetDictionary || obj.userData.isBrowOverlay) return;
-      const entries = Object.entries(obj.morphTargetDictionary);
-      const nemesisEntries = isNemesis ? new Map(entries.map((entry) => [entry[0].split('|').at(-1), entry])) : null;
-      EXPRESSION_PRESETS.forEach((p) => {
-        let hits = entries.filter(([name]) => p.pattern.test(name));
-        if (nemesisEntries) {
-          // 完成済みの表情を使い、まぶた・口などの別バリエーションが同時に動くのを防ぐ
-          const preset = NEMESIS_PRESET_NAMES[p.id].map((name) => nemesisEntries.get(name)).find(Boolean);
-          if (preset) hits = [preset];
-        }
-        // 左右で分かれたものと両目用があれば両目用を使う。ウィンクは片目だけ使う
-        const both = hits.filter(([name]) => !SIDED_MORPH.test(name));
-        if (p.single) hits = hits.slice(0, 1);
-        else if (both.length) hits = both;
-        if (!hits.length) return;
-        const list = expressionTargets.get(p.id) || [];
-        hits.forEach(([, index]) => list.push({ mesh: obj, index, base: obj.morphTargetInfluences[index] }));
-        expressionTargets.set(p.id, list);
-      });
-    });
+    expressionTargets = collectMorphTargets(root,fileName);
   }
   debugLog(
     'expressions',
@@ -2460,3 +2436,34 @@ window.addEventListener('drop', (e) => {
     handleAvatarFiles(e.dataTransfer.files);
   }
 });
+
+export function collectMorphTargets(root,fileName=''){
+  const targets=new Map();
+    let isNemesis = NEMESIS_NAME.test(fileName);
+    root.traverse((obj) => {
+      isNemesis ||= NEMESIS_NAME.test(obj.name);
+    });
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.morphTargetDictionary || obj.userData.isBrowOverlay) return;
+      const entries = Object.entries(obj.morphTargetDictionary);
+      const nemesisEntries = isNemesis ? new Map(entries.map((entry) => [entry[0].split('|').at(-1), entry])) : null;
+      EXPRESSION_PRESETS.forEach((p) => {
+        let hits = entries.filter(([name]) => p.pattern.test(name));
+        if (nemesisEntries) {
+          // 完成済みの表情を使い、まぶた・口などの別バリエーションが同時に動くのを防ぐ
+          const preset = NEMESIS_PRESET_NAMES[p.id].map((name) => nemesisEntries.get(name)).find(Boolean);
+          if (preset) hits = [preset];
+        }
+        // 左右で分かれたものと両目用があれば両目用を使う。ウィンクは片目だけ使う
+        const both = hits.filter(([name]) => !SIDED_MORPH.test(name));
+        if (p.single) hits = hits.slice(0, 1);
+        else if (both.length) hits = both;
+        if (!hits.length) return;
+        const list = targets.get(p.id) || [];
+        hits.forEach(([, index]) => list.push({ mesh: obj, index, base: obj.morphTargetInfluences[index] }));
+        targets.set(p.id, list);
+      });
+    });
+  return targets;
+}
+export function getFaceTrackingState(){return Object.fromEntries(faceTrackingWeights);}
