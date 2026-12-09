@@ -19,7 +19,7 @@ import './js/photo.js';
 import './js/radial-menu.js';
 import './js/pc-station.js';
 import { setupDebugPanel } from './js/debug.js';
-import { camera, playerGroup, roomArea, scene } from './js/scene.js';
+import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/scene.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
 import { isInCorridor, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
 import {
@@ -86,6 +86,7 @@ function animate() {
   const renderCamera = workbenchCamera || camera;
   const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
+  updateRoomLighting(corridor);
   roomArea.visible = !corridor || doorOpen;
   corridorGroup.visible = corridor || doorOpen;
   updateWallCutaway(renderCamera.position);
