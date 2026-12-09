@@ -33,7 +33,12 @@ import {
   getHeadLookState,
   getHandTrackingState
 } from '../avatar/pose.js';
-import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar/avatar-loader.js';
+import {
+  getActiveExpression,
+  getFaceTrackingState,
+  getAutoBlinkEnabled,
+  hiddenAvatarParts
+} from '../avatar/avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
 import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from '../player/input.js';
@@ -718,6 +723,9 @@ function receive(id, p, pose, action) {
           tuck: Number.isFinite(action.tuck) ? Math.max(0, Math.min(1, action.tuck)) : 0,
           blink: action.blink !== false,
           expression: typeof action.expression === 'string' ? action.expression.slice(0, 64) : null,
+          hidden: Array.isArray(action.hidden)
+            ? action.hidden.slice(0, 64).filter((i) => Number.isInteger(i) && i >= 0 && i < 256)
+            : [],
           look: [0, 1].map((i) =>
             Number.isFinite(action.look?.[i]) ? Math.max(-1.3, Math.min(1.3, action.look[i])) : 0
           ),
@@ -1030,6 +1038,12 @@ export function updateMultiplayer(dt) {
     if (!r) continue;
     const a = { ...r.action, carry: carriers.has(id) ? r.action.carry : null },
       actor = ref.actor || ref.root;
+    const hiddenKey = (a.hidden || []).join(',');
+    if (ref.partNodes?.size && ref.hiddenParts !== hiddenKey) {
+      ref.hiddenParts = hiddenKey;
+      const hidden = new Set(a.hidden);
+      for (const [index, node] of ref.partNodes) node.visible = !hidden.has(index);
+    }
     actor.position.copy(r.mesh.position);
     actor.position.y -= 0.72;
     actor.rotation.y = r.mesh.rotation.y;
@@ -1083,6 +1097,7 @@ export function updateMultiplayer(dt) {
       tuck: jumpTuck(),
       blink: getAutoBlinkEnabled(),
       expression: getActiveExpression(),
+      hidden: hiddenAvatarParts().slice(0, 64),
       look: Object.values(getHeadLookState()).map((v) => Math.round(v * 1000) / 1000),
       hands: getHandTrackingState(),
       face: Object.fromEntries(
@@ -1336,6 +1351,12 @@ function attachAvatarRef(id, hash, ref) {
       if (m.isMToonMaterial && typeof m.update === 'function') ref.animatedMaterials.add(m);
   });
   ref.height = Math.max(0.1, new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);
+  // 着せ替えパーツ（共有時に番号を付けた物）。表示状態は相手の状態に合わせて切り替える
+  ref.partNodes = new Map();
+  ref.root.traverse((o) => {
+    if (Number.isInteger(o.userData.sharedPart)) ref.partNodes.set(o.userData.sharedPart, o);
+  });
+  ref.hiddenParts = '';
   ref.controller = new AvatarController({
     root: ref.root,
     actor: ref.actor || ref.root,
