@@ -63,6 +63,7 @@ JS・CSS・JSONの整形にはBiomeを使用する。初回は `npm install` を
 ```sh
 npm run format        # 整形して上書きする
 npm run format:check  # 整形が必要な箇所を表示する（書き換えない）
+npm run lint          # 未使用のインポート・変数を検出する
 ```
 
 `vendor/`（外部から複製したコード）と `data/`（1件1行で手書きするデータ）は整形の対象外とする。HTMLも対象外とする。
