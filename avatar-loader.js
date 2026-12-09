@@ -1,3 +1,4 @@
+import { readZipEntries, readUnityPackage } from './js/avatar-archive.js';
 // アバターの読み込み（VRM / GLB / FBX / MMD / ZIP / UnityPackage）と、表示中のアバターの状態。
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
@@ -575,78 +576,7 @@ const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp
 
 // UnityPackage (tar.gz) 展開
 // data は ArrayBuffer か Uint8Array（ZIP 内の .unitypackage はコピーせずにそのまま受け取る）
-async function extractUnityPackageEntries(data) {
-  const raw = data instanceof Uint8Array ? data : new Uint8Array(data);
-  let tarBytes = raw;
-  if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b && window.fflate) {
-    // 非同期版はワーカーで展開するため、画面が固まらない
-    tarBytes = await new Promise((resolve, reject) => {
-      window.fflate.gunzip(raw, (err, out) => (err ? reject(err) : resolve(out)));
-    });
-  }
-  let entryCount = 0;
-  const assets = new Map();
-  let offset = 0;
-  const decoder = new TextDecoder('utf-8');
-  while (offset + 512 <= tarBytes.length) {
-    const header = tarBytes.subarray(offset, offset + 512);
-    let isEmpty = true;
-    for (let i = 0; i < 512; i++) {
-      if (header[i] !== 0) {
-        isEmpty = false;
-        break;
-      }
-    }
-    if (isEmpty) break;
 
-    const nameRaw = decoder.decode(header.subarray(0, 100)).replace(/\0.*$/, '').trim();
-    const sizeStr = decoder.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
-    const fileSize = parseInt(sizeStr, 8) || 0;
-    offset += 512;
-    // コピーせずに参照だけ持つ（必要なものだけ後で Blob にする）
-    const fileData = tarBytes.subarray(offset, offset + fileSize);
-    if (++entryCount % 200 === 0) await nextFrame();
-    offset += Math.ceil(fileSize / 512) * 512;
-
-    const parts = nameRaw.split('/').filter(Boolean);
-    if (parts.length >= 2) {
-      const guid = parts[0];
-      const itemType = parts[1];
-      if (!assets.has(guid)) assets.set(guid, {});
-      const entry = assets.get(guid);
-      if (itemType === 'pathname') {
-        entry.pathname = decoder.decode(fileData).replace(/\0.*$/, '').trim();
-      } else if (itemType === 'asset') {
-        entry.assetData = fileData;
-      } else if (itemType === 'asset.meta') {
-        entry.metaData = fileData;
-      }
-    }
-  }
-  const results = [];
-  for (const [guid, info] of assets.entries()) {
-    if (info.pathname && info.assetData && RELEVANT_FILE_RE.test(info.pathname)) {
-      const cleanPath = info.pathname.replace(/\\/g, '/');
-      const fileName = cleanPath.split('/').pop();
-      results.push({
-        path: cleanPath,
-        name: fileName,
-        guid,
-        blob: new Blob([info.assetData])
-      });
-      // FBX の .meta（Unity 内部 ID とメッシュ名の対応表）も取り出す
-      if (/\.fbx$/i.test(fileName) && info.metaData) {
-        results.push({
-          path: `${cleanPath}.meta`,
-          name: `${fileName}.meta`,
-          guid: '',
-          blob: new Blob([info.metaData])
-        });
-      }
-    }
-  }
-  return results;
-}
 
 // ==========================================
 // ボーン名の読み取り
@@ -2036,6 +1966,9 @@ async function handleAvatarFiles(fileList) {
   await nextFrame();
   try {
     await loadAvatarFiles(files);
+  } catch(error) {
+    console.error('Avatar archive extraction failed',error);
+    showToast('アバターの読み込みに失敗: '+String(error?.message||error));
   } finally {
     isLoadingAvatar = false;
     loadingUI.hide();
@@ -2044,43 +1977,34 @@ async function handleAvatarFiles(fileList) {
 
 // ZIP からアバターに使うファイル（モデル・材質・画像・.unitypackage）だけを取り出す。
 // fflate の非同期版はワーカーで並列に解凍するため、JSZip より速く、画面も固まらない
-async function unzipRelevant(file) {
-  const data = new Uint8Array(await file.arrayBuffer());
-  const filter = (entry) =>
-    !entry.name.endsWith('/') &&
-    (/\.unitypackage$/i.test(entry.name) || RELEVANT_FILE_RE.test(entry.name.split('/').pop()));
-  return new Promise((resolve, reject) => {
-    window.fflate.unzip(data, { filter }, (err, out) => (err ? reject(err) : resolve(out)));
-  });
-}
+
 
 async function loadAvatarFiles(files) {
   const fileEntries = [];
   for (let fi = 0; fi < files.length; fi++) {
     const f = files[fi];
     const lower = f.name.toLowerCase();
-    loadingUI.set('extract', fi / files.length, f.name);
+    const progress=(done,total,name=f.name)=>loadingUI.set('extract',(fi+(total?done/total:0))/files.length,name+' ('+(done/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MiB)');
+    const readPackage=(blob,name)=>readUnityPackage(blob,path=>RELEVANT_FILE_RE.test(path),window.fflate,(done,total)=>progress(done,total,name));
+    progress(0,f.size);
     if (lower.endsWith('.zip')) {
-      const zipItems = Object.entries(await unzipRelevant(f));
-      let zi = 0;
-      for (const [relPath, data] of zipItems) {
-        if (++zi % 20 === 0) loadingUI.set('extract', (fi + zi / zipItems.length) / files.length, relPath);
-        const baseName = relPath.split('/').pop();
-        if (baseName.toLowerCase().endsWith('.unitypackage')) {
-          fileEntries.push(...(await extractUnityPackageEntries(data)));
-        } else {
-          fileEntries.push({ path: relPath.replace(/\\/g, '/'), name: baseName, guid: '', blob: new Blob([data]) });
+      await readZipEntries(f,name=>!name.endsWith('/')&&(/\.unitypackage$/i.test(name)||RELEVANT_FILE_RE.test(name)),async (relPath,blob)=>{
+        const path=relPath.replace(/\\/g,'/'),name=path.split('/').pop();
+        if(/\.unitypackage$/i.test(name)){
+          fileEntries.push(...await readPackage(blob,name));
+        }else{
+          fileEntries.push({path,name,guid:'',blob});
         }
-      }
+      },window.fflate,(index,count,name,done,total)=>{
+        loadingUI.set('extract',(fi+(index+(total&&index<count?done/total:0))/Math.max(1,count))/files.length,name+' ('+(done/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MiB)');
+      });
     } else if (lower.endsWith('.unitypackage')) {
-      const upEntries = await extractUnityPackageEntries(await f.arrayBuffer());
-      fileEntries.push(...upEntries);
+      fileEntries.push(...await readPackage(f,f.name));
     } else if (RELEVANT_FILE_RE.test(f.name)) {
       const p = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
       fileEntries.push({ path: p, name: f.name, guid: '', blob: f });
     }
   }
-
   await loadAvatarEntries(fileEntries);
 }
 
