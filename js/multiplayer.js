@@ -184,6 +184,7 @@ function attach(c) {
   c.on('open',()=>{if(links.get(c.peer)!==c){c.close();return;}clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;resetAnimation();say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if(links.get(c.peer)!==c)return;
+    if(ArrayBuffer.isView(m))m=m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength);
     if(m instanceof ArrayBuffer)m=decodeState(m);
     if (!m || typeof m !== 'object') return;
     if(m.type==='protocol-error'&&!host){leave();say('バージョンが異なります。ページを更新してください。');return;}
@@ -230,15 +231,18 @@ panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
-  sharedLocks.tick();stateSync.tick();
+  try{sharedLocks.tick();stateSync.tick();}catch(error){console.warn('Shared state update failed',error);}
   if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
   for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash)applyAnimation(ref,r.animation,dt);}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
-  const frame=animationFrame(currentAvatarRoot,localAvatar?.hash||null);
-  broadcast({type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:frame.values,full:frame.full,hash:localAvatar?.hash});
+  let frame={values:null,full:false};try{frame=animationFrame(currentAvatarRoot,localAvatar?.hash||null);}catch(error){console.warn('Avatar animation update failed',error);}
+  const pose=[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend].map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0);pose.push(Number.isFinite(walkCycle)?walkCycle%(2*Math.PI):0);
+  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,animation:frame.values,full:frame.full,hash:localAvatar?.hash};
+  if(!encodeState(state)){state.animation=null;state.full=false;}
+  broadcast(state);
 }
 
 // Names plus occurrence index preserve duplicate bone names in a model.
@@ -288,10 +292,11 @@ async function handleAvatar(c,m){
   if(m.type==='avatar-request'&&localAvatar?.hash===m.hash){
     if(avatarUploads.has(m.id)||uploadQueue.some(j=>j.id===m.id))return;
     if(avatarUploads.size>=MAX_UPLOADS){uploadQueue.push({id:m.id,hash:m.hash});routeAvatar({type:'avatar-wait',id:peer.id,to:m.id,hash:m.hash});return;}
-    await startUpload(m.id,m.hash);return;
+    try{await startUpload(m.id,m.hash);}catch(error){avatarProgress('送信失敗: '+String(error?.message||error));routeAvatar({type:'avatar-failed',id:peer.id,to:m.id,hash:m.hash});}return;
   }
   if(m.type==='avatar-ack'&&localAvatar?.hash===m.hash){avatarProgress(m.ok?'相手側でアバター読み込み完了':'相手側でアバター読み込み失敗');return;}
   if(pending.get(m.id)!==m.hash)return;
+  if(m.type==='avatar-failed'){pending.delete(m.id);clearTransfers(m.id);avatarProgress('相手側でアバター送信に失敗');return;}
   if(m.type==='avatar-wait'){avatarProgress('アバター送信待ち');return;}
   const k=transferKey(m);
   if(m.type==='avatar-begin'){
@@ -302,6 +307,7 @@ async function handleAvatar(c,m){
   }
   if(m.type==='avatar-chunk'){
     const t=transfers.get(k);
+    if(ArrayBuffer.isView(m.bytes))m.bytes=m.bytes.buffer.slice(m.bytes.byteOffset,m.bytes.byteOffset+m.bytes.byteLength);
     if(!t||!(m.bytes instanceof ArrayBuffer)||m.offset!==t.offset||m.bytes.byteLength!==Math.min(CHUNK,t.bytes.length-t.offset))return;
     t.bytes.set(new Uint8Array(m.bytes),t.offset);t.offset+=m.bytes.byteLength;refreshTransferTimer(k,t);
     avatarProgress('受信中: '+Math.floor(t.offset/t.bytes.length*100)+'% ('+(t.bytes.length/1048576).toFixed(1)+' MiB)');
