@@ -63,6 +63,7 @@ async function sendAvatarChunks(to,a,payload,job){
     if(!active())return;
     const chunk=bytes.slice(offset,offset+CHUNK);
     send(c,{...base,type:'avatar-chunk',offset,bytes:chunk.buffer});
+    if(offset%(CHUNK*8)===0)await new Promise(resolve=>setTimeout(resolve,0));
     const now=performance.now();
     if(now-lastProgress>250||offset+chunk.length===bytes.length){lastProgress=now;avatarProgress('送信中: '+Math.floor((offset+chunk.length)/bytes.length*100)+'%');}
   }
@@ -155,7 +156,8 @@ function leave() {
 }
 function send(c, msg) { if (c.open) { try { const payload=msg.type==='state'?encodeState(msg):msg;if(payload)c.send(payload); } catch {} } }
 function broadcast(msg, except) {
-  const payload=msg.type==='state'?encodeState(msg):msg;
+  let payload=msg.type==='state'?encodeState(msg):msg;
+  if(!payload&&msg.type==='state')payload=encodeState({...msg,animation:null,full:false});
   if(!payload)return;
   for(const [id,c] of links)if(id!==except&&c.open){try{c.send(payload);}catch(error){console.debug('Multiplayer send failed',error);}}
 }
@@ -241,7 +243,6 @@ export function updateMultiplayer(dt) {
   let frame={values:null,full:false};try{frame=animationFrame(currentAvatarRoot,localAvatar?.hash||null);}catch(error){console.warn('Avatar animation update failed',error);}
   const pose=[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend].map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0);pose.push(Number.isFinite(walkCycle)?walkCycle%(2*Math.PI):0);
   const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,animation:frame.values,full:frame.full,hash:localAvatar?.hash};
-  if(!encodeState(state)){state.animation=null;state.full=false;}
   broadcast(state);
 }
 
