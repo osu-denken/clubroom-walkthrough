@@ -7,7 +7,7 @@ import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from './movement.js';
 import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, applyBodyPose, getHeadLookState, applyRemoteHeadLook, getHandTrackingState, updateRemoteHandTargets, resolveSharedEmote } from './pose.js';
-import { getActiveExpression, collectMorphTargets, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar-loader.js';
+import { getActiveExpression, collectMorphTargets, getFaceTrackingState, getAutoBlinkEnabled, createExpressionController } from '../avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
 import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
@@ -319,7 +319,7 @@ function attachAvatarRef(id,hash,ref){
   if(!ref.actor){ref.rig=setupNaturalPoseAndBones(ref.root);if(ref.rig?.leftUpperLeg){ref.rig.hipY=ref.rig.leftUpperLeg.bone.getWorldPosition(new THREE.Vector3()).y;}if(ref.rig){ref.actor=new THREE.Group();ref.actor.add(ref.root);const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};}}
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
-  ref.height=Math.max(.1,new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);ref.expressions=collectMorphTargets(ref.root);ref.expressionWeights=new Map();
+  ref.height=Math.max(.1,new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);ref.expressionController=createExpressionController(collectMorphTargets(ref.root));
   avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
   ref.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});r.mesh.visible=false;scene.add(ref.actor||ref.root);pending.delete(id);
 }
@@ -373,8 +373,7 @@ window.addEventListener('multiplayer-flush-state',()=>stateSync.tick());
 export async function flushSharedState(key){stateSync.tick();return stateSync.settled(key);}
 
 function updateRemoteExpression(ref,action,dt){
-  ref.blinkClock=(ref.blinkClock??(2+Math.random()*4))-dt;let blink=0;if(ref.blinkClock<=0){const t=-ref.blinkClock;blink=Math.max(0,1-Math.abs(t-.08)/.08);if(t>=.16)ref.blinkClock=2+Math.random()*4;}
-  const values=new Map();for(const [id,targets] of ref.expressions||[]){const w=THREE.MathUtils.damp(ref.expressionWeights.get(id)||0,Math.max(id==='blink'&&action.blink!==false&&!action.expression&&!Object.keys(action.face||{}).length?blink:0,id===action.expression?1:0,Object.hasOwn(action.face||{},id)?action.face[id]:0),12,dt);ref.expressionWeights.set(id,w);for(const t of targets){const key=t.mesh.uuid+':'+t.index,v=t.base+(1-t.base)*w*(t.weight??1);if(!values.has(key)||values.get(key).v<v)values.set(key,{t,v});}}for(const {t,v} of values.values())t.mesh.morphTargetInfluences[t.index]=v;
+  ref.expressionController?.update(dt,{expression:action.expression,face:action.face||{},blink:action.blink!==false});
 }
 
 function hasSharedHumanoid(root){let found=false;root.traverse(o=>{if(o.userData.sharedHumanoid)found=true;});return found;}
