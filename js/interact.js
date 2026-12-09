@@ -7,7 +7,7 @@ import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../structure
 import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights } from './scene.js';
-import { canUseEntrance, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
+import { canUseEntrance, canUseEmptyDoor, useEmptyDoor, isInEmptyRoom, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
 import { foregroundHandTarget, playEmote } from './pose.js';
 import { viewMode } from './camera.js';
 import { sitDown, sitState, standUp } from './sitting.js';
@@ -311,6 +311,7 @@ const PC_ACTION = {
 };
 const LIGHT_OFF_ACTION = { verb: '電気を消す', name: '照明スイッチ', run: toggleRoomLights };
 const LIGHT_ON_ACTION = { verb: '電気をつける', name: '照明スイッチ', run: toggleRoomLights };
+const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉', run: useEmptyDoor };
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
 const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
@@ -350,12 +351,13 @@ const actionTargets = [
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 function findAction() {
   if (isUsingDoor() || buildState.phase !== 'none') return null;
-  if (!sitState.active && !isInCorridor() && !isProne() && playerGroup.position.y <= 0 &&
+  if (!sitState.active && !isInCorridor() && !isInEmptyRoom() && !isProne() && playerGroup.position.y <= 0 &&
       distToPlayer(roomLightSwitch) < 0.65) {
     return roomLightsOn ? LIGHT_OFF_ACTION : LIGHT_ON_ACTION;
   }
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
-  if (isInCorridor()) return null;
+  if (!sitState.active && !photoMode && canUseEmptyDoor()) return EMPTY_DOOR_ACTION;
+  if (isInCorridor() || isInEmptyRoom()) return null;
   if (isProne()) return findNearbyPickup(true);
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
   if (sitState.active && sitState.phase !== 'seated') return null;
