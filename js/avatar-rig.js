@@ -52,7 +52,7 @@ export function readSharedPoseRig(root){
   root.traverse(node=>{
     if(node.userData.sharedPoseRig?.version===1)data=node.userData.sharedPoseRig;
     const id=node.userData.sharedPoseBoneId;
-    if(!node.isBone||!Number.isInteger(id)||id<1||id>10000)return;
+    if(node.isMesh||!Number.isInteger(id)||id<1||id>10000)return;
     if(bones.has(id))duplicate.add(id);else bones.set(id,node);
   });
   if(!data)return null;
@@ -68,6 +68,7 @@ export function readSharedPoseRig(root){
   };
   const rig={};
   for(const key of POSE_JOINTS)rig[key]=joint(data.joints?.[key],key!=='head'&&key!=='neck');
+  rig.torsoPivot=bones.get(data.torsoPivot)||null;
   rig.leftHand=bones.get(data.leftHand)||null;
   rig.rightHand=bones.get(data.rightHand)||null;
   rig.leftPalm=direction(data.leftPalm);
