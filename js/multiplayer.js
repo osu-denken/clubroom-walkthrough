@@ -6,7 +6,7 @@ import { scene, playerGroup } from './scene.js';
 let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
 const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
-let localAvatar=null, avatarGeneration=0;
+let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
 const transfers=new Map(), CHUNK=48*1024;
 function clearTransfers(id){for(const [k,t] of transfers)if(t.id===id){clearTimeout(t.timer);transfers.delete(k);}}
 function transferKey(m){return m.id+':'+m.hash;}
@@ -66,7 +66,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
-  avatarGeneration++; localAvatar=null; for(const id of offers.keys())releaseAvatar(id);
+  avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
   members.clear();
@@ -104,9 +104,9 @@ function attach(c) {
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
     if (m.type==='state') {
-      const now=performance.now(); if(now-last<30)return; last=now;
+      const now=performance.now(); if(host&&now-last<30)return; last=now;
       if(host) { if(!valid(m.p))return; receive(c.peer,m.p); broadcast({type:'state',id:c.peer,p:m.p},c.peer); }
-      else if(typeof m.id==='string' && m.id.length<=80) receive(m.id,m.p);
+      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p);
     } else if(!host && m.type==='leave' && typeof m.id==='string') remove(m.id);
   });
   c.on('close',()=>{ if(links.get(c.peer)!==c)return; links.delete(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else leave(); });
@@ -129,6 +129,7 @@ panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
+  if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
   for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
@@ -141,12 +142,14 @@ function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localA
 panel.querySelector('[data-apply]').onclick=async()=>{
   const mode=panel.querySelector('[data-avatar]').value;
   const gen=++avatarGeneration;
+  const root=currentAvatarRoot; observedRoot=root; approvedRoot=null;
   localAvatar=null;announceAvatar();
   if(mode==='local')return;
-  if(!confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？'))return;
-  try{const a=await encodeAvatar(currentAvatarRoot);if(gen!==avatarGeneration)return;localAvatar={...a,mode};announceAvatar();say('アバター共有を設定した');}catch{say('アバター変換に失敗した');}
+  if(!confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？')){panel.querySelector('[data-avatar]').value='local';return;}
+  approvedRoot=root;
+  try{const a=await encodeAvatar(root);if(gen!==avatarGeneration||root!==currentAvatarRoot||approvedRoot!==root)return;localAvatar={...a,mode};announceAvatar();say('アバター共有を設定した');}catch{if(gen===avatarGeneration){approvedRoot=null;panel.querySelector('[data-avatar]').value='local';say('アバター変換に失敗した');}}
 };
-function routeAvatar(m,except){if(host)broadcast(m,except);else broadcast(m);}
+function routeAvatar(m,except){if(host){if(m.to)send(links.get(m.to)||{},m);else broadcast(m,except);}else broadcast(m);}
 function requestAvatar(id){
   const o=offers.get(id);if(!o?.hash||!remotes.has(id))return;
   pending.set(id,o.hash);
@@ -165,9 +168,10 @@ async function handleAvatar(c,m){
   if(host)m={...m,id:c.peer};
   if(typeof m.id!=='string'||m.id.length>80||m.id===peer?.id)return;
   if(m.type==='avatar-offer'){
+    if(!members.has(m.id))return;
     if(m.hash!==null&&(!/^[a-f0-9]{64}$/.test(m.hash)||!['public','private'].includes(m.mode)))return;
     if(host)broadcast(m,c.peer);
-    if(offers.get(m.id)?.hash===m.hash){if(m.hash&&!avatarRefs.has(m.id)&&!pending.has(m.id))requestAvatar(m.id);return;}
+    if(offers.get(m.id)?.hash===m.hash&&offers.get(m.id)?.mode===m.mode){if(m.hash&&!avatarRefs.has(m.id)&&!pending.has(m.id))requestAvatar(m.id);return;}
     releaseAvatar(m.id);const r=remotes.get(m.id);if(r)r.mesh.visible=true;
     if(m.hash){offers.set(m.id,{hash:m.hash,mode:m.mode});requestAvatar(m.id);}return;
   }
