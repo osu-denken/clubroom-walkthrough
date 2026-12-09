@@ -1,7 +1,7 @@
 import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
-import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
+import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan, fridgeDoors, updateFridge } from './structure/room.js';
 import { corridorGroup, adjacentRooms } from './structure/corridor.js';
 import './js/core/util.js';
 import './js/core/achievement.js';
@@ -68,6 +68,7 @@ function animate() {
 
   updateDoors(dt);
   updateFan(dt);
+  updateFridge(dt);
   updateCrouchJump(dt);
   const isMoving = updatePlayerMovement(dt, readMoveInput());
   const walkingToSeat = updateSitting(dt, isMoving);
@@ -133,7 +134,7 @@ function animate() {
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
 const adjacentRoomEntries = Object.entries(adjacentRooms);
-const movingParts = new Set([entranceDoor, rackDoor, fanRotor, ...adjacentRoomEntries.map(([, r]) => r.door)]);
+const movingParts = new Set([entranceDoor, rackDoor, fanRotor, ...Object.values(fridgeDoors), ...adjacentRoomEntries.map(([, r]) => r.door)]);
 for (const group of [roomGroup, entranceGroup, corridorGroup, ...adjacentRoomEntries.map(([, r]) => r.group)]) {
   group.updateMatrixWorld(true);
   group.traverse((obj) => {
