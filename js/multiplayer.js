@@ -1,3 +1,4 @@
+import { animationFrame, validAnimation, applyAnimation, resetAnimation } from './multiplayer-animation.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../structure/room.js';
 import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
@@ -137,7 +138,7 @@ function leave() {
   sessionGeneration++;starting=false;
   clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;joinCode=null;
   const old = peer; peer = undefined;
-  sharedLocks.reset();stateSync.reset();sharedDisplay=null;previousAnimation.clear();previousAnimationHash=null;lastFullAnimation=0;
+  sharedLocks.reset();stateSync.reset();sharedDisplay=null;resetAnimation();
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
@@ -172,8 +173,9 @@ function attach(c) {
   links.set(c.peer,c);
   let last=0;const sequences=new Map();
   const connectTimeout=setTimeout(()=>{if(!c.open)c.close();},12000);
-  c.on('open',()=>{clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;lastFullAnimation=0;say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
+  c.on('open',()=>{if(links.get(c.peer)!==c){c.close();return;}clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;resetAnimation();say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
+    if(links.get(c.peer)!==c)return;
     if(m instanceof ArrayBuffer)m=decodeState(m);
     if (!m || typeof m !== 'object') return;
     if(m.type==='protocol-error'&&!host){leave();say('バージョンが異なります。ページを更新してください。');return;}
@@ -189,7 +191,7 @@ function attach(c) {
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
-  c.on('close',()=>{clearTimeout(connectTimeout); if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);previousAnimation.clear();lastFullAnimation=0;scheduleReconnect();} });
+  c.on('close',()=>{clearTimeout(connectTimeout); if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);resetAnimation();scheduleReconnect();} });
   c.on('error',()=>c.close());
 }
 async function start(asHost) {
@@ -227,50 +229,11 @@ export function updateMultiplayer(dt) {
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
-  const frame=animationFrame();
+  const frame=animationFrame(currentAvatarRoot,localAvatar?.hash||null);
   broadcast({type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose:[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend,walkCycle],animation:frame.values,full:frame.full,hash:localAvatar?.hash});
 }
 
 // Names plus occurrence index preserve duplicate bone names in a model.
-function animationNodes(root){
-  const nodes=new Map(),counts=new Map();
-  root?.traverse(o=>{if(!o.isBone&&!o.morphTargetInfluences)return;const name=(o.isBone?'b:':'m:')+o.name;const n=counts.get(name)||0;counts.set(name,n+1);let id=2166136261;for(const ch of name+':'+n){id=Math.imul(id^ch.codePointAt(0),16777619);}id>>>=0;if(nodes.has(id)){nodes.set(id,null);}else nodes.set(id,o);});
-  for(const [id,node] of nodes)if(!node)nodes.delete(id);
-  return nodes;
-}
-let animationRoot=null, animationMap=null;
-let previousAnimation=new Map(),previousAnimationHash=null,lastFullAnimation=0;
-function animationFrame(){
-  const values=readAnimation(),hash=localAvatar?.hash||null,now=performance.now();
-  if(!values){previousAnimation.clear();previousAnimationHash=null;return {values:null,full:false};}
-  const full=hash!==previousAnimationHash||now-lastFullAnimation>=1000;
-  if(full){previousAnimation.clear();lastFullAnimation=now;previousAnimationHash=hash;}
-  const delta=[];for(const [key,v] of values){const old=previousAnimation.get(key);if(full||!old||old.length!==v.length||v.some((x,i)=>Math.abs(x-old[i])>=.003)){delta.push([key,v]);previousAnimation.set(key,v);}}
-  return {values:delta.length||full?delta:null,full};
-}
-function readAnimation(){
-  if(!localAvatar||!currentAvatarRoot)return null;
-  const result=[];
-  if(animationRoot!==currentAvatarRoot){animationRoot=currentAvatarRoot;animationMap=animationNodes(currentAvatarRoot);}
-  for(const [key,o] of animationMap){
-    if(result.length>=256)continue;
-    const values=o.isBone?o.quaternion.toArray():o.morphTargetInfluences.slice(0,64);
-    if(values.every(Number.isFinite))result.push([key,values.map(v=>Math.round(v*1000)/1000)]);
-  }
-  return result;
-}
-function validAnimation(value){
-  return Array.isArray(value)&&value.length<=256&&value.every(e=>Array.isArray(e)&&e.length===2&&Number.isInteger(e[0])&&e[0]>=0&&e[0]<=0xffffffff&&Array.isArray(e[1])&&e[1].length<=64&&e[1].every(v=>Number.isFinite(v)&&Math.abs(v)<=1.001));
-}
-function applyAnimation(ref,values,dt){
-  if(!values)return;
-  const nodes=ref.animationNodes||(ref.animationNodes=animationNodes(ref.root));
-  const blend=1-Math.exp(-18*dt);
-  for(const [key,v] of values){const o=nodes.get(key);if(!o)continue;
-    if(o.isBone&&v.length===4){const q=new THREE.Quaternion(...v);if(q.lengthSq()>.1)o.quaternion.slerp(q.normalize(),blend);}
-    else if(o.morphTargetInfluences){for(let i=0;i<Math.min(v.length,o.morphTargetInfluences.length);i++)o.morphTargetInfluences[i]+=(Math.max(0,Math.min(1,v[i]))-o.morphTargetInfluences[i])*blend;}
-  }
-}
 function announceAvatar(){broadcast({type:'avatar-offer',id:peer?.id,hash:localAvatar?.hash||null,mode:localAvatar?.mode||'local'});}
 panel.querySelector('[data-apply]').onclick=async()=>{
   receiveAvatars=true;
