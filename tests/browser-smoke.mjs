@@ -28,6 +28,29 @@ try{
   assert.ok(Math.abs(materialResult.toon-.65)<1e-5);
   assert.ok(Math.abs(materialResult.outline-.012)<1e-5);
   assert.ok(materialResult.shade.every((v,i)=>Math.abs(v-[.2,.3,.4][i])<1e-5));
+  const sharedMaterialResult=await page.evaluate(async()=>{
+    const THREE=await import('three');
+    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer-avatar.js');
+    const hidden=new THREE.MeshLambertMaterial({visible:false,color:0x0000ff});
+    hidden.name='Hair_Outline';
+    const hair=new THREE.MeshLambertMaterial({side:THREE.BackSide,transparent:true,alphaTest:.01,depthWrite:false,color:0xaabbcc});
+    hair.name='Hair';
+    const geo=new THREE.BoxGeometry();
+    geo.clearGroups();geo.addGroup(0,18,0);geo.addGroup(18,18,1);
+    const mesh=new THREE.Mesh(geo,[hidden,hair]);mesh.renderOrder=4;
+    const root=new THREE.Group();root.add(mesh);
+    const {bytes,hash}=await encodeAvatar(root,'low');
+    const ref=await new AvatarPool().acquire(hash,bytes);
+    const result={};
+    ref.root.traverse(o=>{
+      if(!o.isMesh)return;
+      for(const m of [].concat(o.material))result[m.name]={type:m.type,visible:m.visible,side:m.side,alphaTest:m.alphaTest,transparent:m.transparent,depthWrite:m.depthWrite,order:o.renderOrder};
+    });
+    ref.release();geo.dispose();hidden.dispose();hair.dispose();
+    return result;
+  });
+  assert.equal(sharedMaterialResult.Hair_Outline.visible,false);
+  assert.deepEqual(sharedMaterialResult.Hair,{type:'MeshLambertMaterial',visible:true,side:1,alphaTest:.01,transparent:true,depthWrite:false,order:4});
   const archiveResult=await page.evaluate(async()=>{
     const {readZipEntries,readUnityPackage}=await import('/js/avatar-archive.js');
     const fflate=window.fflate,enc=new TextEncoder();
