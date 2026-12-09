@@ -438,3 +438,8 @@ btnSit.addEventListener('click', runAction);
 btnSitSub.addEventListener('click', () => {
   if (sitState.active) standUp();
 });
+
+// Share session PC parts only; personal achievements remain local.
+export function readSharedItems(){return JSON.stringify(COLLECTIBLES.filter(c=>c.pcPart&&collected.has(c.id)).map(c=>c.id).sort());}
+export function validateSharedItems(value){try{if(typeof value!=='string'||value.length>4096)return false;const ids=JSON.parse(value);return Array.isArray(ids)&&new Set(ids).size===ids.length&&ids.every(id=>COLLECTIBLES.some(c=>c.pcPart&&c.id===id));}catch{return false;}}
+export function applySharedItems(value){const ids=new Set(JSON.parse(value));for(const c of COLLECTIBLES){if(!c.pcPart)continue;if(ids.has(c.id))collected.add(c.id);else collected.delete(c.id);c.group.visible=!collected.has(c.id);}}
