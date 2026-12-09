@@ -1,4 +1,4 @@
-import { emptyLightSwitch } from '../structure/corridor.js';
+import { adjacentRooms } from '../structure/corridor.js';
 import { openWhiteboard } from './input.js';
 import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
@@ -8,7 +8,7 @@ import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../structure
 import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights, emptyLightsOn, toggleEmptyLights } from './scene.js';
-import { canUseEntrance, canUseEmptyDoor, useEmptyDoor, isInEmptyRoom, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
+import { canUseEntrance, canUseEmptyDoor, useEmptyDoor, isInEmptyRoom, getAdjacentRoomNumber, canUseRack, isInCorridor, isProne, isUsingDoor, rackHandleDistance, setRackOpen, useEntrance } from './movement.js';
 import { foregroundHandTarget, playEmote } from './pose.js';
 import { viewMode } from './camera.js';
 import { sitDown, sitState, standUp } from './sitting.js';
@@ -312,8 +312,8 @@ const PC_ACTION = {
 };
 const LIGHT_OFF_ACTION = { verb: '電気を消す', name: '照明スイッチ', run: toggleRoomLights };
 const LIGHT_ON_ACTION = { verb: '電気をつける', name: '照明スイッチ', run: toggleRoomLights };
-const EMPTY_LIGHT_OFF_ACTION = { ...LIGHT_OFF_ACTION, run: toggleEmptyLights };
-const EMPTY_LIGHT_ON_ACTION = { ...LIGHT_ON_ACTION, run: toggleEmptyLights };
+const EMPTY_LIGHT_OFF_ACTION = { ...LIGHT_OFF_ACTION, run: () => toggleEmptyLights(getAdjacentRoomNumber()) };
+const EMPTY_LIGHT_ON_ACTION = { ...LIGHT_ON_ACTION, run: () => toggleEmptyLights(getAdjacentRoomNumber()) };
 const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉', run: useEmptyDoor };
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
@@ -360,8 +360,8 @@ function findAction() {
   }
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (!sitState.active && !photoMode && canUseEmptyDoor()) return EMPTY_DOOR_ACTION;
-  if (isInEmptyRoom() && !sitState.active && !isProne() && playerGroup.position.y <= 0 && distToPlayer(emptyLightSwitch) < 0.65) {
-    return emptyLightsOn ? EMPTY_LIGHT_OFF_ACTION : EMPTY_LIGHT_ON_ACTION;
+  if (isInEmptyRoom() && !sitState.active && !isProne() && playerGroup.position.y <= 0 && distToPlayer(adjacentRooms[getAdjacentRoomNumber()].lightSwitch) < 0.65) {
+    return emptyLightsOn(getAdjacentRoomNumber()) ? EMPTY_LIGHT_OFF_ACTION : EMPTY_LIGHT_ON_ACTION;
   }
   if (isInCorridor() || isInEmptyRoom()) return null;
   if (isProne()) return findNearbyPickup(true);
