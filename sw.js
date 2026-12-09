@@ -11,7 +11,8 @@ const isApp = (url) => url.href.startsWith(SCOPE);
 const isCdn = (url) => url.protocol === 'https:' && CDN_HOSTS.includes(url.hostname);
 
 async function save(key, response) {
-  if (!response.ok) return;
+  // 206（Range 要求への部分応答）などは Cache API に保存できないため、完全な応答だけを保存する
+  if (response.status !== 200) return;
   const cache = await caches.open(CACHE);
   await cache.put(key, response);
 }

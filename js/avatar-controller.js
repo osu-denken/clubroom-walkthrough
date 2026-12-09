@@ -47,8 +47,10 @@ export class AvatarController {
     this.humanoid?.update();
     this.sharedExpressions?.expressionManager.update();
     if(this.springs){
-      const position=this.actor.getWorldPosition(this.actor.position.clone());
+      // 毎フレームの割り当てを避けるため、前回と今回の位置のベクトルを入れ替えて使用する
+      const position=this.actor.getWorldPosition(this.springProbe||this.actor.position.clone());
       const reset=!this.springPosition||this.springPosition.distanceToSquared(position)>.5*.5;
+      this.springProbe=this.springPosition;
       this.springPosition=position;
       this.actor.updateMatrixWorld(true);
       if(reset)this.springs.reset();

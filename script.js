@@ -95,12 +95,13 @@ function animate() {
   const renderCamera = workbenchCamera || camera;
   const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
-  updateRoomLighting(corridor, isInEmptyRoom(), getAdjacentRoomNumber());
   const empty = isInEmptyRoom();
+  updateRoomLighting(corridor, empty, getAdjacentRoomNumber());
   const emptyOpen = isUsingEmptyDoor();
   roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
   corridorGroup.visible = corridor || doorOpen || emptyOpen;
-  for (const [n, room] of Object.entries(adjacentRooms)) room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === getAdjacentRoomNumber());
+  const adjacentNumber = getAdjacentRoomNumber();
+  for (const [n, room] of adjacentRoomEntries) room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === adjacentNumber);
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
   updatePcAssemblyOutline();
@@ -114,10 +115,12 @@ function animate() {
 }
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
-for (const group of [roomGroup, entranceGroup, corridorGroup, ...Object.values(adjacentRooms).map(r => r.group)]) {
+const adjacentRoomEntries = Object.entries(adjacentRooms);
+const movingParts = new Set([entranceDoor, rackDoor, fanRotor, ...adjacentRoomEntries.map(([, r]) => r.door)]);
+for (const group of [roomGroup, entranceGroup, corridorGroup, ...adjacentRoomEntries.map(([, r]) => r.group)]) {
   group.updateMatrixWorld(true);
   group.traverse((obj) => {
-    obj.matrixAutoUpdate = obj === entranceDoor || obj === rackDoor || obj === fanRotor || Object.values(adjacentRooms).some(r => obj === r.door);
+    obj.matrixAutoUpdate = movingParts.has(obj);
   });
 }
 

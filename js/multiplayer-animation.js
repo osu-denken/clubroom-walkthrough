@@ -6,6 +6,7 @@ function animationNodes(root){
   return nodes;
 }
 let animationRoot=null, animationMap=null;
+const tmpQuat=new THREE.Quaternion();
 let previousAnimation=new Map(),previousAnimationHash=null,lastFullAnimation=0;
 export function animationFrame(root,hash){
   const values=readAnimation(root,hash),now=performance.now();
@@ -34,7 +35,7 @@ export function applyAnimation(ref,values,dt){
   const nodes=ref.animationNodes||(ref.animationNodes=animationNodes(ref.root));
   const blend=1-Math.exp(-18*dt);
   for(const [key,v] of values){if(key===4294967295&&v.length===3){ref.bodyOffset=v;continue;}const o=nodes.get(key);if(!o)continue;
-    if(!o.morphTargetInfluences&&v.length===4){const q=new THREE.Quaternion(...v);if(q.lengthSq()>.1){o.quaternion.slerp(q.normalize(),blend);o.updateMatrix();}}
+    if(!o.morphTargetInfluences&&v.length===4){const q=tmpQuat.fromArray(v);if(q.lengthSq()>.1){o.quaternion.slerp(q.normalize(),blend);o.updateMatrix();}}
     else if(o.morphTargetInfluences){for(let i=0;i<Math.min(v.length,o.morphTargetInfluences.length);i++)o.morphTargetInfluences[i]+=(Math.max(0,Math.min(1,v[i]))-o.morphTargetInfluences[i])*blend;}
   }
 }
