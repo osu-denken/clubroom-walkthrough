@@ -701,6 +701,19 @@ fanHub.rotation.x = Math.PI / 2;
 fanHub.position.z = 0.006;
 fanHead.add(fanHub);
 
+export const fanRotor = new THREE.Group();
+fanHead.add(fanRotor);
+export let fanOn = false;
+let fanSpeed = 0;
+export function toggleFan() {
+  fanOn = !fanOn;
+}
+export function updateFan(dt) {
+  fanSpeed = THREE.MathUtils.damp(fanSpeed, fanOn ? 95 : 0, fanOn ? 2 : 1.4, dt);
+  if (!fanOn && fanSpeed < 0.01) fanSpeed = 0;
+  fanRotor.rotation.z = (fanRotor.rotation.z + fanSpeed * dt) % (2 * Math.PI);
+}
+
 const blade = new THREE.Shape();
 blade.moveTo(0.024, 0.008);
 blade.bezierCurveTo(0.058, 0.014, 0.071, 0.121, 0.13, 0.113);
@@ -712,7 +725,7 @@ bladeGeometry.scale(0.94, 0.94, 1);
 for (let i = 0; i < 3; i++) {
   const bladeMesh = new THREE.Mesh(bladeGeometry, fanBlades);
   bladeMesh.rotation.z = i * (2 * Math.PI / 3);
-  fanHead.add(bladeMesh);
+  fanRotor.add(bladeMesh);
 }
 
 // ガードの前面は中心に向かって膨らませ、羽根との間にすき間を取る
@@ -921,4 +934,4 @@ function mergeStaticMeshes(container, skip) {
 
 Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));
-mergeStaticMeshes(roomGroup, new Set([...Object.values(wallSides), rackDoor]));
+mergeStaticMeshes(roomGroup, new Set([...Object.values(wallSides), rackDoor, fanRotor]));
