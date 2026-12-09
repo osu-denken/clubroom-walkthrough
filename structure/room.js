@@ -855,8 +855,46 @@ addBox(0.36, 0.14, 0.42, 0x22c55e, 1.56, 0.55, 0.85);
 const fridgeGroup = new THREE.Group();
 fridgeGroup.position.set(1.58, 0, 0.22);
 roomGroup.add(fridgeGroup);
-addBox(0.56, 1.24, 0.52, 0xf8fafc, 0, 0.62, 0, fridgeGroup);
-addBox(0.02, 0.02, 0.5, 0x94a3b8, -0.292, 0.46, 0, fridgeGroup);
+// 前面（-X）を開口部にし、筐体と扉を分離する。
+const fridgeShell = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+const fridgeInside = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+const fridgeShelf = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+addBox(0.045, 1.24, 0.52, fridgeShell, 0.2575, 0.62, 0, fridgeGroup);
+for (const z of [-0.245, 0.245]) addBox(0.49, 1.24, 0.03, fridgeShell, -0.01, 0.62, z, fridgeGroup);
+for (const y of [0.025, 0.46, 1.215]) addBox(0.49, 0.05, 0.46, fridgeInside, -0.01, y, 0, fridgeGroup);
+for (const y of [0.72, 0.97]) addBox(0.45, 0.018, 0.44, fridgeShelf, -0.01, y, 0, fridgeGroup);
+addBox(0.44, 0.018, 0.44, fridgeShelf, -0.01, 0.23, 0, fridgeGroup);
+function makeFridgeDoor(bottom, top) {
+  const door = new THREE.Group();
+  door.position.set(-0.255, (bottom + top) / 2, 0.25);
+  door.userData.open = false;
+  fridgeGroup.add(door);
+  const height = top - bottom - 0.008;
+  addBox(0.05, height, 0.5, fridgeShell, 0, 0, -0.25, door);
+  addBox(0.012, height - 0.04, 0.46, fridgeInside, 0.027, 0, -0.25, door);
+  addBox(0.035, 0.12, 0.035, 0x94a3b8, -0.04, 0, -0.45, door);
+  addBox(0.07, 0.035, 0.43, fridgeShelf, 0.06, -height / 2 + 0.085, -0.25, door);
+  return door;
+}
+export const fridgeDoors = {
+  upper: makeFridgeDoor(0.46, 1.24),
+  lower: makeFridgeDoor(0, 0.46)
+};
+export const fridgeTarget = { x: 1.29, wz: fridgeGroup.position.z + roomGroup.position.z };
+export function readFridgeOpen(part) {
+  return !!fridgeDoors[part]?.userData.open;
+}
+export function setFridgeOpen(part, open) {
+  if (!Object.hasOwn(fridgeDoors, part) || typeof open !== 'boolean') return;
+  fridgeDoors[part].userData.open = open;
+}
+export function updateFridge(dt) {
+  for (const door of Object.values(fridgeDoors)) {
+    const target = door.userData.open ? Math.PI / 2 : 0;
+    const delta = target - door.rotation.y;
+    door.rotation.y += THREE.MathUtils.clamp(delta, -dt * 3, dt * 3);
+  }
+}
 addBox(0.36, 0.26, 0.42, 0xf1f5f9, -0.02, 1.37, 0.02, fridgeGroup);
 addBox(0.02, 0.16, 0.24, 0x1e293b, -0.205, 1.38, 0.05, fridgeGroup);
 addBox(0.16, 0.2, 0.16, 0xffffff, 0.02, 1.6, -0.14, fridgeGroup);
@@ -968,5 +1006,5 @@ Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));
 mergeStaticMeshes(
   roomGroup,
-  new Set([...Object.values(wallSides), rackDoor, fanRotor, ...Array.from(movableFurniture.values(), (f) => f.group)])
+  new Set([...Object.values(wallSides), rackDoor, fanRotor, ...Object.values(fridgeDoors), ...Array.from(movableFurniture.values(), (f) => f.group)])
 );
