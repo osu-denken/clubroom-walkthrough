@@ -127,7 +127,24 @@
     </div>
   </div>
 
-  <script type="module" src="./script.js"></script>
+  <script type="module">
+  function showStartupError(error) {
+    if (document.documentElement.dataset.roomReady === 'true') return;
+    console.error('Room startup failed', error);
+    let notice = document.getElementById('room-startup-error');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'room-startup-error';
+      notice.setAttribute('role', 'alert');
+      notice.style.cssText = 'position:fixed;inset:auto 12px 12px;z-index:10000;padding:12px;background:#222;color:white;border-radius:6px;overflow-wrap:anywhere';
+      document.body.append(notice);
+    }
+    notice.textContent = '部室の起動に失敗しました。ページを再読み込みしてください。詳細: ' + String(error?.message || error);
+  }
+  window.addEventListener('error', event => showStartupError(event.error || event.message));
+  window.addEventListener('unhandledrejection', event => showStartupError(event.reason));
+  import('./script.js').catch(showStartupError);
+</script>
   <script type="module" src="./js/pwa.js"></script>
 </body>
 </html>
