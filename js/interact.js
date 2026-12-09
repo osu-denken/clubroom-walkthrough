@@ -3,7 +3,7 @@ import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar-loader.js';
-import { rackDoor, seats, roomLightSwitch } from '../structure/room.js';
+import { rackDoor, seats, roomLightSwitch, fanOn, toggleFan } from '../structure/room.js';
 import { VIEW, createElement, showToast, toWorldZ } from './util.js';
 import { showAchievement } from './achievement.js';
 import { distToPlayer, playerGroup, roomArea, roomLightsOn, toggleRoomLights } from './scene.js';
@@ -325,6 +325,9 @@ function collectibleAction(c) {
     available: () => c.group.visible && !collected.has(c.id)
   };
 }
+const fanTarget = inspectables.find((it) => it.title === '扇風機');
+const FAN_ON_ACTION = { target: fanTarget, margin: 0.15, verb: '電源を入れる', name: '扇風機', run: toggleFan };
+const FAN_OFF_ACTION = { ...FAN_ON_ACTION, verb: '電源を切る' };
 const actionTargets = [
   PC_ACTION,
   ...seats.map((seat) => ({
@@ -335,7 +338,7 @@ const actionTargets = [
     available: () => playerGroup.position.y <= 0,
     run: () => sitDown(seat)
   })),
-  ...inspectables.map((it) => ({
+  ...inspectables.filter((it) => it !== fanTarget).map((it) => ({
     target: it,
     margin: 0.15,
     verb: it.title === 'ホワイトボード' ? '編集する' : '調べる',
@@ -364,7 +367,7 @@ function findAction() {
   if (sitState.active && sitState.seat.hasMonitor) return findNearbyPickup(false) || MONITOR_ACTION;
   let best = null;
   let bestD = reach;
-  for (const action of actionTargets) {
+  for (const action of [...actionTargets, fanOn ? FAN_OFF_ACTION : FAN_ON_ACTION]) {
     if (sitState.active && !action.seatedOk) continue;
     if (action.available && !action.available()) continue;
     const d = distToPlayer(action.target) - action.margin;
