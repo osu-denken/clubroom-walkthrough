@@ -27,6 +27,7 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{},lim
       if(!o.isMesh)return;
       o.castShadow=false;o.receiveShadow=false;
       o.userData.sharedMesh=true;o.userData.sharedRenderOrder=o.renderOrder;
+      if(o.morphTargetInfluences)o.userData.sharedMorphWeights=o.morphTargetInfluences.slice();
       const convert=m=>{
         if(!m)return m;
         if(materials.has(m))return materials.get(m);
@@ -41,6 +42,7 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{},lim
       const surface=Array.isArray(o.material)?o.material.filter(m=>!m?.isOutline):null;
       o.material=surface?.length===1&&o.material.length>1&&o.material.some(m=>m?.isOutline)?convert(surface[0]):Array.isArray(o.material)?o.material.map(convert):convert(o.material);
     });
+    model.visible=true;
     model.updateMatrixWorld(true);
     const sizes={original:[Infinity,4096,2048,1024,512],high:[4096,2048,1024,512],medium:[1024,512],low:[512,256]};
     for(const maxTextureSize of limits?[512,256,128]:(sizes[quality]||sizes.original)){
