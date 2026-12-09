@@ -68,12 +68,13 @@ export function playSfx(name, delay = 0) {
   if (gain !== undefined) playRecording(name, { gain, delay });
 }
 
-export function playFootstep(runAmt, side) {
+export function playFootstep(runAmt, side, {gain=1,pan=0}={}) {
+  if(gain<=0)return;
   if (lastFootstep < 0) lastFootstep = Math.floor(Math.random() * footsteps.length);
   else lastFootstep = (lastFootstep + 1 + Math.floor(Math.random() * (footsteps.length - 1))) % footsteps.length;
   playRecording(footsteps[lastFootstep], {
-    gain: (0.28 + 0.23 * runAmt) * (0.88 + Math.random() * 0.24),
-    pan: side * 0.15,
+    gain: gain * (0.28 + 0.23 * runAmt) * (0.88 + Math.random() * 0.24),
+    pan: Math.max(-1,Math.min(1,pan+side*0.15)),
     rate: 0.94 + 0.13 * runAmt + Math.random() * 0.09
   });
 }

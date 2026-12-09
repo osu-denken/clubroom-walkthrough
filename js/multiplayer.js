@@ -1,3 +1,5 @@
+import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
+import { playFootstep } from './audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../structure/room.js';
 import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
@@ -17,7 +19,7 @@ import { borrowLocalAvatar, AvatarPool, encodeAvatar, encryptAvatar, decryptAvat
 import { AvatarController } from './avatar-controller.js';
 import { createSharedVrmRig, readSharedPoseRig } from './avatar-rig.js';
 import * as THREE from 'three';
-import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
+import { scene, camera, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
 import { fanOn, toggleFan } from '../structure/room.js';
 
 let sharedDisplay=null;
@@ -206,10 +208,21 @@ function receive(id,p,pose,action) {
     if (remotes.size >= 7) return;
     const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(.23,.95,4,8),new THREE.MeshLambertMaterial({color:0x60a5fa}));
     mesh.position.set(p[0],p[1]+.72,p[2]); scene.add(mesh);
-    r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
+    r = {mesh,target:new THREE.Vector3(),yaw:0,footsteps:{}}; remotes.set(id,r);
   }
   r.target.set(p[0],p[1]+.72,p[2]);
   r.action=action&&typeof action==='object'?{id:typeof action.id==='string'&&isSharedEmote(action.id)?action.id:null,t:Number.isFinite(action.t)?Math.max(0,Math.min(10,action.t)):0,blend:Number.isFinite(action.blend)?Math.max(0,Math.min(1,action.blend)):0,floor:action.floor===true,tuck:Number.isFinite(action.tuck)?Math.max(0,Math.min(1,action.tuck)):0,blink:action.blink!==false,expression:typeof action.expression==='string'?action.expression.slice(0,64):null,look:[0,1].map(i=>Number.isFinite(action.look?.[i])?Math.max(-1.3,Math.min(1.3,action.look[i])):0),face:Object.fromEntries(Object.entries(action.face&&typeof action.face==='object'?action.face:{}).slice(0,16).filter(([k,v])=>k.length<=32&&Number.isFinite(v)).map(([k,v])=>[k,Math.max(0,Math.min(1,v))]))}:null;if(r.action)r.action.params=cleanEmoteParams(action.params);if(r.action)r.action.hands=Object.fromEntries(['left','right'].filter(k=>Array.isArray(action.hands?.[k])&&action.hands[k].length===3&&action.hands[k].every(Number.isFinite)).map(k=>[k,action.hands[k].map((v,i)=>Math.max(i===2?-.5:0,Math.min(i===2?.5:1,v)))]));r.actionAt=performance.now();
+  if(r.action&&Number.isInteger(action.steps)&&action.steps>=0&&action.steps<=0xffffffff){
+    r.action.steps=action.steps;
+    const side=nextRemoteFootstep(r.footsteps,action.steps,r.actionAt);
+    if(side!==null){
+      camera.updateWorldMatrix(true,false);
+      const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
+      const spatial=spatialFootstep({x:p[0],y:p[1],z:p[2]},playerGroup.position,right);
+      const run=Number.isFinite(pose?.[5])?Math.max(0,Math.min(1,pose[5])):0;
+      playFootstep(run,side,spatial);
+    }
+  }
   if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 let stateSequence=0;
@@ -299,7 +312,7 @@ export function updateMultiplayer(dt) {
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
   const pose=[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend].map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0);pose.push(Number.isFinite(walkCycle)?walkCycle%(2*Math.PI):0);
-  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,action:{id:emoteState.id,params:cleanEmoteParams(emoteState.params),t:emoteState.t,blend:emoteState.blend,floor:!!sitState.seat?.floor,tuck:jumpTuck(),blink:getAutoBlinkEnabled(),expression:getActiveExpression(),look:Object.values(getHeadLookState()).map(v=>Math.round(v*1000)/1000),hands:getHandTrackingState(),face:Object.fromEntries(Object.entries(getFaceTrackingState()).slice(0,16).map(([k,v])=>[k,Math.round(v*100)/100]))}};
+  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,action:{steps:Math.floor(walkCycle/Math.PI)>>>0,id:emoteState.id,params:cleanEmoteParams(emoteState.params),t:emoteState.t,blend:emoteState.blend,floor:!!sitState.seat?.floor,tuck:jumpTuck(),blink:getAutoBlinkEnabled(),expression:getActiveExpression(),look:Object.values(getHeadLookState()).map(v=>Math.round(v*1000)/1000),hands:getHandTrackingState(),face:Object.fromEntries(Object.entries(getFaceTrackingState()).slice(0,16).map(([k,v])=>[k,Math.round(v*100)/100]))}};
   broadcast(state);
 }
 
