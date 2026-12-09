@@ -30,7 +30,8 @@ import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './moveme
 import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
-import { currentAvatarRoot, avatarSourceIdentity, setupNaturalPoseAndBones } from '../avatar-loader.js';
+import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
+import { currentAvatarRoot, avatarSourceIdentity, hasAvatarSource, setupNaturalPoseAndBones } from '../avatar-loader.js';
 import {
   borrowLocalAvatar,
   AvatarPool,
@@ -96,6 +97,8 @@ let localAvatar = null,
   avatarGeneration = 0,
   approvedRoot = null,
   observedRoot = null;
+let approvedChoice = null, preferenceRevision = 0, restoreChecked = false;
+let encodingAvatar = false, encodingAttempt = -1;
 let syncInitialized = false;
 export function initMultiplayer() {
   if (syncInitialized) return;
@@ -515,8 +518,8 @@ function leave() {
   avatarGeneration++;
   localAvatar = null;
   approvedRoot = null;
-  observedRoot = currentAvatarRoot;
-  panel.querySelector('[data-avatar]').value = 'local';
+  // Leaving a room releases model bytes, not the user's sharing choice.
+  if (approvedChoice) avatarProgress('共有設定を保持しています');
   for (const id of offers.keys()) releaseAvatar(id);
   shareScreen(null);
   for (const id of incoming.keys()) closeMedia(incoming, id);
@@ -847,13 +850,21 @@ export function updateMultiplayer(dt) {
       }
     }
     observedRoot = currentAvatarRoot;
+    preferenceRevision++;
+    restoreChecked = false;
+    approvedChoice = null;
     avatarGeneration++;
     localAvatar = null;
     approvedRoot = null;
     panel.querySelector('[data-avatar]').value = 'local';
     announceAvatar();
-    if (peer?.open) say('アバターが変更されたため共有を停止した。再設定してください。');
+    if (peer?.open) avatarProgress('アバターが変更されたため共有設定を確認中');
   }
+  if (!restoreChecked && observedRoot && hasAvatarSource(observedRoot)) {
+    restoreChecked = true;
+    void restoreSharingChoice(observedRoot);
+  }
+  ensureSharePayload();
   for (const r of remotes.values()) {
     r.mesh.position.lerp(r.target, 1 - Math.exp(-12 * dt));
     r.mesh.rotation.y +=
@@ -949,39 +960,110 @@ function announceAvatar() {
     source: localAvatar?.source || null
   });
 }
+function getStoredSharingChoice() {
+  try { return readSharePreference(window.localStorage); } catch { return null; }
+}
+function storeSharingChoice(value) {
+  try { writeSharePreference(window.localStorage, value); } catch {}
+}
+function clearSharingChoice() {
+  preferenceRevision++;
+  restoreChecked = true;
+  approvedChoice = null;
+  approvedRoot = null;
+  avatarGeneration++;
+  localAvatar = null;
+  storeSharingChoice(null);
+  announceAvatar();
+}
+async function restoreSharingChoice(root) {
+  const saved = getStoredSharingChoice();
+  if (!saved) return;
+  const revision = preferenceRevision;
+  try {
+    const source = await avatarSourceIdentity(root);
+    if (revision !== preferenceRevision || root !== currentAvatarRoot) return;
+    const choice = matchSharePreference(saved, source);
+    if (!choice) {
+      storeSharingChoice(null);
+      avatarProgress('別のアバターのため共有しません');
+      return;
+    }
+    approvedChoice = { ...choice, root };
+    panel.querySelector('[data-avatar]').value = choice.mode;
+    panel.querySelector('[data-quality]').value = choice.quality;
+    avatarProgress('前回の共有設定を復元しました');
+    ensureSharePayload();
+  } catch (error) {
+    console.warn('Avatar sharing preference restoration failed', error);
+  }
+}
+function ensureSharePayload() {
+  const choice = approvedChoice;
+  if (!choice || choice.root !== currentAvatarRoot || localAvatar || encodingAvatar ||
+      encodingAttempt === avatarGeneration || !peer?.open || ![...links.values()].some(c => c.open)) return;
+  const gen = avatarGeneration, root = choice.root;
+  encodingAttempt = gen;
+  encodingAvatar = true;
+  approvedRoot = root;
+  const valid = () => gen === avatarGeneration && root === currentAvatarRoot && approvedChoice === choice;
+  void (async () => {
+    try {
+      const source = await avatarSourceIdentity(root);
+      if (!valid()) return;
+      if (choice.source && source !== choice.source) {
+        clearSharingChoice();
+        panel.querySelector('[data-avatar]').value = 'local';
+        avatarProgress('アバターの外観が変更されたため再設定してください');
+        return;
+      }
+      const a = await encodeAvatar(root, choice.quality, size => {
+        if (!valid()) throw Error('キャンセル');
+        avatarProgress('変換中: ' + (Number.isFinite(size) ? size + 'px' : 'オリジナル'));
+      });
+      if (!valid()) return;
+      localAvatar = { ...a, mode:choice.mode, source };
+      announceAvatar();
+      avatarProgress('共有モデル: ' + (a.bytes.byteLength / 1048576).toFixed(1) + ' MiB');
+    } catch (error) {
+      if (valid()) {
+        console.error('Avatar export failed', error);
+        approvedRoot = null;
+        avatarProgress('アバター変換に失敗: ' + String(error?.message || error).slice(0, 180));
+      }
+    } finally {
+      encodingAvatar = false;
+    }
+  })();
+}
 panel.querySelector('[data-apply]').onclick = async () => {
   receiveAvatars = true;
   failedAvatars.clear();
   const mode = panel.querySelector('[data-avatar]').value;
-  const gen = ++avatarGeneration;
+  const quality = panel.querySelector('[data-quality]').value;
   const root = currentAvatarRoot;
   observedRoot = root;
-  approvedRoot = null;
-  localAvatar = null;
-  announceAvatar();
-  if (mode === 'local') return;
-  if (!confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？')) {
+  clearSharingChoice();
+  const revision = preferenceRevision;
+  if (mode === 'local') {
+    avatarProgress('共有しない設定を保存しました');
+    return;
+  }
+  if (!root || !confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？')) {
     panel.querySelector('[data-avatar]').value = 'local';
     return;
   }
-  approvedRoot = root;
   try {
     const source = await avatarSourceIdentity(root);
-    const a = await encodeAvatar(root, panel.querySelector('[data-quality]').value, (size) => {
-      if (gen !== avatarGeneration) throw Error('キャンセル');
-      avatarProgress('変換中: ' + (Number.isFinite(size) ? size + 'px' : 'オリジナル'));
-    });
-    if (gen !== avatarGeneration || root !== currentAvatarRoot || approvedRoot !== root) return;
-    localAvatar = { ...a, mode, source };
-    announceAvatar();
-    avatarProgress('共有モデル: ' + (a.bytes.byteLength / 1048576).toFixed(1) + ' MiB');
-    say('アバター共有を設定した');
+    if (revision !== preferenceRevision || root !== currentAvatarRoot) return;
+    approvedChoice = { root, source, mode, quality };
+    if (source) storeSharingChoice({ source, mode, quality });
+    avatarProgress('共有設定を保存しました。接続時にモデルを準備します');
+    ensureSharePayload();
   } catch (error) {
-    console.error('Avatar export failed', error);
-    if (gen === avatarGeneration) {
-      approvedRoot = null;
+    if (revision === preferenceRevision) {
       panel.querySelector('[data-avatar]').value = 'local';
-      say('アバター変換に失敗: ' + String(error?.message || error).slice(0, 180));
+      avatarProgress('共有設定に失敗: ' + String(error?.message || error).slice(0, 120));
     }
   }
 };
@@ -995,11 +1077,8 @@ panel.querySelector('[data-avatar-cancel]').onclick = () => {
   receiveAvatars = false;
   uploadQueue.length = 0;
   avatarUploads.clear();
-  avatarGeneration++;
-  localAvatar = null;
-  approvedRoot = null;
+  clearSharingChoice();
   panel.querySelector('[data-avatar]').value = 'local';
-  announceAvatar();
   for (const id of [...offers.keys()]) {
     releaseAvatar(id);
     const r = remotes.get(id);
