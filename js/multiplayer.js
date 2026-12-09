@@ -14,7 +14,7 @@ import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
 import { currentAvatarRoot, avatarSourceIdentity } from '../avatar-loader.js';
-import { AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET } from './multiplayer-avatar.js';
+import { borrowLocalAvatar, AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET } from './multiplayer-avatar.js';
 import * as THREE from 'three';
 import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
 import { fanOn, toggleFan } from '../structure/room.js';
@@ -241,7 +241,7 @@ panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
   try{sharedLocks.tick();stateSync.tick();}catch(error){console.warn('Shared state update failed',error);}
-  if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
+  if(observedRoot!==currentAvatarRoot){for(const [id,ref] of avatarRefs){if(ref.localSource){ref.release();avatarRefs.delete(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}}observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
   for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash)applyAnimation(ref,r.animation,dt);}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
@@ -276,13 +276,17 @@ async function requestAvatar(id){
   const root=currentAvatarRoot;
   let source=null;try{source=await avatarSourceIdentity(root);}catch(error){console.warn('Avatar identity failed',error);}
   if(pending.get(id)!==o.hash||offers.get(id)!==o)return;
-  if(root===currentAvatarRoot&&o.source&&source===o.source&&!localAvatar){try{const a=await encodeAvatar(root,'low');await installAvatar(id,o.hash,a.bytes,a.hash);avatarProgress('同一アバターをローカルから再利用');return;}catch(error){console.warn('Local avatar reuse failed',error);}}
-  if(localAvatar&&(localAvatar.hash===o.hash||(o.source&&o.source===localAvatar.source))){avatarProgress('同一アバターをローカルから再利用');installAvatar(id,o.hash,localAvatar.bytes,localAvatar.hash).catch(error=>{pending.delete(id);avatarProgress('ローカルモデル再利用失敗: '+String(error?.message||error));});return;}
+  if(root&&root===currentAvatarRoot&&((o.source&&source===o.source)||(localAvatar&&localAvatar.hash===o.hash))){
+    try{attachAvatarRef(id,o.hash,borrowLocalAvatar(root));avatarProgress('同一アバターの描画リソースを共有');return;}catch(error){console.warn('Local avatar reuse failed',error);}
+  }
   if(pool.entries.has(o.hash)){installAvatar(id,o.hash).catch(()=>{pending.delete(id);});return;}
   routeAvatar({type:'avatar-request',id:peer.id,to:id,hash:o.hash});
 }
 async function installAvatar(id,hash,bytes,poolHash=hash){
   const ref=await pool.acquire(poolHash,bytes);
+  attachAvatarRef(id,hash,ref);
+}
+function attachAvatarRef(id,hash,ref){
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
   avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
