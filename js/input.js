@@ -406,6 +406,15 @@ const whiteboardCtx = whiteboardCanvas.getContext('2d');
 const whiteboardDefault = whiteboardCtx.getImageData(0, 0, whiteboardCanvas.width, whiteboardCanvas.height);
 const WHITEBOARD_KEY = 'clubroom-walkthrough:whiteboard';
 let whiteboardRevision = 0;
+let whiteboardSnapshot = whiteboardCanvas.toDataURL('image/png');
+export const readWhiteboard = () => whiteboardSnapshot;
+export function applyWhiteboard(value) {
+  whiteboardSnapshot=value;
+  const revision=++whiteboardRevision;
+  const img=new Image();
+  img.onload=()=>{if(revision!==whiteboardRevision)return;if(img.width!==whiteboardCanvas.width||img.height!==whiteboardCanvas.height)return;whiteboardCtx.drawImage(img,0,0);whiteboardTex.needsUpdate=true;window.dispatchEvent(new Event('whiteboard-remote-update'));};
+  img.src=value;
+}
 try {
   const saved = localStorage.getItem(WHITEBOARD_KEY);
   if (saved) {
@@ -414,13 +423,15 @@ try {
       if (whiteboardRevision !== 0) return;
       whiteboardCtx.drawImage(img, 0, 0, whiteboardCanvas.width, whiteboardCanvas.height);
       whiteboardTex.needsUpdate = true;
+      whiteboardSnapshot=whiteboardCanvas.toDataURL('image/png');
     };
     img.src = saved;
   }
 } catch {}
 function saveWhiteboard() {
   whiteboardTex.needsUpdate = true;
-  try { localStorage.setItem(WHITEBOARD_KEY, whiteboardCanvas.toDataURL('image/png')); }
+  whiteboardSnapshot=whiteboardCanvas.toDataURL('image/png');
+  try { localStorage.setItem(WHITEBOARD_KEY, whiteboardSnapshot); }
   catch { showToast('ホワイトボードの保存に失敗しました'); }
 }
 export function openWhiteboard() {
@@ -513,6 +524,9 @@ export function openWhiteboard() {
     saveWhiteboard();
   };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, finish);
+  const refresh=()=>{if(pointer===null){ctx.drawImage(whiteboardCanvas,0,0);undo.length=0;}};
+  window.addEventListener('whiteboard-remote-update',refresh);
+  gameDialog.addEventListener('close',()=>window.removeEventListener('whiteboard-remote-update',refresh),{once:true});
   panel.append(toolbar, canvas);
   openDialog('whiteboard', 'ホワイトボード', panel);
 }
