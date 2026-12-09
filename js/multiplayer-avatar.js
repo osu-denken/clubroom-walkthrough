@@ -40,7 +40,7 @@ export async function encodeAvatar(root,quality='original',onProgress=()=>{}) {
 export async function encryptAvatar(bytes) {
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  return {bytes:await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes),iv,key:await crypto.subtle.exportKey('raw',key)};
+  return {bytes:await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes),iv:iv.buffer,key:await crypto.subtle.exportKey('raw',key)};
 }
 export async function decryptAvatar({bytes,iv,key}) {
   const k=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['decrypt']);
