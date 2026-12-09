@@ -307,7 +307,7 @@ function guessMimeType(name) {
 }
 
 // ==========================================
-// 読み込んだアバターの保管（ブラウザを閉じるまで、最長24時間）
+// 読み込んだアバターの保管（PWA は期限なし、通常ブラウザは最長24時間）
 // ファイル本体は IndexedDB に置き、ブラウザ終了で消えるセッション Cookie を目印にする。
 // 起動時に Cookie がなければブラウザが再起動されたとみなし、保管分を削除する
 // ==========================================
@@ -337,6 +337,8 @@ async function avatarDbRun(mode, fn) {
     db.close();
   }
 }
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const avatarStorageKey = () => (isStandalone() ? 'pwa-current' : 'current');
 const hasSessionCookie = () => document.cookie.split('; ').some((c) => c.startsWith(AVATAR_COOKIE + '='));
 function serializeAvatarPartSettings() {
   return avatarParts.map(({ key, target }) => ({ key, visible: target.visible }));
@@ -358,33 +360,34 @@ async function saveAvatarSession(fileEntries) {
     .map((f) => ({ path: f.path, name: f.name, guid: f.guid, blob: f.blob }));
   const parts = serializeAvatarPartSettings();
   // Expires を付けないセッション Cookie（ブラウザを閉じると消える）
-  document.cookie = `${AVATAR_COOKIE}=1; path=/; SameSite=Lax`;
+  if (!isStandalone()) document.cookie = `${AVATAR_COOKIE}=1; path=/; SameSite=Lax`;
   await enqueueAvatarSessionWrite(() =>
-    avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries, parts }, 'current'))
+    avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries, parts }, avatarStorageKey()))
   );
 }
 function persistAvatarPartSettings() {
-  if (!window.indexedDB || !hasSessionCookie()) return Promise.resolve();
+  if (!window.indexedDB || (!isStandalone() && !hasSessionCookie())) return Promise.resolve();
   const parts = serializeAvatarPartSettings();
   return enqueueAvatarSessionWrite(async () => {
-    const saved = await avatarDbRun('readonly', (st) => st.get('current'));
+    const saved = await avatarDbRun('readonly', (st) => st.get(avatarStorageKey()));
     if (!saved) return;
-    await avatarDbRun('readwrite', (st) => st.put({ ...saved, parts }, 'current'));
+    await avatarDbRun('readwrite', (st) => st.put({ ...saved, parts }, avatarStorageKey()));
   });
 }
 function clearAvatarSession() {
-  document.cookie = `${AVATAR_COOKIE}=; path=/; max-age=0`;
-  avatarDbRun('readwrite', (st) => st.delete('current')).catch(() => {});
+  if (!isStandalone()) document.cookie = `${AVATAR_COOKIE}=; path=/; max-age=0`;
+  const key = avatarStorageKey();
+  enqueueAvatarSessionWrite(() => avatarDbRun('readwrite', (st) => st.delete(key))).catch(() => {});
 }
 export async function restoreAvatarSession() {
   try {
     if (!window.indexedDB) return;
-    if (!hasSessionCookie()) {
-      await avatarDbRun('readwrite', (st) => st.delete('current'));
+    if (!isStandalone() && !hasSessionCookie()) {
+      await avatarDbRun('readwrite', (st) => st.delete(avatarStorageKey()));
       return;
     }
-    const saved = await avatarDbRun('readonly', (st) => st.get('current'));
-    if (!saved || !saved.entries || Date.now() - saved.savedAt > AVATAR_MAX_AGE_MS) {
+    const saved = await avatarDbRun('readonly', (st) => st.get(avatarStorageKey()));
+    if (!saved || !saved.entries || (!isStandalone() && Date.now() - saved.savedAt > AVATAR_MAX_AGE_MS)) {
       clearAvatarSession();
       return;
     }
