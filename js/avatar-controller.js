@@ -9,24 +9,31 @@ export class AvatarController {
     this.hands={};this.look=[0,0];
     this.expression=local?null:createExpressionController(collectMorphTargets(root));
   }
+  getPoseContext(action,pose,actionAge){
+    if(this.local)return getLocalPoseContext();
+    const [,crouch,deep,prone]=pose;
+    updateRemoteHandTargets(this.hands,action.hands);
+    const def=resolveSharedEmote(action.id,action.params||{});
+    const t=(action.t||0)+Math.max(0,actionAge);
+    const active=def&&t<def.duration,fade=def?.blendTime||.25;
+    const blend=active?Math.max(0,Math.min(1,t/fade,(def.duration-t)/fade)):0;
+    return {root:this.root,actor:this.actor,rig:this.rig,hands:this.hands,height:this.height,hipY:this.rig?.hipY||.8,crouch,deep,prone,tuck:action.tuck||0,floor:action.floor,emote:{id:active?action.id:null,def:active?def:null,t,blend,params:action.params,prone}};
+  }
   update(dt,{pose,action={},actionAge=0}={}){
-    if(this.local){
-      if(pose){const [sit,,,,walk,run,sprint,phase]=pose;applyBodyPose(phase,walk,run,sprint,sit,dt,getLocalPoseContext());}
-      updateHeadLook(dt);updateExpression(dt);return;
+    if(pose){
+      const context=this.getPoseContext(action,pose,actionAge);
+      const [sit,,,,walk,run,sprint,phase]=pose;
+      if(context.rig){
+        if(!context.local){context.root.position.set(0,0,0);context.root.rotation.set(0,0,0);}
+        applyBodyPose(phase,walk,run,sprint,sit,dt,context);
+      }
+      if(!this.local&&context.rig){
+        for(let i=0;i<2;i++)this.look[i]=THREE.MathUtils.damp(this.look[i],action.look?.[i]||0,12,dt);
+        applyAvatarHeadLook(context.rig,context.actor,context.root,this.look[0],this.look[1],context.prone);
+      }
     }
-    if(this.rig&&pose){
-      const [sit,crouch,deep,prone,walk,run,sprint,phase]=pose;
-      this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);
-      updateRemoteHandTargets(this.hands,action.hands);
-      const def=resolveSharedEmote(action.id,action.params||{}),t=(action.t||0)+Math.max(0,actionAge);
-      const active=def&&t<def.duration;
-      const fade=def?.blendTime||.25;
-      const blend=active?Math.max(0,Math.min(1,t/fade,(def.duration-t)/fade)):0;
-      applyBodyPose(phase,walk,run,sprint,sit,dt,{root:this.root,actor:this.actor,rig:this.rig,hands:this.hands,height:this.height,hipY:this.rig.hipY||.8,crouch,deep,prone,tuck:action.tuck||0,floor:action.floor,emote:{id:active?action.id:null,def:active?def:null,t,blend,params:action.params,prone}});
-      for(let i=0;i<2;i++)this.look[i]=THREE.MathUtils.damp(this.look[i],action.look?.[i]||0,12,dt);
-      applyAvatarHeadLook(this.rig,this.actor,this.root,this.look[0],this.look[1],prone);
-    }
-    this.expression.update(dt,{expression:action.expression,face:action.face||{},blink:action.blink!==false});
+    if(this.local){updateHeadLook(dt);updateExpression(dt);}
+    else this.expression.update(dt,{expression:action.expression,face:action.face||{},blink:action.blink!==false});
   }
 }
 export const localAvatarController=new AvatarController({local:true});
