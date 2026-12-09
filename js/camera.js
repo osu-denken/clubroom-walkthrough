@@ -1,6 +1,6 @@
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar-loader.js';
 import * as THREE from 'three';
-import { corrSouthZ, halfCorrL } from '../structure/layout.js';
+import { corrSouthZ, halfCorrL , emptyRoomX } from '../structure/layout.js';
 import { isInCorridor, isInEmptyRoom, isUsingEntrance, proneBlend } from './movement.js';
 import { currentHipY } from './sitting.js';
 import { firstPersonActionFocus, firstPersonActionFocusWeight, firstPersonHands, proneFloorLift } from './pose.js';
@@ -167,8 +167,8 @@ export function updateWallCutaway(camPos) {
   const belowFloor = camPos.y < 0;
   emptyRoomSurfaces.floor.visible = !belowFloor;
   emptyRoomSurfaces.ceiling.visible = !aboveCeiling;
-  emptyRoomSurfaces.left.visible = camPos.x > 5.18 - halfW;
-  emptyRoomSurfaces.right.visible = camPos.x < 5.18 + halfW;
+  emptyRoomSurfaces.left.visible = camPos.x > emptyRoomX - halfW;
+  emptyRoomSurfaces.right.visible = camPos.x < emptyRoomX + halfW;
   emptyRoomSurfaces.back.visible = camPos.z > worldMinZ;
   emptyRoomSurfaces.front.visible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
   // 視点に近い面だけを外し、反対側の床や天井は残す。
@@ -258,7 +258,7 @@ function updateThirdPersonCamera(headPos) {
 export function updateCamera(dt) {
   // 扉の通過中は、部室と廊下で異なるカメラの可動範囲も滑らかに切り替える
   const corridor = isInCorridor() || isUsingEntrance();
-  roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? 5.18 : 0, 6, dt);
+  roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? emptyRoomX : 0, 6, dt);
   cameraHalfWidth = THREE.MathUtils.damp(cameraHalfWidth, corridor ? halfCorrL : halfW, 6, dt);
   cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
