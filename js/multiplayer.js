@@ -1,4 +1,4 @@
-import { encodeState, decodeState } from './multiplayer-codec.js';
+import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../structure/room.js';
 import { readFurniture, applyFurniture, validateFurniture } from './furniture.js';
 import { SharedLocks } from './multiplayer-locks.js';
@@ -130,7 +130,7 @@ let reconnectTimer=null,reconnectAttempt=0,joinCode=null;
 function scheduleReconnect(){
   if(host||!peer||!joinCode||reconnectTimer)return;
   const p=peer;const delay=Math.min(30000,1000*2**Math.min(reconnectAttempt++,5));say('再接続待機中');
-  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true}));}catch{scheduleReconnect();}}},delay);
+  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true,metadata:{protocol:PROTOCOL_VERSION}}));}catch{scheduleReconnect();}}},delay);
 }
 function leave() {
   uploadQueue.length=0;avatarUploads.clear();receiveAvatars=true;
@@ -148,7 +148,7 @@ function leave() {
   panel.querySelector('[data-count]').textContent='参加者: 0';
   say('未接続');
 }
-function send(c, msg) { if (c.open) { try { c.send(msg.type==='state'?(encodeState(msg)||msg):msg); } catch {} } }
+function send(c, msg) { if (c.open) { try { const payload=msg.type==='state'?encodeState(msg):msg;if(payload)c.send(payload); } catch {} } }
 function broadcast(msg, except) { for (const [id,c] of links) if (id !== except) send(c,msg); }
 function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
@@ -176,6 +176,7 @@ function attach(c) {
   c.on('data',m=>{
     if(m instanceof ArrayBuffer)m=decodeState(m);
     if (!m || typeof m !== 'object') return;
+    if(m.type==='protocol-error'&&!host){leave();say('バージョンが異なります。ページを更新してください。');return;}
     if(sharedLocks.receive(c,m)||stateSync.receive(m,c.peer,c))return;
     if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
@@ -208,7 +209,7 @@ async function start(asHost) {
     const p=asHost?new Peer('den-room-'+roomCode):new Peer(); peer=p;
     p.on('open',id=>{if(peer!==p)return;starting=false;if(asHost){input.value=roomCode;say('招待コードを共有して参加を待つ');}else {say('ルームに接続中');attach(p.connect(joinCode,{reliable:true}));}});
     p.on('call',c=>{if(peer!==p||c.metadata?.kind!=='screen'){c.close();return;} const accept=()=>{if(peer!==p||!members.has(c.peer)||incoming.has(c.peer)){c.close();return;}bindCall(c,incoming);c.answer();}; if(members.has(c.peer))accept();else setTimeout(accept,1200);});
-    p.on('connection',c=>{if(peer!==p||!asHost)c.close();else attach(c);});
+    p.on('connection',c=>{if(peer!==p||!asHost)c.close();else if(c.metadata?.protocol!==PROTOCOL_VERSION){c.on('open',()=>{send(c,{type:'protocol-error',version:PROTOCOL_VERSION});setTimeout(()=>c.close(),500);});}else attach(c);});
     p.on('disconnected',()=>{if(peer!==p)return;if(asHost){try{p.reconnect();}catch{}}else scheduleReconnect();});
     p.on('error',e=>{if(peer!==p)return;if(asHost&&e.type==='unavailable-id'&&starting&&retries++<5){peer=undefined;p.destroy();createPeer();return;}if(!asHost&&!p.destroyed){for(const c of links.values())if(!c.open)c.close();scheduleReconnect();}else {leave();say('接続エラー: '+e.type);}});
     }
