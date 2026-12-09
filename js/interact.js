@@ -1,3 +1,4 @@
+import { openWhiteboard } from './input.js';
 import INSPECTABLES from '../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
@@ -337,10 +338,10 @@ const actionTargets = [
   ...inspectables.map((it) => ({
     target: it,
     margin: 0.15,
-    verb: '調べる',
+    verb: it.title === 'ホワイトボード' ? '編集する' : '調べる',
     opensUi: true,
     name: it.title,
-    run: () => (inspecting === it ? hideInspect() : showInspect(it))
+    run: () => it.title === 'ホワイトボード' ? openWhiteboard() : (inspecting === it ? hideInspect() : showInspect(it))
   }))
 ];
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
