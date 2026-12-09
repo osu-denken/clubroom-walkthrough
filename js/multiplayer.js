@@ -1,3 +1,4 @@
+import { StateSync } from './multiplayer-sync.js';
 import { currentAvatarRoot } from '../avatar-loader.js';
 import { AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES } from './multiplayer-avatar.js';
 import * as THREE from 'three';
@@ -6,12 +7,12 @@ import { fanOn, toggleFan } from '../structure/room.js';
 
 let peer, host = false, elapsed = 0, offerElapsed=0;
 const links = new Map(), remotes = new Map();
-const equipmentKeys=['light7','light8','light9','fan'];
-const equipmentState=()=>({light7:emptyLightsOn(7),light8:roomLightsOn,light9:emptyLightsOn(9),fan:fanOn});
-let equipmentBaseline=null;
-function applyEquipment(key,value){if(!equipmentKeys.includes(key)||typeof value!=='boolean')return;if(equipmentState()[key]!==value){if(key==='fan')toggleFan();else if(key==='light8')toggleRoomLights();else toggleEmptyLights(Number(key.slice(-1)));}equipmentBaseline=equipmentState();}
-function syncEquipment(){if(!peer?.open||!Array.from(links.values()).some(c=>c.open))return;const now=equipmentState();if(equipmentBaseline)for(const key of equipmentKeys)if(now[key]!==equipmentBaseline[key])broadcast({type:host?'equipment-state':'equipment-request',key,value:now[key]});equipmentBaseline=now;}
-function sendEquipment(c){const state=equipmentState();for(const key of equipmentKeys)send(c,{type:'equipment-state',key,value:state[key]});}
+const stateSync=new StateSync({broadcast,send,isHost:()=>host,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
+const booleanField=(read,toggle)=>({read,apply:value=>{if(read()!==value)toggle();},validate:value=>typeof value==='boolean'});
+stateSync.register('room.7.light',booleanField(()=>emptyLightsOn(7),()=>toggleEmptyLights(7)));
+stateSync.register('room.8.light',booleanField(()=>roomLightsOn,toggleRoomLights));
+stateSync.register('room.9.light',booleanField(()=>emptyLightsOn(9),()=>toggleEmptyLights(9)));
+stateSync.register('room.8.fan',booleanField(()=>fanOn,toggleFan));
 const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
 let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
 const transfers=new Map(), CHUNK=48*1024;
@@ -73,7 +74,7 @@ function remove(id) {
 }
 function leave() {
   const old = peer; peer = undefined;
-  equipmentBaseline=null;
+  stateSync.reset();
   avatarGeneration++; localAvatar=null; approvedRoot=null; observedRoot=currentAvatarRoot; panel.querySelector('[data-avatar]').value='local'; for(const id of offers.keys())releaseAvatar(id);
   shareScreen(null);
   for(const id of incoming.keys())closeMedia(incoming,id);
@@ -105,11 +106,10 @@ function attach(c) {
   if (links.size >= (host ? 7 : 1) || links.has(c.peer)) { c.close(); return; }
   links.set(c.peer,c);
   let last=0;
-  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();sendEquipment(c);} equipmentBaseline=equipmentState(); announceAvatar();});
+  c.on('open',()=>{say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if (!m || typeof m !== 'object') return;
-    if(m.type==='equipment-request'&&host){if(equipmentKeys.includes(m.key)&&typeof m.value==='boolean'){applyEquipment(m.key,m.value);broadcast({type:'equipment-state',key:m.key,value:m.value});}return;}
-    if(m.type==='equipment-state'&&!host){applyEquipment(m.key,m.value);return;}
+    if(stateSync.receive(m))return;
     if(m.type?.startsWith?.('avatar-')) { handleAvatar(c,m).catch(()=>{}); return; }
     if(m.type==='members' && !host && Array.isArray(m.ids)){updateMembers(m.ids);return;}
     if(m.type==='display'){const url=safeUrl(m.url);if(!url)return;if(host)broadcast({type:'display',url},c.peer);window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:url}));return;}
@@ -139,7 +139,7 @@ panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
-  syncEquipment();
+  stateSync.tick();
   if(observedRoot!==currentAvatarRoot){observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
   for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
