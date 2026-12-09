@@ -56,13 +56,17 @@ async function sendAvatarChunks(to,a,payload,job){
   const bytes=new Uint8Array(payload.bytes),base={id:peer.id,to,hash:a.hash};
   const active=()=>c.open&&localAvatar===a&&avatarUploads.get(to)===job&&members.has(to);
   if(!active())return;
-  send(c,{...base,type:'avatar-begin',size:bytes.length,iv:payload.iv,key:payload.key});
+  if(!send(c,{...base,type:'avatar-begin',size:bytes.length,iv:payload.iv,key:payload.key}))throw Error('転送開始失敗');
   let lastProgress=0;
   for(let offset=0;offset<bytes.length;offset+=CHUNK){
-    while(active()&&c.bufferSize>32)await new Promise(r=>setTimeout(r,30));
+    const deadline=performance.now()+30000;
+    while(active()&&(c.bufferSize>8||(c.dataChannel?.bufferedAmount||0)>512*1024)){
+      if(performance.now()>deadline)throw Error('送信バッファが30秒間解放されませんでした');
+      await new Promise(r=>setTimeout(r,30));
+    }
     if(!active())return;
     const chunk=bytes.slice(offset,offset+CHUNK);
-    send(c,{...base,type:'avatar-chunk',offset,bytes:chunk.buffer});
+    if(!send(c,{...base,type:'avatar-chunk',offset,bytes:chunk.buffer}))throw Error('チャンク送信失敗');
     if(offset%(CHUNK*8)===0)await new Promise(resolve=>setTimeout(resolve,0));
     const now=performance.now();
     if(now-lastProgress>250||offset+chunk.length===bytes.length){lastProgress=now;avatarProgress('送信中: '+Math.floor((offset+chunk.length)/bytes.length*100)+'%');}
@@ -154,12 +158,12 @@ function leave() {
   panel.querySelector('[data-count]').textContent='参加者: 0';
   say('未接続');
 }
-function send(c, msg) { if (c.open) { try { const payload=msg.type==='state'?encodeState(msg):msg;if(payload)c.send(payload); } catch {} } }
+function send(c,msg){if(!c?.open)return false;try{const payload=msg.type==='state'?encodeState(msg):msg;if(!payload)return false;c.send(payload);return true;}catch(error){console.warn('Multiplayer send failed',error);return false;}}
 function broadcast(msg, except) {
   let payload=msg.type==='state'?encodeState(msg):msg;
   if(!payload&&msg.type==='state')payload=encodeState({...msg,animation:null,full:false});
   if(!payload)return;
-  for(const [id,c] of links)if(id!==except&&c.open){try{c.send(payload);}catch(error){console.debug('Multiplayer send failed',error);}}
+  for(const [id,c] of links)if(id!==except&&c.open){if(msg.type==='state'&&(c.bufferSize>8||(c.dataChannel?.bufferedAmount||0)>512*1024))continue;try{c.send(payload);}catch(error){console.debug('Multiplayer send failed',error);}}
 }
 function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
@@ -183,7 +187,7 @@ function attach(c) {
   links.set(c.peer,c);
   let last=0;const sequences=new Map();
   const connectTimeout=setTimeout(()=>{if(!c.open)c.close();},12000);
-  c.on('open',()=>{if(links.get(c.peer)!==c){c.close();return;}clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;resetAnimation();say('接続中: '+links.size+' 接続');if(host){publishMembers();stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
+  c.on('open',()=>{if(links.get(c.peer)!==c){c.close();return;}clearTimeout(connectTimeout);clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempt=0;resetAnimation();say('接続中: '+links.size+' 接続');if(host){publishMembers();for(const [id,o] of offers)if(id!==c.peer)send(c,{type:'avatar-offer',id,...o});stateSync.initial(c);sharedLocks.initial(c);} stateSync.snapshot(); announceAvatar();});
   c.on('data',m=>{
     if(links.get(c.peer)!==c)return;
     if(ArrayBuffer.isView(m))m=m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength);
