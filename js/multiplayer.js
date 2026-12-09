@@ -26,6 +26,11 @@ const links = new Map(), remotes = new Map();
 export const sharedLocks=new SharedLocks({broadcast,sendHost:m=>broadcast(m),isHost:()=>host,self:()=>peer?.open?peer.id:null});
 const stateSync=new StateSync({broadcast,send,isHost:()=>host,authorize:(key,sender)=>(key==='room.8.pc'||key.startsWith('furniture.'))?sharedLocks.owner(key)===sender:!sharedLocks.owner(key)||sharedLocks.owner(key)===sender,isConnected:()=>!!peer?.open&&Array.from(links.values()).some(c=>c.open)});
 const booleanField=(read,toggle)=>({read,apply:value=>{if(read()!==value)toggle();},validate:value=>typeof value==='boolean'});
+const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
+let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
+let syncInitialized=false;
+export function initMultiplayer(){
+  if(syncInitialized)return;
 stateSync.register('room.7.light',booleanField(()=>emptyLightsOn(7),()=>toggleEmptyLights(7)));
 for(const id of movableFurniture.keys())stateSync.register('furniture.'+id,{read:()=>readFurniture(id),apply:v=>applyFurniture(id,v),validate:v=>validateFurniture(id,v),equal:(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,i)=>x===b[i])});
 stateSync.register('room.8.light',booleanField(()=>roomLightsOn,toggleRoomLights));
@@ -34,11 +39,11 @@ stateSync.register('room.8.fan',booleanField(()=>fanOn,toggleFan));
 stateSync.register('room.8.rack',{read:()=>!!rackDoor.userData.open,apply:applyRemoteRack,validate:v=>typeof v==='boolean'});
 for(const n of [7,8,9])stateSync.register('room.'+n+'.door',{read:()=>readEntranceOpen(n),apply:v=>applyRemoteEntrance(n,v),validate:v=>typeof v==='boolean'});
 stateSync.register('room.8.whiteboard',{read:readWhiteboard,apply:applyWhiteboard,validate:value=>typeof value==='string'&&value.length<=524288&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)});
-const pool=new AvatarPool(), avatarRefs=new Map(), offers=new Map(), pending=new Map();
-let localAvatar=null, avatarGeneration=0, approvedRoot=null, observedRoot=null;
 stateSync.register('room.8.display',{read:()=>sharedDisplay,apply:value=>{sharedDisplay=value;if(value)window.dispatchEvent(new CustomEvent('multiplayer-display',{detail:value}));},validate:v=>v===null||safeUrl(v)===v});
 stateSync.register('room.8.items',{read:readSharedItems,apply:applySharedItems,validate:validateSharedItems});
 stateSync.register('room.8.pc',{read:()=>pcBuild.readSharedState(),apply:v=>pcBuild.applySharedState(v),validate:v=>{try{if(typeof v!=='string'||v.length>4096)return false;const s=JSON.parse(v);return Array.isArray(s.parts)&&s.parts.length<=pcBuild.partIds.length&&new Set(s.parts).size===s.parts.length&&s.parts.every(id=>pcBuild.partIds.includes(id))&&typeof s.powered==='boolean';}catch{return false;}}});
+  syncInitialized=true;
+}
 const transfers=new Map(), CHUNK=16*1024, MAX_RECEIVING_BYTES=256*1024*1024;
 let receiveAvatars=true;
 function avatarProgress(message){panel.querySelector('[data-avatar-progress]').textContent=message;}
@@ -241,6 +246,7 @@ panel.querySelector('[data-host]').onclick=()=>start(true);
 panel.querySelector('[data-join]').onclick=()=>start(false);
 panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
+  initMultiplayer();
   try{sharedLocks.tick();stateSync.tick();}catch(error){console.warn('Shared state update failed',error);}
   if(observedRoot!==currentAvatarRoot){for(const [id,ref] of avatarRefs){if(ref.localSource){ref.release();avatarRefs.delete(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}}observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
   for(const r of remotes.values()){
@@ -260,7 +266,8 @@ export function updateMultiplayer(dt) {
     const r=remotes.get(id);if(!r)continue;
     const a=r.action||{},actor=ref.actor||ref.root;
     actor.position.copy(r.mesh.position);actor.position.y-=.72;actor.rotation.y=r.mesh.rotation.y;
-    ref.controller.update(dt,{pose:r.renderPose,action:a,actionAge:Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000)});
+    try{ref.controller.update(dt,{pose:r.renderPose,action:a,actionAge:Math.max(0,(performance.now()-(r.actionAt||performance.now()))/1000)});}
+    catch(error){console.warn('Remote avatar update failed',error);releaseAvatar(id);r.mesh.visible=true;}
   }
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
