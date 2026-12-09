@@ -564,10 +564,18 @@ function furnitureToolbarButton(label, run) {
   document.querySelector('.toolbar').append(button);
   return button;
 }
-const carryButton = furnitureToolbarButton('家具を持つ', () => {
+export function toggleFurnitureCarry() {
+  if (uiModal || pcSelectionOpen || photoMode) return;
+  if (getFurnitureCarry()) {
+    void placeCarriedFurniture();
+    return;
+  }
   const f = nearestMovable();
   if (f) void beginFurnitureCarry(f.id);
-});
+}
+const carryButton = furnitureToolbarButton('家具を持つ', toggleFurnitureCarry);
+carryButton.dataset.shortcut = 'carry';
+carryButton.dataset.shortcutLabel = '家具を持つ・置く';
 const carryControls = [
   furnitureToolbarButton('左回転', () => rotateCarriedFurniture(-Math.PI / 12)),
   furnitureToolbarButton('右回転', () => rotateCarriedFurniture(Math.PI / 12)),
