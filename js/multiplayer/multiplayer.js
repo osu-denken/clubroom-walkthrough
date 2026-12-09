@@ -1420,18 +1420,37 @@ function attachAvatarRef(id, hash, ref) {
   });
   ref.hiddenParts = '';
   // 衣装テクスチャの切り替え候補（共有時に data URL で入れた物）
+  // 同じモデルを使用する参加者どうしでマテリアルを共有しているため、切り替える物だけ参加者ごとに複製する
   ref.clothTargets = new Map();
-  ref.root.traverse((o) => {
-    if (!o.isMesh) return;
-    for (const m of [].concat(o.material)) {
-      const index = m?.userData?.sharedClothVariant;
-      const images = m?.userData?.sharedClothImages;
-      if (!Number.isInteger(index) || !Array.isArray(images)) continue;
-      if (!images.every((u) => typeof u === 'string' && SAFE_IMAGE_URL.test(u))) continue;
+  const ownMaterials = new Map();
+  const own = (m) => {
+    const index = m?.userData?.sharedClothVariant;
+    const images = m?.userData?.sharedClothImages;
+    if (!Number.isInteger(index) || !Array.isArray(images) || images.length > 16) return m;
+    if (!images.every((u) => typeof u === 'string' && SAFE_IMAGE_URL.test(u))) return m;
+    if (!ownMaterials.has(m)) {
+      const copy = m.clone();
+      if (copy.isMToonMaterial && typeof copy.update === 'function') ref.animatedMaterials?.add(copy);
+      ownMaterials.set(m, copy);
       if (!ref.clothTargets.has(index)) ref.clothTargets.set(index, { materials: new Set(), images, textures: [] });
-      ref.clothTargets.get(index).materials.add(m);
+      ref.clothTargets.get(index).materials.add(copy);
     }
+    return ownMaterials.get(m);
+  };
+  ref.root.traverse((o) => {
+    if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
   });
+  ref.clothMaterials = [...ownMaterials.values()];
+  if (ref.clothMaterials.length) {
+    const release = ref.release;
+    ref.release = () => {
+      for (const texture of ref.clothTextures || []) texture.dispose();
+      for (const material of ref.clothMaterials) material.dispose();
+      ref.clothMaterials = [];
+      ref.clothTextures = null;
+      return release.call(ref);
+    };
+  }
   ref.clothKey = '';
   ref.controller = new AvatarController({
     root: ref.root,
