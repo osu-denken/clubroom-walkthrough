@@ -182,7 +182,8 @@ export function updateMultiplayer(dt) {
 // Names plus occurrence index preserve duplicate bone names in a model.
 function animationNodes(root){
   const nodes=new Map(),counts=new Map();
-  root?.traverse(o=>{if(!o.isBone&&!o.morphTargetInfluences)return;const name=(o.isBone?'b:':'m:')+o.name;const n=counts.get(name)||0;counts.set(name,n+1);nodes.set(name+':'+n,o);});
+  root?.traverse(o=>{if(!o.isBone&&!o.morphTargetInfluences)return;const name=(o.isBone?'b:':'m:')+o.name;const n=counts.get(name)||0;counts.set(name,n+1);let id=2166136261;for(const ch of name+':'+n){id=Math.imul(id^ch.codePointAt(0),16777619);}id>>>=0;if(nodes.has(id)){nodes.set(id,null);}else nodes.set(id,o);});
+  for(const [id,node] of nodes)if(!node)nodes.delete(id);
   return nodes;
 }
 let animationRoot=null, animationMap=null;
@@ -200,14 +201,14 @@ function readAnimation(){
   const result=[];
   if(animationRoot!==currentAvatarRoot){animationRoot=currentAvatarRoot;animationMap=animationNodes(currentAvatarRoot);}
   for(const [key,o] of animationMap){
-    if(key.length>160||result.length>=256)continue;
+    if(result.length>=256)continue;
     const values=o.isBone?o.quaternion.toArray():o.morphTargetInfluences.slice(0,64);
     if(values.every(Number.isFinite))result.push([key,values.map(v=>Math.round(v*1000)/1000)]);
   }
   return result;
 }
 function validAnimation(value){
-  return Array.isArray(value)&&value.length<=256&&value.every(e=>Array.isArray(e)&&e.length===2&&typeof e[0]==='string'&&e[0].length<=160&&Array.isArray(e[1])&&e[1].length<=64&&e[1].every(v=>Number.isFinite(v)&&Math.abs(v)<=1.001));
+  return Array.isArray(value)&&value.length<=256&&value.every(e=>Array.isArray(e)&&e.length===2&&Number.isInteger(e[0])&&e[0]>=0&&e[0]<=0xffffffff&&Array.isArray(e[1])&&e[1].length<=64&&e[1].every(v=>Number.isFinite(v)&&Math.abs(v)<=1.001));
 }
 function applyAnimation(ref,values,dt){
   if(!values)return;
