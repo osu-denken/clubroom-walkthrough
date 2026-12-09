@@ -129,10 +129,13 @@ function remove(id) {
   remotes.delete(id);
 }
 let reconnectTimer=null,reconnectAttempt=0,joinCode=null;
+function connectToHost(p){
+  return p.connect(joinCode,{reliable:true,metadata:{protocol:PROTOCOL_VERSION}});
+}
 function scheduleReconnect(){
   if(host||!peer||!joinCode||reconnectTimer)return;
   const p=peer;const delay=Math.min(30000,1000*2**Math.min(reconnectAttempt++,5));say('再接続待機中');
-  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(p.connect(joinCode,{reliable:true,metadata:{protocol:PROTOCOL_VERSION}}));}catch{scheduleReconnect();}}},delay);
+  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(peer!==p||host)return;if(p.destroyed){say('再参加が必要です');return;}if(p.disconnected){try{p.reconnect();}catch{}scheduleReconnect();return;}if(!p.open){scheduleReconnect();return;}if(!links.size){try{attach(connectToHost(p));}catch{scheduleReconnect();}}},delay);
 }
 function leave() {
   uploadQueue.length=0;avatarUploads.clear();receiveAvatars=true;
@@ -214,7 +217,7 @@ async function start(asHost) {
     const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const roomCode=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');
     const p=asHost?new Peer('den-room-'+roomCode):new Peer(); peer=p;
-    p.on('open',id=>{if(peer!==p)return;starting=false;if(asHost){input.value=roomCode;say('招待コードを共有して参加を待つ');}else {say('ルームに接続中');attach(p.connect(joinCode,{reliable:true}));}});
+    p.on('open',id=>{if(peer!==p)return;starting=false;if(asHost){input.value=roomCode;say('招待コードを共有して参加を待つ');}else {say('ルームに接続中');attach(connectToHost(p));}});
     p.on('call',c=>{if(peer!==p||c.metadata?.kind!=='screen'){c.close();return;} const accept=()=>{if(peer!==p||!members.has(c.peer)||incoming.has(c.peer)){c.close();return;}bindCall(c,incoming);c.answer();}; if(members.has(c.peer))accept();else setTimeout(accept,1200);});
     p.on('connection',c=>{if(peer!==p||!asHost)c.close();else if(c.metadata?.protocol!==PROTOCOL_VERSION){c.on('open',()=>{send(c,{type:'protocol-error',version:PROTOCOL_VERSION});setTimeout(()=>c.close(),500);});}else attach(c);});
     p.on('disconnected',()=>{if(peer!==p)return;if(asHost){try{p.reconnect();}catch{}}else scheduleReconnect();});
