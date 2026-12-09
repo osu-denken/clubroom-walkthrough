@@ -163,7 +163,6 @@ function leave() {
 function send(c,msg){if(!c?.open)return false;try{const payload=msg.type==='state'?encodeState(msg):msg;if(!payload)return false;c.send(payload);return true;}catch(error){console.warn('Multiplayer send failed',error);return false;}}
 function broadcast(msg, except) {
   let payload=msg.type==='state'?encodeState(msg):msg;
-  if(!payload&&msg.type==='state')payload=encodeState({...msg,animation:null,full:false});
   if(!payload)return;
   for(const [id,c] of links)if(id!==except&&c.open){if(msg.type==='state'&&(c.bufferSize>8||(c.dataChannel?.bufferedAmount||0)>512*1024))continue;try{c.send(payload);}catch(error){console.debug('Multiplayer send failed',error);}}
 }
@@ -205,7 +204,7 @@ function attach(c) {
       const sender=host?c.peer:m.id;if(typeof sender!=='string'||(!host&&!members.has(sender))||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return;
       const prev=sequences.get(sender);if(prev!==undefined&&((m.seq-prev)>>>0)>=0x80000000)return;if(prev===m.seq)return;sequences.set(sender,m.seq);
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.action); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,action:remotes.get(c.peer)?.action,animation:null,full:false},c.peer); }
+      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.action); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,action:remotes.get(c.peer)?.action},c.peer); }
       else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.action);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
@@ -277,7 +276,7 @@ export function updateMultiplayer(dt) {
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
   const pose=[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend].map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0);pose.push(Number.isFinite(walkCycle)?walkCycle%(2*Math.PI):0);
-  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,action:{id:emoteState.id,t:emoteState.t,blend:emoteState.blend,floor:!!sitState.seat?.floor,tuck:jumpTuck(),expression:getActiveExpression(),look:Object.values(getHeadLookState()).map(v=>Math.round(v*1000)/1000),hands:getHandTrackingState(),face:Object.fromEntries(Object.entries(getFaceTrackingState()).slice(0,16).map(([k,v])=>[k,Math.round(v*100)/100]))},animation:null,full:false,hash:localAvatar?.hash};
+  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,action:{id:emoteState.id,t:emoteState.t,blend:emoteState.blend,floor:!!sitState.seat?.floor,tuck:jumpTuck(),expression:getActiveExpression(),look:Object.values(getHeadLookState()).map(v=>Math.round(v*1000)/1000),hands:getHandTrackingState(),face:Object.fromEntries(Object.entries(getFaceTrackingState()).slice(0,16).map(([k,v])=>[k,Math.round(v*100)/100]))}};
   broadcast(state);
 }
 
