@@ -70,10 +70,11 @@ try{
   });
   assert.deepEqual(weightsResult,{HairA:{weight:.15,color:[.18,.4,.7],toneMapped:false,culled:false},HairB:{weight:.85,color:[.18,.4,.7],toneMapped:false,culled:false}});
   const archiveResult=await page.evaluate(async()=>{
-    const {readZipEntries,readUnityPackage}=await import('/js/avatar-archive.js');
+    const {readZipEntries,readUnityPackage,archiveProfile}=await import('/js/avatar-archive.js');
     const fflate=window.fflate,enc=new TextEncoder();
-    const content=new Uint8Array(300000);
-    for(let i=0;i<content.length;i++)content[i]=(i*17)%251;
+    const content=new Uint8Array(1300000);
+    let seed=12345;
+    for(let i=0;i<content.length;i++){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;content[i]=seed&255;}
     const guid='1234567890abcdef1234567890abcdef';
     const tarEntry=(name,bytes)=>{
       const header=new Uint8Array(512);
@@ -82,12 +83,25 @@ try{
     };
     const tar=new Uint8Array(await new Blob([...tarEntry(guid+'/asset',content),...tarEntry(guid+'/pathname',enc.encode('Assets/test.fbx')),...tarEntry(guid+'/asset.meta',enc.encode('meta')),new Uint8Array(1024)]).arrayBuffer());
     const zip=new Blob([fflate.zipSync({'test.unitypackage':fflate.gzipSync(tar),'ignored.txt':enc.encode('ignored')})]);
-    let entries=[];
-    await readZipEntries(zip,name=>name.endsWith('.unitypackage'),async(name,blob)=>{entries=await readUnityPackage(blob,path=>path.endsWith('.fbx'),fflate);},fflate);
-    const bytes=new Uint8Array(await entries[0].blob.arrayBuffer());
-    return {names:entries.map(e=>e.name),equal:bytes.length===content.length&&bytes.every((v,i)=>v===content[i]),meta:await entries[1].blob.text()};
+    const results={};
+    for(const profile of ['compact','fast']){
+      let entries=[];
+      await readZipEntries(zip,name=>name.endsWith('.unitypackage'),async(name,blob)=>{
+        entries=await readUnityPackage(blob,path=>path.endsWith('.fbx'),fflate,()=>{},profile);
+      },fflate,()=>{},profile);
+      const bytes=new Uint8Array(await entries[0].blob.arrayBuffer());
+      results[profile]={names:entries.map(e=>e.name),equal:bytes.length===content.length&&bytes.every((v,i)=>v===content[i]),meta:await entries[1].blob.text()};
+    }
+    results.devices=[
+      archiveProfile({userAgent:'iPhone'}),
+      archiveProfile({userAgent:'Android',deviceMemory:8}),
+      archiveProfile({userAgent:'Android',deviceMemory:2}),
+      archiveProfile({platform:'MacIntel',maxTouchPoints:5})
+    ];
+    return results;
   });
-  assert.deepEqual(archiveResult,{names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'});
+  const expectedArchive={names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'};
+  assert.deepEqual(archiveResult,{compact:expectedArchive,fast:expectedArchive,devices:['compact','fast','compact','compact']});
   const emoteResult=await page.evaluate(async()=>{
     const {EMOTES,isSharedEmote,resolveSharedEmote}=await import('/js/pose.js');
     return {menu:Object.keys(EMOTES),labels:Object.values(EMOTES).every(e=>typeof e.label==='string'&&typeof e.icon==='string'),internal:['swing','inspect','pickup'].every(id=>isSharedEmote(id)&&!!resolveSharedEmote(id)),unknown:isSharedEmote('undefined')};
