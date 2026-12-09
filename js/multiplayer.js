@@ -272,3 +272,5 @@ async function handleAvatar(c,m){
     try{const bytes=o.mode==='private'?await decryptAvatar({bytes:t.bytes.buffer,iv:t.iv,key:t.key}):t.bytes.buffer;await installAvatar(m.id,m.hash,bytes);}catch{pending.delete(m.id);}
   }
 }
+
+window.addEventListener('multiplayer-flush-state',()=>stateSync.tick());
