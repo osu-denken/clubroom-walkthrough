@@ -641,7 +641,7 @@ function twistToPalm(lower, hand, palmLocal, dir, weight,actor=playerGroup) {
 }
 function applyEmoteAim(rig,emote=emoteState,actor=playerGroup,remote=false) {
   if (!emote.def || !emote.def.aim) return;
-  const pose = emote.def.aim(emote.t,remote?{rig,actor,params:emote.params}:null);
+  const pose = emote.def.aim(emote.t,remote?{rig,actor,params:emote.params,prone:emote.prone}:null);
   const w = emote.blend * (pose.weight ?? 1);
   const firstChild = (entry) => entry && entry.bone.children.find((c) => c.isBone || c.type === 'Object3D' || c.isMesh);
   [
@@ -796,6 +796,33 @@ export function updateRemoteHandTargets(states,input){for(const side of trackedH
 
 EMOTES.swing=swingPose;
 EMOTES.inspect={duration:1.6,aim:()=>({}),body:t=>({lean:10*Math.sin(Math.min(1,t/1.6)*Math.PI)})};
-export function pickupEmote(params={}){const low=params.low||0;return {duration:1.5,allowProne:true,showHands:true,body:()=>({lean:THREE.MathUtils.lerp(10,40,low),crouch:.55*low}),grip:t=>THREE.MathUtils.smoothstep(t,.4,.57),aim(t){const pull=THREE.MathUtils.smoothstep(t,.55,.95),reach=params.target||[0,-.5,1];const mix=(a,b)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],pull));return {rightUpper:mix(reach,[-.25,-.75,.35]),rightLower:mix(reach,[.45,.55,.7]),rightPalm:mix([0,-1,.2],[.6,0,-.4])};}};}
+export function pickupEmote(params={}){
+  const low=params.low||0,position=Array.isArray(params.position)?new THREE.Vector3(...params.position):null;
+  const target=new THREE.Vector3(),rotation=new THREE.Quaternion();
+  const mix=(a,b,k)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],k));
+  return {
+    duration:1.5,allowProne:true,showHands:true,
+    face:position?{x:position.x,z:position.z}:null,
+    viewTarget:()=>position,
+    viewWeight:t=>1-THREE.MathUtils.smoothstep(t,.45,.78),
+    body:()=>({lean:THREE.MathUtils.lerp(10,40,low),crouch:.55*low}),
+    grip:t=>THREE.MathUtils.smoothstep(t,.4,.57),
+    aim(t,context=null){
+      const pull=THREE.MathUtils.smoothstep(t,.55,.95),rightPalm=mix([0,-1,.2],[.6,0,-.4],pull);
+      const rig=context?.rig||riggedBones||defaultAvatarParts,actor=context?.actor||playerGroup;
+      if(position&&!context&&viewMode===VIEW.FIRST)return {rightTarget:foregroundHandTarget(target,'right').lerp(position,1-pull),rightPalm};
+      if(position&&(context?context.prone>0.01:proneBlend>0.01)){
+        if(!rig?.rightHand)return {rightTarget:position,rightPalm};
+        return {rightTarget:rig.rightHand.getWorldPosition(target).lerp(position,1-pull),rightPalm};
+      }
+      let reach=params.target||[0,-.5,1];
+      if(position&&rig?.rightUpperArm&&t<.45){
+        rig.rightUpperArm.bone.getWorldPosition(target);target.subVectors(position,target);
+        actor.getWorldQuaternion(rotation).invert();reach=target.applyQuaternion(rotation).toArray();
+      }
+      return {rightUpper:mix(reach,[-.25,-.75,.35],pull),rightLower:mix(reach,[.45,.55,.7],pull),rightPalm};
+    }
+  };
+}
 EMOTES.pickup=pickupEmote();
 export function resolveSharedEmote(id,params){return id==='pickup'?pickupEmote(params):Object.hasOwn(EMOTES,id)?EMOTES[id]:null;}
