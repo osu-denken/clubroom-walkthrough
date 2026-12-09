@@ -438,7 +438,7 @@ export function startSwing() {
   swingFacing.pitch = face?.pitch ?? 0;
   playEmote('swing', swingPose,{facing:[swingFacing.yaw,swingFacing.pitch]});
 }
-export function playEmote(id, def = EMOTES[id], params=null) {
+export function playEmote(id, def = resolveSharedEmote(id), params=null) {
   emoteState.params=params;
   emoteState.id = id;
   emoteState.def = def;
@@ -800,8 +800,10 @@ export function applyAvatarHeadLook(rig,actor,root,yaw,pitch,prone=0){
 export function getHandTrackingState(){return Object.fromEntries(trackedHandSides.filter(side=>trackedHands[side].targetWeight>0).map(side=>{const h=trackedHands[side];return [side,[h.targetX,h.targetY,h.targetZ].map(v=>Math.round(v*1000)/1000)];}));}
 export function updateRemoteHandTargets(states,input){for(const side of trackedHandSides){const h=input?.[side];const state=states[side]??=( {weight:0,x:.5,y:.7,z:0,targetX:.5,targetY:.7,targetZ:0});state.targetWeight=h?1:0;if(h)[state.targetX,state.targetY,state.targetZ]=h;}}
 
-EMOTES.swing=swingPose;
-EMOTES.inspect={duration:1.6,aim:()=>({}),body:t=>({lean:10*Math.sin(Math.min(1,t/1.6)*Math.PI)})};
+const INTERNAL_ACTIONS={
+  swing:swingPose,
+  inspect:{duration:1.6,aim:()=>({}),body:t=>({lean:10*Math.sin(Math.min(1,t/1.6)*Math.PI)})}
+};
 export function pickupEmote(params={}){
   const low=params.low||0,position=Array.isArray(params.position)?new THREE.Vector3(...params.position):null;
   const target=new THREE.Vector3(),rotation=new THREE.Quaternion();
@@ -830,5 +832,10 @@ export function pickupEmote(params={}){
     }
   };
 }
-EMOTES.pickup=pickupEmote();
-export function resolveSharedEmote(id,params){return id==='pickup'?pickupEmote(params):Object.hasOwn(EMOTES,id)?EMOTES[id]:null;}
+// Internal interactions are synchronized but are not selectable emotes.
+export function isSharedEmote(id){return id==='pickup'||Object.hasOwn(INTERNAL_ACTIONS,id)||Object.hasOwn(EMOTES,id);}
+export function resolveSharedEmote(id,params){
+  if(id==='pickup')return pickupEmote(params??{});
+  if(Object.hasOwn(INTERNAL_ACTIONS,id))return INTERNAL_ACTIONS[id];
+  return Object.hasOwn(EMOTES,id)?EMOTES[id]:null;
+}
