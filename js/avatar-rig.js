@@ -44,3 +44,37 @@ export function createSharedVrmRig(root){
   humanoid.update();
   return {rig,humanoid};
 }
+
+const POSE_JOINTS=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head'];
+export function readSharedPoseRig(root){
+  let data=null;
+  const bones=new Map(),duplicate=new Set();
+  root.traverse(node=>{
+    if(node.userData.sharedPoseRig?.version===1)data=node.userData.sharedPoseRig;
+    const id=node.userData.sharedPoseBoneId;
+    if(!node.isBone||!Number.isInteger(id)||id<1||id>10000)return;
+    if(bones.has(id))duplicate.add(id);else bones.set(id,node);
+  });
+  if(!data)return null;
+  for(const id of duplicate)bones.delete(id);
+  const vec=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
+  const direction=v=>vec(v,3)?new THREE.Vector3().fromArray(v).normalize():null;
+  const joint=(value,axisRequired=true)=>{
+    const bone=bones.get(value?.id);
+    if(!bone||!vec(value.base,4)||!value.base.some(v=>v!==0))return null;
+    const axis=direction(value.axis);
+    if(axisRequired&&(!axis||axis.lengthSq()<.5))return null;
+    return {bone,baseQuat:new THREE.Quaternion().fromArray(value.base).normalize(),axis,thumb:value.thumb===true,index:value.index===true};
+  };
+  const rig={};
+  for(const key of POSE_JOINTS)rig[key]=joint(data.joints?.[key],key!=='head'&&key!=='neck');
+  rig.leftHand=bones.get(data.leftHand)||null;
+  rig.rightHand=bones.get(data.rightHand)||null;
+  rig.leftPalm=direction(data.leftPalm);
+  rig.rightPalm=direction(data.rightPalm);
+  rig.rightFingers=Array.isArray(data.rightFingers)?data.rightFingers.slice(0,128).map(v=>joint(v)).filter(Boolean):[];
+  rig.hipY=Number.isFinite(data.hipY)?Math.max(0,Math.min(3,data.hipY)):.8;
+  // Avoid silently selecting another same-named head if metadata is incomplete.
+  if(data.joints?.head&&!rig.head)console.warn('Shared head bone missing from exported skin');
+  return rig;
+}
