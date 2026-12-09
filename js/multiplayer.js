@@ -7,13 +7,13 @@ import { readSharedItems, validateSharedItems, applySharedItems, setUiModal, uiM
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend } from './movement.js';
-import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState } from './pose.js';
+import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, applyBodyPose } from './pose.js';
 import { getActiveExpression } from '../avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
 import { rackDoor } from '../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from './input.js';
 import { StateSync } from './multiplayer-sync.js';
-import { currentAvatarRoot, avatarSourceIdentity } from '../avatar-loader.js';
+import { currentAvatarRoot, avatarSourceIdentity, riggedBones, defaultAvatarParts } from '../avatar-loader.js';
 import { borrowLocalAvatar, AvatarPool, encodeAvatar, encryptAvatar, decryptAvatar, MAX_AVATAR_BYTES, AVATAR_MEMORY_BUDGET } from './multiplayer-avatar.js';
 import * as THREE from 'three';
 import { scene, playerGroup, roomLightsOn, emptyLightsOn, toggleRoomLights, toggleEmptyLights } from './scene.js';
@@ -172,7 +172,7 @@ function valid(p) {
   return Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) &&
     Math.abs(p[0]) <= 12 && p[1] >= -1 && p[1] <= 5 && Math.abs(p[2]) <= 12 && Math.abs(p[3]) <= 10000;
 }
-function receive(id,p,pose,animation,hash,full) {
+function receive(id,p,pose,animation,hash,full,action) {
   if (!valid(p) || id === peer?.id) return;
   let r = remotes.get(id);
   if (!r) {
@@ -182,6 +182,7 @@ function receive(id,p,pose,animation,hash,full) {
     r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
   }
   r.target.set(p[0],p[1]+.72,p[2]);
+  r.action=action&&typeof action==='object'?{id:typeof action.id==='string'&&Object.hasOwn(EMOTES,action.id)?action.id:null,t:Number.isFinite(action.t)?Math.max(0,Math.min(10,action.t)):0,blend:Number.isFinite(action.blend)?Math.max(0,Math.min(1,action.blend)):0,floor:action.floor===true}:null;r.actionAt=performance.now();
   if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(hash&&hash===offers.get(id)?.hash&&validAnimation(animation)){if(full===true||r.animationHash!==hash)r.animation=new Map();if(r.animation instanceof Map){for(const [key,v] of animation){if(r.animation.has(key)||r.animation.size<256)r.animation.set(key,v);}r.animationHash=hash;}} if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 let stateSequence=0;
@@ -205,8 +206,8 @@ function attach(c) {
       const sender=host?c.peer:m.id;if(typeof sender!=='string'||(!host&&!members.has(sender))||!Number.isInteger(m.seq)||m.seq<0||m.seq>0xffffffff)return;
       const prev=sequences.get(sender);if(prev!==undefined&&((m.seq-prev)>>>0)>=0x80000000)return;if(prev===m.seq)return;sequences.set(sender,m.seq);
       const now=performance.now(); if(host&&now-last<30)return; last=now;
-      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
-      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full);
+      if(host) { if(!valid(m.p)||!members.has(c.peer))return; receive(c.peer,m.p,m.pose,m.animation,m.hash,m.full,m.action); broadcast({type:'state',seq:m.seq,id:c.peer,p:m.p,pose:remotes.get(c.peer)?.pose,action:remotes.get(c.peer)?.action,animation:validAnimation(m.animation)&&m.hash===offers.get(c.peer)?.hash?m.animation:null,hash:offers.get(c.peer)?.hash,full:m.full===true},c.peer); }
+      else if(typeof m.id==='string' && members.has(m.id)) receive(m.id,m.p,m.pose,m.animation,m.hash,m.full,m.action);
     } else if(!host && m.type==='leave' && typeof m.id==='string'){sequences.delete(m.id);remove(m.id);}
   });
   c.on('close',()=>{clearTimeout(connectTimeout); if(links.get(c.peer)!==c)return; links.delete(c.peer);sharedLocks.drop(c.peer); closeCall(c.peer); remove(c.peer); if(host){broadcast({type:'leave',id:c.peer});publishMembers();} else {sharedLocks.reset();stateSync.reset();updateMembers([]);resetAnimation();scheduleReconnect();} });
@@ -242,14 +243,14 @@ panel.querySelector('[data-leave]').onclick=leave;
 export function updateMultiplayer(dt) {
   try{sharedLocks.tick();stateSync.tick();}catch(error){console.warn('Shared state update failed',error);}
   if(observedRoot!==currentAvatarRoot){for(const [id,ref] of avatarRefs){if(ref.localSource){ref.release();avatarRefs.delete(id);const r=remotes.get(id);if(r)r.mesh.visible=true;}}observedRoot=currentAvatarRoot;avatarGeneration++;localAvatar=null;approvedRoot=null;panel.querySelector('[data-avatar]').value='local';announceAvatar();if(peer?.open)say('アバターが変更されたため共有を停止した。再設定してください。');}
-  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash){applyAnimation(ref,r.animation,dt);if(ref.bodyOffset){const [tilt,y,z]=ref.bodyOffset;ref.root.rotation.x=tilt*Math.PI;ref.root.position.y+=y*4;ref.root.position.x+=Math.sin(r.yaw)*z*4;ref.root.position.z+=Math.cos(r.yaw)*z*4;}ref.root.updateMatrixWorld(true);}}}
+  for(const r of remotes.values()){r.mesh.position.lerp(r.target,1-Math.exp(-12*dt));r.mesh.rotation.y=r.yaw;if(r.pose){const [sit,crouch,deep,prone]=r.pose;r.mesh.scale.y=1-Math.max(sit*.45,crouch*.25,deep*.5,prone*.75);r.mesh.rotation.x=prone*Math.PI/2;}} for(const [id,ref] of avatarRefs){const r=remotes.get(id);if(r){if(ref.rig&&r.pose){const [sit,crouch,deep,prone,walk,run,sprint,phase]=r.pose;ref.actor.position.copy(r.mesh.position);ref.actor.position.y-=.72;ref.actor.rotation.y=r.yaw;ref.root.position.set(0,0,0);ref.root.rotation.set(0,0,0);const a=r.action||{},def=EMOTES[a.id],t=(a.t||0)+Math.min(.25,(performance.now()-(r.actionAt||performance.now()))/1000);applyBodyPose(phase,walk,run,sprint,sit,dt,{root:ref.root,actor:ref.actor,rig:ref.rig,hipY:ref.rig.hipY||.8,crouch,deep,prone,tuck:0,floor:a.floor,emote:{id:a.id,def,t,blend:def&&t<def.duration?a.blend:0}});continue;}ref.root.position.copy(r.mesh.position);ref.root.position.y-=.72;ref.root.rotation.y=r.yaw;if(r.animationHash===offers.get(id)?.hash){applyAnimation(ref,r.animation,dt);if(ref.bodyOffset){const [tilt,y,z]=ref.bodyOffset;ref.root.rotation.x=tilt*Math.PI;ref.root.position.y+=y*4;ref.root.position.x+=Math.sin(r.yaw)*z*4;ref.root.position.z+=Math.cos(r.yaw)*z*4;}ref.root.updateMatrixWorld(true);}}}
   offerElapsed+=dt;if(offerElapsed>5){offerElapsed=0;if(peer?.open)announceAvatar();}
   elapsed+=dt;if(elapsed<.066)return;elapsed=0;
   if(!peer?.open)return;
   const {x,y,z}=playerGroup.position;
   let frame={values:null,full:false};try{frame=animationFrame(currentAvatarRoot,localAvatar?.hash||null);}catch(error){console.warn('Avatar animation update failed',error);}
   const pose=[sitState.blend,crouchBlend,deepCrouchBlend,proneBlend,walkBlend,runBlend,sprintBlend].map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0);pose.push(Number.isFinite(walkCycle)?walkCycle%(2*Math.PI):0);
-  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,animation:frame.values,full:frame.full,hash:localAvatar?.hash};
+  const state={type:'state',seq:stateSequence=(stateSequence+1)>>>0,id:peer.id,p:[x,y,z,playerGroup.rotation.y],pose,action:{id:emoteState.id,t:emoteState.t,blend:emoteState.blend,floor:!!sitState.seat?.floor},animation:frame.values,full:frame.full,hash:localAvatar?.hash};
   broadcast(state);
 }
 
@@ -287,10 +288,12 @@ async function installAvatar(id,hash,bytes,poolHash=hash){
   attachAvatarRef(id,hash,ref);
 }
 function attachAvatarRef(id,hash,ref){
+  if(ref.localSource){const src=[],dst=[];ref.localSource.traverse(o=>src.push(o));ref.root.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));const copy=v=>{if(v?.isObject3D)return map.get(v);if(Array.isArray(v))return v.map(copy);if(v?.isQuaternion||v?.isVector3)return v.clone();if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,copy(x)]));return v;};ref.rig=copy(riggedBones||defaultAvatarParts);ref.actor=new THREE.Group();ref.actor.add(ref.root);const release=ref.release;ref.release=()=>{ref.actor.removeFromParent();release();};}
+
   const r=remotes.get(id);
   if(!r||offers.get(id)?.hash!==hash||pending.get(id)!==hash){ref.release();return;}
   avatarRefs.get(id)?.release();avatarRefs.set(id,ref);
-  ref.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});r.mesh.visible=false;scene.add(ref.root);pending.delete(id);
+  ref.root.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;}});r.mesh.visible=false;scene.add(ref.actor||ref.root);pending.delete(id);
 }
 async function handleAvatar(c,m){
   if(host)m={...m,id:c.peer};
