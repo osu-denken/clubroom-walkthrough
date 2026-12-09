@@ -1,6 +1,7 @@
+import { localAvatarController } from './js/avatar-controller.js';
 import { updateMultiplayer } from './js/multiplayer.js';
 import * as THREE from 'three';
-import { restoreAvatarSession, currentVrm, updateExpression } from './avatar-loader.js';
+import { restoreAvatarSession, currentVrm } from './avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
 import { corridorGroup, adjacentRooms } from './structure/corridor.js';
 import './js/util.js';
@@ -24,7 +25,6 @@ import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/s
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/camera.js';
 import { isInCorridor, isInEmptyRoom, isUsingEmptyDoor, getAdjacentRoomNumber, jump, readMoveInput, updateDoors, updateCrouchJump, updatePlayerMovement } from './js/movement.js';
 import {
-  applyBodyPose,
   applyFirstPersonSwing,
   gaitSpeed,
   isFirstPersonSwing,
@@ -35,7 +35,6 @@ import {
   setWalkBlend,
   sprintBlend,
   updateEmote,
-  updateHeadLook,
   walkBlend,
   walkCycle
 } from './js/pose.js';
@@ -72,9 +71,7 @@ function animate() {
   setRunBlend(THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt));
   setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
   updateEmote(dt);
-  applyBodyPose(walkCycle, walkBlend, runBlend, sprintBlend, sitState.blend, dt);
-  updateHeadLook(dt);
-  updateExpression(dt);
+  localAvatarController.update(dt,{pose:[sitState.blend,0,0,0,walkBlend,runBlend,sprintBlend,walkCycle]});
   const firstPersonSwing = isFirstPersonSwing();
   if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
   keepProneAboveFloor();
