@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../structure/room.js';
-import { corridorGroup, emptyRoomGroup, emptyLightBarMat, emptyLightSwitchMat } from '../structure/corridor.js';
+import { corridorGroup, adjacentRooms } from '../structure/corridor.js';
 import { initAvatarLoader } from '../avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
 import { debugLog } from './debug-log.js';
@@ -42,14 +42,15 @@ export function toggleRoomLights() {
   roomLightBarMat.color.setHex(roomLightsOn ? 0xffffff : 0x777b80);
   roomLightSwitchMat.color.setHex(roomLightsOn ? 0xe2e8f0 : 0x94a3b8);
 }
-export let emptyLightsOn = true;
-export function toggleEmptyLights() {
-  emptyLightsOn = !emptyLightsOn;
-  emptyLightBarMat.color.setHex(emptyLightsOn ? 0xffffff : 0x777b80);
-  emptyLightSwitchMat.color.setHex(emptyLightsOn ? 0xe2e8f0 : 0x94a3b8);
+const adjacentLights = { 7: true, 9: true };
+export const emptyLightsOn = n => adjacentLights[n];
+export function toggleEmptyLights(n) {
+  adjacentLights[n] = !adjacentLights[n];
+  adjacentRooms[n].barMat.color.setHex(adjacentLights[n] ? 0xffffff : 0x777b80);
+  adjacentRooms[n].switchMat.color.setHex(adjacentLights[n] ? 0xe2e8f0 : 0x94a3b8);
 }
-export function updateRoomLighting(inCorridor, inEmptyRoom = false) {
-  const lit = inCorridor || (inEmptyRoom ? emptyLightsOn : roomLightsOn);
+export function updateRoomLighting(inCorridor, inEmptyRoom = false, roomNumber = 9) {
+  const lit = inCorridor || (inEmptyRoom ? emptyLightsOn(roomNumber) : roomLightsOn);
   ambientLight.intensity = lit ? 1.35 : 0.22;
   hemiLight.intensity = lit ? 0.75 : 0.18;
   dirLight.intensity = lit ? 0.75 : 0.08;
@@ -58,8 +59,8 @@ export function updateRoomLighting(inCorridor, inEmptyRoom = false) {
 export const roomArea = new THREE.Group();
 roomArea.add(roomGroup);
 corridorGroup.visible = false;
-emptyRoomGroup.visible = false;
-scene.add(roomArea, entranceGroup, corridorGroup, emptyRoomGroup);
+for (const room of Object.values(adjacentRooms)) { room.group.visible = false; scene.add(room.group); }
+scene.add(roomArea, entranceGroup, corridorGroup);
 
 // ==========================================
 // 2. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
