@@ -2464,16 +2464,22 @@ export function collectMorphTargets(root,fileName=''){
         targets.set(p.id, list);
       });
     });
-  const explicit=new Map();root.traverse(mesh=>{if(!mesh.morphTargetInfluences||!Array.isArray(mesh.userData.sharedExpressions))return;for(const b of mesh.userData.sharedExpressions){if(!EXPRESSION_PRESETS.some(p=>p.id===b.id)||!Number.isInteger(b.index)||b.index<0||b.index>=mesh.morphTargetInfluences.length)continue;const list=explicit.get(b.id)||[];list.push({mesh,index:b.index,base:0,weight:Number.isFinite(b.weight)?Math.max(0,Math.min(1,b.weight)):1});explicit.set(b.id,list);}});for(const [id,list] of explicit)targets.set(id,list);
+  const explicit=new Map();root.traverse(mesh=>{if(!mesh.morphTargetInfluences||!Array.isArray(mesh.userData.sharedExpressions))return;for(const b of mesh.userData.sharedExpressions){if(!EXPRESSION_PRESETS.some(p=>p.id===b.id)||!Number.isInteger(b.index)||b.index<0||b.index>=mesh.morphTargetInfluences.length)continue;const list=explicit.get(b.id)||[];list.push({mesh,index:b.index,base:Number.isFinite(b.base)?b.base:0,weight:Number.isFinite(b.weight)?Math.max(0,Math.min(1,b.weight)):1});explicit.set(b.id,list);}});let authoritative=false;root.traverse(o=>{if(o.userData.sharedExpressionSchema===1)authoritative=true;});if(authoritative)targets.clear();for(const [id,list] of explicit)targets.set(id,list);
   return targets;
 }
 export function getFaceTrackingState(){return Object.fromEntries(faceTrackingWeights);}
 
 // Portable VRM semantics: annotate raw render bones and morph bindings, not runtime objects.
 export function annotateSharedVrm(source,target){
-  if(source!==currentAvatarRoot||!currentVrm)return;
+  if(source!==currentAvatarRoot)return;
   const src=[],dst=[];source.traverse(o=>src.push(o));target.traverse(o=>dst.push(o));const map=new Map(src.map((o,i)=>[o,dst[i]]));
+  for(const [id,bindings] of expressionTargets){if(!Array.isArray(bindings))continue;for(const b of bindings){const node=map.get(b.mesh);if(!node?.morphTargetInfluences)continue;node.morphTargetInfluences[b.index]=b.base;(node.userData.sharedExpressions??=[]).push({id,index:b.index,base:b.base,weight:1});}}
+  target.userData.sharedExpressionSchema=1;
+  for(const [original,node] of map){if(original.userData.isBrowOverlay)node.userData.isBrowOverlay=true;}
+  if(!currentVrm)return;
   const names=['leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','spine','chest','neck','head','leftHand','rightHand'];
   for(const name of names){const node=map.get(currentVrm.humanoid?.getRawBoneNode(name));if(node)node.userData.sharedHumanoid=name;}
-  for(const p of EXPRESSION_PRESETS){const expression=currentVrm.expressionManager?.getExpression(p.vrm);for(const bind of expression?.binds||[]){if(!Number.isInteger(bind.index))continue;for(const mesh of bind.primitives||[]){const node=map.get(mesh);if(!node?.morphTargetInfluences||bind.index>=node.morphTargetInfluences.length)continue;(node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});}}}
+  for(const p of EXPRESSION_PRESETS){const expression=currentVrm.expressionManager?.getExpression(p.vrm);for(const bind of expression?.binds||[]){if(!Number.isInteger(bind.index))continue;for(const mesh of bind.primitives||[]){const node=map.get(mesh);if(!node?.morphTargetInfluences||bind.index<0||bind.index>=node.morphTargetInfluences.length)continue;node.morphTargetInfluences[bind.index]=0;(node.userData.sharedExpressions??=[]).push({id:p.id,index:bind.index,weight:Number.isFinite(bind.weight)?bind.weight:1});}}}
 }
+
+export function getAutoBlinkEnabled(){return autoBlinkEnabled;}
