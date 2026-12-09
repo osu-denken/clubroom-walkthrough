@@ -1,5 +1,4 @@
-import { localAvatarController } from './js/avatar-controller.js';
-import { updateMultiplayer } from './js/multiplayer.js';
+import { initMultiplayer, updateMultiplayer } from './js/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, updateFan } from './structure/room.js';
@@ -44,6 +43,8 @@ import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/monitor.j
 import { setFrameDt } from './js/photo.js';
 import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './js/pc-station.js';
 
+import { getLocalAvatarController } from './js/avatar-controller.js';
+
 // ==========================================
 // 12. メインループ
 // ==========================================
@@ -71,7 +72,7 @@ function animate() {
   setRunBlend(THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt));
   setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
   updateEmote(dt);
-  localAvatarController.update(dt,{pose:[sitState.blend,0,0,0,walkBlend,runBlend,sprintBlend,walkCycle]});
+  getLocalAvatarController().update(dt,{pose:[sitState.blend,0,0,0,walkBlend,runBlend,sprintBlend,walkCycle]});
   const firstPersonSwing = isFirstPersonSwing();
   if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
   keepProneAboveFloor();
@@ -112,6 +113,7 @@ for (const group of [roomGroup, entranceGroup, corridorGroup, ...Object.values(a
 }
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
+initMultiplayer();
 initCollectibles();
 updateKeyHints();
 setupDebugPanel();
