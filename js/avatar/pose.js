@@ -213,9 +213,13 @@ export function applyBodyPose(phase, walkAmt, runAmt, sprintAmt, sitAmt, dt, con
     applyEmoteAim(rig, emote, actor, !context.local);
   if (context.carry) {
     for (const side of ['left', 'right']) {
-      const upper = rig[side + 'UpperArm'], lower = rig[side + 'LowerArm'], hand = rig[side + 'Hand'];
+      const upper = rig[side + 'UpperArm'],
+        lower = rig[side + 'LowerArm'],
+        hand = rig[side + 'Hand'];
       if (!upper || !lower || !hand) continue;
-      const target = actor.localToWorld(new THREE.Vector3(side === 'left' ? .22 : -.22, CARRY_LIFT + .44, CARRY_DISTANCE - .21));
+      const target = actor.localToWorld(
+        new THREE.Vector3(side === 'left' ? 0.22 : -0.22, CARRY_LIFT + 0.44, CARRY_DISTANCE - 0.21)
+      );
       reachHand(upper.bone, lower.bone, hand, target, 1);
       if (context.local) firstPersonHands.push(side);
     }

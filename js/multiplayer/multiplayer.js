@@ -2,7 +2,15 @@ import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../../structure/room.js';
-import { readFurniture, applyFurniture, validateFurniture, getFurnitureCarry, validateFurnitureCarry, updateCarriedFurniture, cancelFurnitureCarry } from '../room/furniture.js';
+import {
+  readFurniture,
+  applyFurniture,
+  validateFurniture,
+  getFurnitureCarry,
+  validateFurnitureCarry,
+  updateCarriedFurniture,
+  cancelFurnitureCarry
+} from '../room/furniture.js';
 import { SharedLocks } from './multiplayer-locks.js';
 import {
   readSharedItems,
@@ -1007,14 +1015,18 @@ export function updateMultiplayer(dt) {
   for (const [id, r] of remotes) {
     const carry = r.action?.carry;
     if (!carry || now - r.actionAt > 1500 || sharedLocks.owner('furniture.' + carry.id) !== id) continue;
-    carried.push({ ...carry, position: {x:r.mesh.position.x,y:r.mesh.position.y-0.72,z:r.mesh.position.z}, heading:r.mesh.rotation.y });
+    carried.push({
+      ...carry,
+      position: { x: r.mesh.position.x, y: r.mesh.position.y - 0.72, z: r.mesh.position.z },
+      heading: r.mesh.rotation.y
+    });
   }
   updateCarriedFurniture(carried);
   const updatedMaterials = new Set();
   for (const [id, ref] of avatarRefs) {
     const r = remotes.get(id);
     if (!r) continue;
-    const a = { ...r.action, carry: carried.some(c => c.id === r.action?.carry?.id) ? r.action.carry : null },
+    const a = { ...r.action, carry: carried.some((c) => c.id === r.action?.carry?.id) ? r.action.carry : null },
       actor = ref.actor || ref.root;
     actor.position.copy(r.mesh.position);
     actor.position.y -= 0.72;
