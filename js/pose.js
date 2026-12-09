@@ -386,16 +386,16 @@ const swingPose = {
   duration: SWING_DURATION,
   showHands: true,
   blendTime: 0.08,
-  aim(t) {
+  aim(t,context=null) {
     const extension = swingExtension(t);
     const palm = [0.44 * (1 - Math.max(0, extension)), -1, 0];
-    const rig = riggedBones || defaultAvatarParts;
+    const rig = context?.rig || riggedBones || defaultAvatarParts;
     if (!rig?.rightUpperArm || !rig.rightLowerArm || !rig.rightHand) return {};
     const shoulder = rig.rightUpperArm.bone.getWorldPosition(swingShoulder);
     const elbow = rig.rightLowerArm.bone.getWorldPosition(swingElbow);
     const wrist = rig.rightHand.getWorldPosition(swingOffset);
     const armLength = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist);
-    if (viewMode === VIEW.FIRST) {
+    if (!context && viewMode === VIEW.FIRST) {
       const aim = Math.max(0, extension);
       foregroundHandTarget(swingTarget, 'right', 0.31 + Math.min(0, extension) * 0.22);
       const lookDirection = camera.getWorldDirection(handViewDirection);
@@ -419,8 +419,9 @@ const swingPose = {
       THREE.MathUtils.lerp(-0.35, 0.04, extension),
       THREE.MathUtils.lerp(0.31, 0.91, extension)
     );
-    playerGroup.getWorldQuaternion(bodyRotation);
-    swingAngles.set(swingFacing.pitch, swingFacing.yaw, 0);
+    (context?.actor||playerGroup).getWorldQuaternion(bodyRotation);
+    const facing=context?.params?.facing||[swingFacing.yaw,swingFacing.pitch];
+    swingAngles.set(facing[1], facing[0], 0);
     swingRotation.setFromEuler(swingAngles).premultiply(bodyRotation);
     swingOffset.multiplyScalar(armLength).applyQuaternion(swingRotation);
     swingBend.set(-0.65, -1, 0).applyQuaternion(swingRotation);
@@ -434,9 +435,10 @@ export function startSwing() {
   const face = viewMode !== VIEW.FIRST && riggedBones?.head ? headLook : null;
   swingFacing.yaw = face?.yaw ?? 0;
   swingFacing.pitch = face?.pitch ?? 0;
-  playEmote('swing', swingPose);
+  playEmote('swing', swingPose,{facing:[swingFacing.yaw,swingFacing.pitch]});
 }
-export function playEmote(id, def = EMOTES[id]) {
+export function playEmote(id, def = EMOTES[id], params=null) {
+  emoteState.params=params;
   emoteState.id = id;
   emoteState.def = def;
   emoteState.t = 0;
@@ -639,7 +641,7 @@ function twistToPalm(lower, hand, palmLocal, dir, weight,actor=playerGroup) {
 }
 function applyEmoteAim(rig,emote=emoteState,actor=playerGroup,remote=false) {
   if (!emote.def || !emote.def.aim) return;
-  const pose = emote.def.aim(emote.t);
+  const pose = emote.def.aim(emote.t,remote?{rig,actor,params:emote.params}:null);
   const w = emote.blend * (pose.weight ?? 1);
   const firstChild = (entry) => entry && entry.bone.children.find((c) => c.isBone || c.type === 'Object3D' || c.isMesh);
   [
@@ -791,3 +793,9 @@ export function applyRemoteHeadLook(rig,actor,yaw,pitch){
 
 export function getHandTrackingState(){return Object.fromEntries(trackedHandSides.filter(side=>trackedHands[side].targetWeight>0).map(side=>{const h=trackedHands[side];return [side,[h.targetX,h.targetY,h.targetZ].map(v=>Math.round(v*1000)/1000)];}));}
 export function updateRemoteHandTargets(states,input){for(const side of trackedHandSides){const h=input?.[side];const state=states[side]??=( {weight:0,x:.5,y:.7,z:0,targetX:.5,targetY:.7,targetZ:0});state.targetWeight=h?1:0;if(h)[state.targetX,state.targetY,state.targetZ]=h;}}
+
+EMOTES.swing=swingPose;
+EMOTES.inspect={duration:1.6,aim:()=>({}),body:t=>({lean:10*Math.sin(Math.min(1,t/1.6)*Math.PI)})};
+export function pickupEmote(params={}){const low=params.low||0;return {duration:1.5,allowProne:true,showHands:true,body:()=>({lean:THREE.MathUtils.lerp(10,40,low),crouch:.55*low}),grip:t=>THREE.MathUtils.smoothstep(t,.4,.57),aim(t){const pull=THREE.MathUtils.smoothstep(t,.55,.95),reach=params.target||[0,-.5,1];const mix=(a,b)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],pull));return {rightUpper:mix(reach,[-.25,-.75,.35]),rightLower:mix(reach,[.45,.55,.7]),rightPalm:mix([0,-1,.2],[.6,0,-.4])};}};}
+EMOTES.pickup=pickupEmote();
+export function resolveSharedEmote(id,params){return id==='pickup'?pickupEmote(params):Object.hasOwn(EMOTES,id)?EMOTES[id]:null;}
