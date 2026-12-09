@@ -1,3 +1,4 @@
+import { shareScreen, shareDisplayUrl } from './multiplayer.js';
 import * as THREE from 'three';
 import { monitorScreens } from '../structure/room.js';
 import { currentAvatarRoot } from '../avatar-loader.js';
@@ -98,6 +99,7 @@ async function startScreenCapture() {
     await captureVideo.play();
     stream.getVideoTracks()[0]?.addEventListener('ended', () => stopScreenCapture(true), { once: true });
     setMonitorTab('capture');
+    shareScreen(stream);
   } catch (error) {
     if (screenCaptureStream) stopScreenCapture(false);
     console.warn('画面共有を開始できませんでした', error);
@@ -109,6 +111,7 @@ function stopScreenCapture(restoreTab) {
   const stream = screenCaptureStream;
   if (!stream) return;
   screenCaptureStream = null;
+  shareScreen(null);
   captureVideo.pause();
   captureVideo.srcObject = null;
   stream.getTracks().forEach((track) => track.stop());
@@ -701,3 +704,16 @@ export function placeScreenFrame() {
   screenFrame.style.opacity = settled ? '1' : '0';
   screenFrame.style.pointerEvents = settled ? 'auto' : 'none';
 }
+
+// Remote media is displayed only after an explicit local acceptance.
+let remoteScreenId = null;
+window.addEventListener('multiplayer-screen', ({detail:{stream,id}}) => {
+  if(!stream){if(remoteScreenId===id){remoteScreenId=null;captureVideo.srcObject=null;setMonitorTab('site');}return;}
+  if(screenCaptureStream || !window.confirm('参加者の画面共有を表示する？'))return;
+  remoteScreenId=id;captureVideo.srcObject=stream;captureVideo.play().catch(()=>{});setMonitorTab('capture');
+});
+const shareUrlButton=document.createElement('button');
+shareUrlButton.textContent='URL共有';
+monitorBar.append(shareUrlButton);
+shareUrlButton.onclick=()=>{if(activeBrowserTab && window.confirm('現在のURLを参加者に共有する？（クエリ・フラグメント付きURLは共有不可）'))shareDisplayUrl(activeBrowserTab.url);};
+window.addEventListener('multiplayer-display',({detail:url})=>{if(window.confirm('共有URLを開く？\\n'+url))openBrowserTab(url);});
