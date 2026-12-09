@@ -6,7 +6,7 @@ import { readSharedItems, validateSharedItems, applySharedItems, setUiModal, uiM
 import { pcBuild } from './pc-station.js';
 import { sitState } from './sitting.js';
 import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from './movement.js';
-import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, EMOTES, getHeadLookState, getHandTrackingState } from './pose.js';
+import { walkBlend, runBlend, sprintBlend, walkCycle, emoteState, isSharedEmote, getHeadLookState, getHandTrackingState } from './pose.js';
 import { getActiveExpression, getFaceTrackingState, getAutoBlinkEnabled } from '../avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from './movement.js';
 import { rackDoor } from '../structure/room.js';
@@ -208,7 +208,7 @@ function receive(id,p,pose,action) {
     r = {mesh,target:new THREE.Vector3(),yaw:0}; remotes.set(id,r);
   }
   r.target.set(p[0],p[1]+.72,p[2]);
-  r.action=action&&typeof action==='object'?{id:typeof action.id==='string'&&Object.hasOwn(EMOTES,action.id)?action.id:null,t:Number.isFinite(action.t)?Math.max(0,Math.min(10,action.t)):0,blend:Number.isFinite(action.blend)?Math.max(0,Math.min(1,action.blend)):0,floor:action.floor===true,tuck:Number.isFinite(action.tuck)?Math.max(0,Math.min(1,action.tuck)):0,blink:action.blink!==false,expression:typeof action.expression==='string'?action.expression.slice(0,64):null,look:[0,1].map(i=>Number.isFinite(action.look?.[i])?Math.max(-1.3,Math.min(1.3,action.look[i])):0),face:Object.fromEntries(Object.entries(action.face&&typeof action.face==='object'?action.face:{}).slice(0,16).filter(([k,v])=>k.length<=32&&Number.isFinite(v)).map(([k,v])=>[k,Math.max(0,Math.min(1,v))]))}:null;if(r.action)r.action.params=cleanEmoteParams(action.params);if(r.action)r.action.hands=Object.fromEntries(['left','right'].filter(k=>Array.isArray(action.hands?.[k])&&action.hands[k].length===3&&action.hands[k].every(Number.isFinite)).map(k=>[k,action.hands[k].map((v,i)=>Math.max(i===2?-.5:0,Math.min(i===2?.5:1,v)))]));r.actionAt=performance.now();
+  r.action=action&&typeof action==='object'?{id:typeof action.id==='string'&&isSharedEmote(action.id)?action.id:null,t:Number.isFinite(action.t)?Math.max(0,Math.min(10,action.t)):0,blend:Number.isFinite(action.blend)?Math.max(0,Math.min(1,action.blend)):0,floor:action.floor===true,tuck:Number.isFinite(action.tuck)?Math.max(0,Math.min(1,action.tuck)):0,blink:action.blink!==false,expression:typeof action.expression==='string'?action.expression.slice(0,64):null,look:[0,1].map(i=>Number.isFinite(action.look?.[i])?Math.max(-1.3,Math.min(1.3,action.look[i])):0),face:Object.fromEntries(Object.entries(action.face&&typeof action.face==='object'?action.face:{}).slice(0,16).filter(([k,v])=>k.length<=32&&Number.isFinite(v)).map(([k,v])=>[k,Math.max(0,Math.min(1,v))]))}:null;if(r.action)r.action.params=cleanEmoteParams(action.params);if(r.action)r.action.hands=Object.fromEntries(['left','right'].filter(k=>Array.isArray(action.hands?.[k])&&action.hands[k].length===3&&action.hands[k].every(Number.isFinite)).map(k=>[k,action.hands[k].map((v,i)=>Math.max(i===2?-.5:0,Math.min(i===2?.5:1,v)))]));r.actionAt=performance.now();
   if(offers.has(id)&&!avatarRefs.has(id)&&!pending.has(id)) requestAvatar(id); r.yaw=p[3]; if(Array.isArray(pose)&&pose.length===8&&pose.every(Number.isFinite))r.pose=pose.map((v,i)=>i===7?Math.max(-10000,Math.min(10000,v)):Math.max(0,Math.min(1,v)));
 }
 let stateSequence=0;
