@@ -165,6 +165,7 @@ function buildSettingRow(item, refreshers) {
     const output = createElement('output');
     const show = () => {
       output.textContent = item.format(Number(input.value));
+      input.style.setProperty('--fill', ((input.value - item.min) / (item.max - item.min)) * 100 + '%');
     };
     input.addEventListener('input', () => {
       item.set(Number(input.value));

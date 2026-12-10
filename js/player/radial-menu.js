@@ -44,12 +44,16 @@ document.body.appendChild(radialEl);
 const RADIAL_ROOT = {
   label: 'メニュー',
   children: () => {
-    const items = [
-      { label: '表情', icon: 'face-smile', children: expressionItems },
+    const items = [];
+    // 表情はモデルに表情（ブレンドシェイプ）があるときだけ出す。標準アバターにはない
+    if (availableExpressions().length) {
+      items.push({ label: '表情', icon: 'face-smile', children: expressionItems });
+    }
+    items.push(
       { label: 'エモート', icon: 'hand', children: emoteItems },
       { label: '速度', icon: 'person-running', children: speedItems },
       { label: '視点', icon: 'video', children: viewItems }
-    ];
+    );
     if (availableAvatarParts().length) {
       items.push({ label: 'アバター', icon: 'user-gear', children: avatarItems });
     }
@@ -86,7 +90,6 @@ function expressionItems() {
     active: id === active,
     run: () => setExpression(id)
   }));
-  if (list.length === 0) return [{ label: '表情がありません', disabled: true }];
   if (active) list.push({ label: '元に戻す', icon: 'rotate-left', run: () => setExpression(active) });
   return list;
 }

@@ -137,12 +137,15 @@ export async function editFurniture(id) {
     controls.append(b);
   }
   refresh();
-  function button(label, fn) {
+  const actions = document.createElement('div');
+  actions.className = 'game-dialog-actions';
+  dialog.append(actions);
+  function button(label, fn, className = 'btn') {
     const b = document.createElement('button');
-    b.className = 'btn';
+    b.className = className;
     b.textContent = label;
     b.onclick = fn;
-    dialog.append(b);
+    actions.append(b);
     return b;
   }
   let finishing = false;
@@ -167,22 +170,26 @@ export async function editFurniture(id) {
     refresh();
   });
   const cancel = button('キャンセル', () => dialog.close());
-  const save = button('配置確定', async () => {
-    if (finishing) return;
-    const v = values();
-    if (
-      sitState.active ||
-      Math.hypot(v[0] - playerGroup.position.x, v[1] + ROOM_Z_OFFSET - playerGroup.position.z) < 0.5 ||
-      !validateFurniture(id, v)
-    ) {
-      status.textContent = 'この位置には配置できません';
-      return;
-    }
-    finishing = true;
-    save.disabled = cancel.disabled = true;
-    if (!applyFurniture(id, v) || !(await flushSharedState(key))) showToast('家具の同期に失敗しました');
-    dialog.close();
-  });
+  const save = button(
+    '配置確定',
+    async () => {
+      if (finishing) return;
+      const v = values();
+      if (
+        sitState.active ||
+        Math.hypot(v[0] - playerGroup.position.x, v[1] + ROOM_Z_OFFSET - playerGroup.position.z) < 0.5 ||
+        !validateFurniture(id, v)
+      ) {
+        status.textContent = 'この位置には配置できません';
+        return;
+      }
+      finishing = true;
+      save.disabled = cancel.disabled = true;
+      if (!applyFurniture(id, v) || !(await flushSharedState(key))) showToast('家具の同期に失敗しました');
+      dialog.close();
+    },
+    'btn btn-blue'
+  );
   if (document.pointerLockElement) document.exitPointerLock();
   hideInspect();
   setUiModal(true);
