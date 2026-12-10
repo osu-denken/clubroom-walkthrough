@@ -15,6 +15,8 @@ import {
   cancelFurnitureCarry
 } from '../room/furniture.js';
 import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
+import { createLinks, createSequenceFilter, reconnectDelay } from '@metaroom/p2p/links.js';
+import { createRoomCode, inviteUrl as roomInviteUrl, normalizeRoomCode, parseInviteHash } from '@metaroom/p2p/room-code.js';
 import {
   readSharedItems,
   validateSharedItems,
@@ -87,7 +89,13 @@ let peer,
   host = false,
   elapsed = 0,
   offerElapsed = 0;
-const links = new Map(),
+// 接続の一覧と送信は @metaroom/p2p の createLinks が扱う。位置などの状態は混雑した接続へは送らない
+const linkSet = createLinks({
+  encode: (msg) => (msg.type === 'state' ? encodeStateFallback(msg) : msg),
+  droppable: (msg) => msg.type === 'state',
+  onError: (error) => console.debug('Multiplayer send failed', error)
+});
+const links = linkSet.links,
   remotes = new Map();
 export const sharedLocks = new SharedLocks({
   broadcast,
@@ -103,7 +111,7 @@ const stateSync = new StateSync({
     key === 'room.8.pc' || key.startsWith('furniture.')
       ? sharedLocks.owner(key) === sender
       : !sharedLocks.owner(key) || sharedLocks.owner(key) === sender,
-  isConnected: () => !!peer?.open && Array.from(links.values()).some((c) => c.open)
+  isConnected: () => !!peer?.open && linkSet.anyOpen()
 });
 const pool = new AvatarPool(),
   avatarRefs = new Map(),
@@ -387,12 +395,7 @@ function updateMembers(ids) {
 }
 function publishMembers() {
   if (!peer?.open) return;
-  const ids = [
-    peer.id,
-    ...Array.from(links.values())
-      .filter((c) => c.open)
-      .map((c) => c.peer)
-  ];
+  const ids = [peer.id, ...linkSet.openIds()];
   updateMembers(ids);
   broadcast({ type: 'members', ids });
 }
@@ -544,8 +547,7 @@ const say = (s) => {
 };
 refreshConnectionUi();
 // 招待リンク：開くとこのページでルームに参加する（#join=招待コード）
-const INVITE_HASH = /^#join=([A-HJ-NP-Z2-9]{8})$/;
-const inviteUrl = () => location.origin + location.pathname + '#join=' + input.value;
+const inviteUrl = () => roomInviteUrl(location, input.value);
 panel.querySelector('[data-copy]').onclick = async () => {
   try {
     await navigator.clipboard.writeText(inviteUrl());
@@ -609,7 +611,7 @@ function connectToHost(p) {
 function scheduleReconnect() {
   if (host || !peer || !joinCode || reconnectTimer) return;
   const p = peer;
-  const delay = Math.min(30000, 1000 * 2 ** Math.min(reconnectAttempt++, 5));
+  const delay = reconnectDelay(reconnectAttempt++);
   say('再接続待機中');
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
@@ -676,16 +678,7 @@ function leave() {
   say('未接続');
 }
 function send(c, msg) {
-  if (!c?.open) return false;
-  try {
-    const payload = msg.type === 'state' ? encodeStateFallback(msg) : msg;
-    if (!payload) return false;
-    c.send(payload);
-    return true;
-  } catch (error) {
-    console.warn('Multiplayer send failed', error);
-    return false;
-  }
+  return linkSet.send(c, msg);
 }
 // action が codec の上限を超えたときは、重要度の低い項目から省いて送る（位置と姿勢は必ず届ける）
 const OPTIONAL_ACTION_FIELDS = [
@@ -735,17 +728,7 @@ function encodeStateFallback(msg) {
   return encodeState({ ...msg, action: null });
 }
 function broadcast(msg, except) {
-  let payload = msg.type === 'state' ? encodeStateFallback(msg) : msg;
-  if (!payload) return;
-  for (const [id, c] of links)
-    if (id !== except && c.open) {
-      if (msg.type === 'state' && (c.bufferSize > 8 || (c.dataChannel?.bufferedAmount || 0) > 512 * 1024)) continue;
-      try {
-        c.send(payload);
-      } catch (error) {
-        console.debug('Multiplayer send failed', error);
-      }
-    }
+  linkSet.broadcast(msg, except);
 }
 function valid(p) {
   return (
@@ -838,7 +821,7 @@ function attach(c) {
   }
   links.set(c.peer, c);
   let last = 0;
-  const sequences = new Map();
+  const sequences = createSequenceFilter();
   const connectTimeout = setTimeout(() => {
     if (!c.open) c.close();
   }, 12000);
@@ -887,18 +870,7 @@ function attach(c) {
     if (m.type === 'display') return;
     if (m.type === 'state') {
       const sender = host ? c.peer : m.id;
-      if (
-        typeof sender !== 'string' ||
-        (!host && !members.has(sender)) ||
-        !Number.isInteger(m.seq) ||
-        m.seq < 0 ||
-        m.seq > 0xffffffff
-      )
-        return;
-      const prev = sequences.get(sender);
-      if (prev !== undefined && (m.seq - prev) >>> 0 >= 0x80000000) return;
-      if (prev === m.seq) return;
-      sequences.set(sender, m.seq);
+      if (typeof sender !== 'string' || (!host && !members.has(sender)) || !sequences.accept(sender, m.seq)) return;
       const now = performance.now();
       if (host && now - last < 30) return;
       last = now;
@@ -918,7 +890,7 @@ function attach(c) {
         );
       } else if (typeof m.id === 'string' && members.has(m.id)) receive(m.id, m.p, m.pose, m.action);
     } else if (!host && m.type === 'leave' && typeof m.id === 'string') {
-      sequences.delete(m.id);
+      sequences.forget(m.id);
       remove(m.id);
     }
   });
@@ -945,8 +917,8 @@ async function start(asHost) {
   if (starting || peer) return;
   leave();
   host = asHost;
-  const code = input.value.trim().toUpperCase();
-  if (!host && !/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+  const code = normalizeRoomCode(input.value);
+  if (!host && !code) {
     say('招待コードを入力');
     return;
   }
@@ -959,8 +931,7 @@ async function start(asHost) {
     if (generation !== sessionGeneration) return;
     let retries = 0;
     function createPeer() {
-      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n % 32]).join('');
+      const roomCode = createRoomCode();
       const p = asHost ? new Peer('den-room-' + roomCode) : new Peer();
       peer = p;
       p.on('open', () => {
@@ -1036,10 +1007,10 @@ panel.querySelector('[data-host]').onclick = () => start(true);
 panel.querySelector('[data-join]').onclick = () => start(false);
 panel.querySelector('[data-leave]').onclick = leave;
 // 招待リンクから開いたときは、パネルを開いてそのまま参加する
-const invited = INVITE_HASH.exec(location.hash);
+const invited = parseInviteHash(location.hash);
 if (invited) {
   history.replaceState(null, '', location.pathname + location.search);
-  input.value = invited[1];
+  input.value = invited;
   if (openPanel()) void start(false);
 }
 // タブが裏にある間は描画のループが止まるため、一定間隔で同期だけを続ける（止まると相手からは固まって見える）
