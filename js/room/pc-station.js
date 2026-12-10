@@ -1,5 +1,7 @@
 import { sharedLocks, flushSharedState } from '../multiplayer/multiplayer.js';
-import { createPcBuild } from './pc-build.js';
+import { createPcBuild, lang } from 'metaroom/plugins/pc-build';
+import { addLang, t } from '../core/i18n.js';
+import { hooks } from '../core/plugin-host.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../core/util.js';
 import { showAchievement } from '../core/achievement.js';
@@ -15,9 +17,12 @@ import { clock } from '../../script.js';
 // ==========================================
 // 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる）
 // ==========================================
+addLang(lang);
 export const pcBuild = createPcBuild({
   sfx: playSfx,
-  hasPart: hasPcPart
+  hasPart: hasPcPart,
+  t,
+  hooks
 });
 // 部屋の中央の通路に、ケースを奥、マットを入口側へ向けて置く。3連モニターの席に座ったままでも手が届く
 pcBuild.group.position.set(0.1, 0, toWorldZ(-0.95));
