@@ -27,12 +27,14 @@ import {
   openKeySettings,
   requestLookLock,
   toggleGameFullscreen,
-  toggleInventory
+  toggleInventory,
+  toggleTouchUi,
+  touchUiVisible
 } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
-import { resetCollectibles, uiModal } from '../room/interact.js';
+import { canEditNearbyFurniture, editNearbyFurniture, resetCollectibles, uiModal } from '../room/interact.js';
 import { monitorOpen } from '../room/monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
 import { resetPcBuild } from '../room/pc-station.js';
@@ -174,6 +176,13 @@ function otherItems() {
       icon: 'chair',
       run: () => (sitState.active ? standUp() : sitOnFloor())
     },
+    {
+      label: '家具配置',
+      icon: 'couch',
+      disabled: !canEditNearbyFurniture(),
+      run: editNearbyFurniture,
+      dialog: true
+    },
     { label: 'キー設定', icon: 'keyboard', run: openKeySettings, dialog: true },
     { label: 'インベントリ', icon: 'box', run: toggleInventory, dialog: true },
     { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
@@ -186,6 +195,7 @@ function otherPageTwoItems() {
     { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
     { label: '自動まばたき', icon: 'eye', active: autoBlinkEnabled, run: toggleAutoBlink },
     { label: 'Webカメラ追跡', icon: 'camera', active: faceTrackingEnabled, run: toggleFaceTracking },
+    { label: 'タッチ操作ボタン', icon: 'hand-pointer', active: touchUiVisible, run: toggleTouchUi },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
     {
       label: gameKeyboardLocked ? '全画面を終了' : '全画面（Ctrl対応）',

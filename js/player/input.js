@@ -185,6 +185,42 @@ const canvas = renderer.domElement;
 const hasTouch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
 const prefersDragLook = navigator.maxTouchPoints > 1 && /iPad|Mac/i.test(navigator.platform);
 document.body.classList.toggle('has-touch', hasTouch);
+// タッチ用の操作（スティック・メニューボタンなど）は、最後に使った入力がタッチのときだけ出す。
+// 設定で常に表示・常に非表示にも固定できる（null は自動）
+const TOUCH_UI_KEY = 'clubroom.touchUi';
+let touchUiSetting = null;
+try {
+  touchUiSetting = localStorage.getItem(TOUCH_UI_KEY);
+} catch {}
+let lastInputTouch = hasTouch;
+export let touchUiVisible = false;
+function updateTouchUi() {
+  touchUiVisible = touchUiSetting === 'on' || (touchUiSetting !== 'off' && lastInputTouch);
+  document.body.classList.toggle('touch-ui', touchUiVisible);
+}
+updateTouchUi();
+window.addEventListener('keydown', (e) => {
+  if (!e.isTrusted || !lastInputTouch) return;
+  lastInputTouch = false;
+  updateTouchUi();
+});
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.pointerType !== 'touch' || lastInputTouch) return;
+    lastInputTouch = true;
+    updateTouchUi();
+  },
+  true
+);
+export function toggleTouchUi() {
+  touchUiSetting = touchUiVisible ? 'off' : 'on';
+  try {
+    localStorage.setItem(TOUCH_UI_KEY, touchUiSetting);
+  } catch {}
+  updateTouchUi();
+  showToast(touchUiVisible ? 'タッチ操作ボタン: 表示' : 'タッチ操作ボタン: 非表示');
+}
 let lookPointer = null;
 let fallbackCursorHidden = false;
 

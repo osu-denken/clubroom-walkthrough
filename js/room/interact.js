@@ -8,8 +8,7 @@ import {
   CARRY_REACH,
   canPlaceCarriedFurniture,
   placeCarriedFurniture,
-  cancelFurnitureCarry,
-  rotateCarriedFurniture
+  cancelFurnitureCarry
 } from './furniture.js';
 import { adjacentRooms } from '../../structure/corridor.js';
 import { openWhiteboard } from '../player/input.js';
@@ -478,16 +477,7 @@ function renderActionPrompt(el, icon, verb, name = '') {
 }
 export function updateInteraction() {
   const carrying = !!getFurnitureCarry();
-  const nearbyFurniture =
-    !carrying &&
-    !uiModal &&
-    !sitState.active &&
-    !isProne() &&
-    !isInCorridor() &&
-    !isInEmptyRoom() &&
-    !photoMode &&
-    nearestMovable();
-  furnitureButton.style.display = nearbyFurniture ? 'block' : 'none';
+  const nearbyFurniture = !uiModal && nearbyEditableFurniture();
   carryButton.style.display = nearbyFurniture ? 'block' : 'none';
   for (const b of carryControls) b.style.display = carrying && !uiModal ? 'block' : 'none';
   // 写真モードでも、画面を出さない操作（拾う・組み立てる・座る）は案内を出さずに使える
@@ -553,21 +543,25 @@ export function applySharedItems(value) {
   }
 }
 
-const furnitureButton = document.createElement('button');
-furnitureButton.textContent = '家具配置';
-furnitureButton.className = 'btn';
-furnitureButton.style.display = 'none';
-document.querySelector('.toolbar').append(furnitureButton);
 function nearestMovable() {
   return [...movableFurniture.values()]
     .filter((f) => !isFurnitureIdCarried(f.id) && distToPlayer(f.target) < CARRY_REACH)
     .sort((a, b) => distToPlayer(a.target) - distToPlayer(b.target))[0];
 }
-furnitureButton.onclick = () => {
-  const f = nearestMovable();
-  if (f && !sitState.active) editFurniture(f.id);
-};
 
+// 持ったり配置を変えたりできる近くの家具（なければ undefined）
+function nearbyEditableFurniture() {
+  if (getFurnitureCarry() || sitState.active || isProne() || isInCorridor() || isInEmptyRoom() || photoMode) return;
+  return nearestMovable();
+}
+export function canEditNearbyFurniture() {
+  return Boolean(nearbyEditableFurniture());
+}
+// アクションメニューの「その他 → 家具配置」から、近くの家具の位置と向きを数値で変える
+export function editNearbyFurniture() {
+  const f = nearbyEditableFurniture();
+  if (f && !uiModal) editFurniture(f.id);
+}
 function furnitureToolbarButton(label, run) {
   const button = document.createElement('button');
   button.textContent = label;
@@ -589,8 +583,4 @@ export function toggleFurnitureCarry() {
 const carryButton = furnitureToolbarButton('家具を持つ', toggleFurnitureCarry);
 carryButton.dataset.shortcut = 'carry';
 carryButton.dataset.shortcutLabel = '家具を持つ・置く';
-const carryControls = [
-  furnitureToolbarButton('左回転', () => rotateCarriedFurniture(-Math.PI / 12)),
-  furnitureToolbarButton('右回転', () => rotateCarriedFurniture(Math.PI / 12)),
-  furnitureToolbarButton('元に戻す', cancelFurnitureCarry)
-];
+const carryControls = [furnitureToolbarButton('元に戻す', cancelFurnitureCarry)];

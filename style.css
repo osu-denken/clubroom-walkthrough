@@ -242,6 +242,11 @@ body.monitor-open > .face-tracking-panel {
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
+/* タッチ用の操作は、タッチで操作しているときだけ出す */
+body:not(.touch-ui) #joystick-base,
+body:not(.touch-ui) #btn-action-menu {
+  display: none;
+}
 #joystick-base {
   position: fixed;
   bottom: 24px;
@@ -270,11 +275,11 @@ body.monitor-open > .face-tracking-panel {
 .touch-controls {
   display: none;
 }
-.has-touch #photo-bar button.touch-controls {
+.touch-ui #photo-bar button.touch-controls {
   display: inline-block;
   min-height: 44px;
 }
-.has-touch #touch-actions {
+.touch-ui #touch-actions {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(76px, calc(env(safe-area-inset-bottom) + 58px));
@@ -645,7 +650,7 @@ body.monitor-open > #action-buttons {
   max-width: calc(100vw - 24px);
 }
 /* タッチ操作ではスティックの上に置く */
-.has-touch #photo-bar {
+.touch-ui #photo-bar {
   bottom: max(160px, calc(env(safe-area-inset-bottom) + 136px));
 }
 #photo-bar button {
