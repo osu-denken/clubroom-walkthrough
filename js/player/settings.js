@@ -63,7 +63,6 @@ const sections = () => [
       {
         type: 'select',
         label: 'タッチ操作ボタン',
-        note: '「自動」では、タッチで操作しているときだけ表示する',
         options: TOUCH_UI_MODES,
         value: () => touchUiMode,
         set: setTouchUiMode
@@ -78,7 +77,6 @@ const sections = () => [
       {
         type: 'select',
         label: '画質',
-        note: '動作が重いときは「省電力」にする',
         options: RENDER_QUALITIES,
         value: () => renderQuality,
         set: setRenderQuality
@@ -252,10 +250,7 @@ function buildKeySettings() {
     resetBindings();
     stopWaiting();
   });
-  settings.append(
-    createElement('p', '', { textContent: 'キーを押してから、割り当てるキーを押します。Escで取り消し。' }),
-    reset
-  );
+  settings.append(reset);
   render();
   return settings;
 }
@@ -265,7 +260,6 @@ function buildDataSettings() {
   const actions = [
     {
       label: 'アイテムをリセット',
-      note: '拾ったアイテムを元の場所に戻す（取り付け済みのパーツを除く）',
       // 確認のダイアログを開くため、先に設定画面を閉じる
       run: () => {
         closeDialog();
@@ -274,7 +268,6 @@ function buildDataSettings() {
     },
     {
       label: 'PCを分解する',
-      note: '取り付けたパーツを外す',
       run: () => {
         closeDialog();
         void resetPcBuild();

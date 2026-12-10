@@ -498,6 +498,7 @@ dialog input[type="number"]::-webkit-outer-spin-button {
 }
 .settings > section > .btn:last-child {
   width: fit-content;
+  margin-top: 12px;
 }
 /* 狭い画面では、サイドバーを上の横並びにする */
 @media (max-width: 539px) {
@@ -1597,6 +1598,22 @@ body.monitor-open > #action-buttons {
 }
 .multiplayer-form p {
   margin: 0;
+}
+/* 招待リンクの QR コード（読み取りやすいよう、白地に黒で出す） */
+.multiplayer-qr {
+  justify-self: center;
+  width: min(200px, 60vw);
+  padding: 8px;
+  border-radius: 8px;
+  background: #fff;
+}
+.multiplayer-qr[hidden] {
+  display: none;
+}
+.multiplayer-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .multiplayer-row {
   display: flex;

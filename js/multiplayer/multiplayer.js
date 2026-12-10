@@ -465,9 +465,9 @@ panel.className = 'game-dialog';
 panel.dataset.kind = 'multiplayer';
 panel.setAttribute('aria-label', 'マルチプレイ');
 panel.innerHTML =
-  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>コピー</button></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' +
+  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>リンクをコピー</button><button class="btn" data-qr aria-expanded="false">QR</button></div><div class="multiplayer-qr" data-qr-box hidden></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' +
   MAX_NAME_LENGTH +
-  '" placeholder="ほかの参加者に表示する名前"></div><small>チャットは [T] キーか、ツールバーの「チャット」で開く。</small><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button><small>受信モデルはメモリのみ。退出時に解放する。</small></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+  '" placeholder="ほかの参加者に表示する名前"></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
 document.body.append(panel);
 
 // ------------------------------------------
@@ -554,13 +554,15 @@ const button = document.createElement('button');
 button.className = 'btn';
 button.innerHTML = '<i class="icon fa-solid fa-users" aria-hidden="true"></i><span>マルチ</span>';
 document.querySelector('.toolbar').append(button);
-button.onclick = () => {
-  if (uiModal || panel.open) return;
+function openPanel() {
+  if (uiModal || panel.open) return false;
   document.exitPointerLock?.();
   hideInspect();
   setUiModal(true);
   panel.showModal();
-};
+  return true;
+}
+button.onclick = openPanel;
 panel.addEventListener('close', () => setUiModal(false));
 panel.querySelector('[data-close]').onclick = () => panel.close();
 let starting = false,
@@ -569,7 +571,9 @@ function refreshConnectionUi() {
   const active = starting || !!peer;
   for (const key of ['host', 'join']) panel.querySelector('[data-' + key + ']').disabled = active;
   panel.querySelector('[data-leave]').disabled = !active;
-  panel.querySelector('[data-copy]').disabled = !host || !peer?.open;
+  const canInvite = host && peer?.open;
+  panel.querySelector('[data-copy]').disabled = panel.querySelector('[data-qr]').disabled = !canInvite;
+  if (!canInvite) showQr(false);
   input.readOnly = active;
 }
 const say = (s) => {
@@ -577,12 +581,37 @@ const say = (s) => {
   refreshConnectionUi();
 };
 refreshConnectionUi();
+// 招待リンク：開くとこのページでルームに参加する（#join=招待コード）
+const INVITE_HASH = /^#join=([A-HJ-NP-Z2-9]{8})$/;
+const inviteUrl = () => location.origin + location.pathname + '#join=' + input.value;
 panel.querySelector('[data-copy]').onclick = async () => {
   try {
-    await navigator.clipboard.writeText(input.value);
-    say('招待コードをコピーした');
+    await navigator.clipboard.writeText(inviteUrl());
+    say('招待リンクをコピーした');
   } catch {
     input.select();
+  }
+};
+// 招待リンクの QR コード。ライブラリは初めて表示するときに読み込む
+// 接続の表示を更新する処理（refreshConnectionUi）から先に呼ばれるため、要素はその都度取り出す
+function showQr(visible) {
+  panel.querySelector('[data-qr-box]').hidden = !visible;
+  panel.querySelector('[data-qr]').setAttribute('aria-expanded', String(visible));
+}
+const qrBox = panel.querySelector('[data-qr-box]');
+const qrButton = panel.querySelector('[data-qr]');
+qrButton.onclick = async () => {
+  if (!qrBox.hidden) return showQr(false);
+  try {
+    const { default: qrcode } = await import('https://esm.sh/qrcode-generator@1.4.4');
+    const qr = qrcode(0, 'M');
+    qr.addData(inviteUrl());
+    qr.make();
+    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    qrBox.firstElementChild.setAttribute('aria-label', '招待リンクの QR コード');
+    showQr(true);
+  } catch {
+    say('QR コードを作れなかった');
   }
 };
 function releaseAvatar(id) {
@@ -977,7 +1006,7 @@ async function start(asHost) {
         starting = false;
         if (asHost) {
           input.value = roomCode;
-          say('招待コードを共有して参加を待つ');
+          say('招待リンクを共有して参加を待つ');
         } else {
           say('ルームに接続中');
           attach(connectToHost(p));
@@ -1044,6 +1073,13 @@ async function start(asHost) {
 panel.querySelector('[data-host]').onclick = () => start(true);
 panel.querySelector('[data-join]').onclick = () => start(false);
 panel.querySelector('[data-leave]').onclick = leave;
+// 招待リンクから開いたときは、パネルを開いてそのまま参加する
+const invited = INVITE_HASH.exec(location.hash);
+if (invited) {
+  history.replaceState(null, '', location.pathname + location.search);
+  input.value = invited[1];
+  if (openPanel()) void start(false);
+}
 // タブが裏にある間は描画のループが止まるため、一定間隔で同期だけを続ける（止まると相手からは固まって見える）
 let backgroundTimer = null;
 let backgroundTick = 0;
