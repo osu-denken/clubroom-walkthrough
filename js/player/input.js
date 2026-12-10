@@ -1,5 +1,5 @@
-import { loadPref, savePref } from 'metaroom/prefs.js';
 import { createJoystick, createKeyboardInput, createPinchZoom, dispatchKeyAction } from 'metaroom';
+import { createKeyboardLock, createLookInput, createTouchUi } from 'metaroom/input/look.js';
 import { cancelFurnitureCarry } from '../room/furniture.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
 import { debugPickAvatar } from '../core/debug.js';
@@ -68,134 +68,67 @@ export const movementKeyHeld = (action) => keyboard.movementKeyHeld(action);
 export const sneakKeyHeld = () => bindingHeld('sneak');
 export const sprintKeyHeld = () => bindingHeld('sprint');
 
+// 全画面でキーボードを確保する（metaroom の createKeyboardLock）
+const keyboardLock = createKeyboardLock();
 export let gameKeyboardLocked = false;
+const LOCK_MESSAGES = {
+  locked: '全画面でキーボードを確保しました',
+  unsupported: 'このブラウザでは Ctrl+W をゲームに割り当てられません',
+  failed: 'キーボードを確保できませんでした。走るキーは Q などに変更できます'
+};
 export async function toggleGameFullscreen() {
-  const keyboard = navigator.keyboard;
-  try {
-    if (gameKeyboardLocked && document.fullscreenElement) {
-      await document.exitFullscreen();
-      return;
-    }
-    if (!keyboard?.lock || !document.documentElement.requestFullscreen) {
-      showToast('このブラウザでは Ctrl+W をゲームに割り当てられません');
-      return;
-    }
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-    const codes = Object.keys(arrowKeys).flatMap(movementKeys);
-    const modifiers = ['Control', 'Shift', 'Alt'];
-    await keyboard.lock([...new Set(['KeyW', ...codes.filter((code) => !modifiers.includes(code))])]);
-    gameKeyboardLocked = document.fullscreenElement === document.documentElement;
-    if (gameKeyboardLocked) showToast('全画面でキーボードを確保しました');
-  } catch {
-    showToast('キーボードを確保できませんでした。走るキーは Q などに変更できます');
-  }
+  const codes = Object.keys(arrowKeys).flatMap(movementKeys);
+  const modifiers = ['Control', 'Shift', 'Alt'];
+  const result = await keyboardLock.toggle(['KeyW', ...codes.filter((code) => !modifiers.includes(code))]);
+  gameKeyboardLocked = keyboardLock.state.locked;
+  if (LOCK_MESSAGES[result]) showToast(LOCK_MESSAGES[result]);
 }
-document.addEventListener('fullscreenchange', () => {
-  if (!gameKeyboardLocked || document.fullscreenElement === document.documentElement) return;
-  gameKeyboardLocked = false;
-  navigator.keyboard?.unlock?.();
-});
+document.addEventListener('fullscreenchange', () => (gameKeyboardLocked = keyboardLock.state.locked));
 
-// マウスドラッグ＆ポインターロック視点操作
-const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）
-const LOOK_SENSITIVITY_DRAG = 0.0055; // ドラッグ・タッチ操作中
+// 視点の操作（metaroom の createLookInput）と、タッチ用の操作の表示（createTouchUi）
+const canvas = renderer.domElement;
+const lookBlocked = () => monitorOpen || pcSelectionOpen || radial.open;
+const look = createLookInput({
+  canvas,
+  rotate: (dx, dy) => {
+    setCamYaw(camYaw - dx);
+    setCamPitch(camPitch + dy);
+  },
+  blocked: lookBlocked,
+  isPinching: () => pinch.isPinching(),
+  onAltClick: DEBUG ? debugPickAvatar : null,
+  onClick: () => {
+    if (!uiModal && !isProne() && !isUsingDoor() && buildState.phase === 'none') startSwing();
+  },
+  onLockChange: (locked) => {
+    if (locked) document.body.classList.remove('top-bar-visible');
+    crosshair.style.display = locked && viewMode === VIEW.FIRST ? 'block' : 'none';
+  }
+});
 // 設定画面の「操作」で変える視点の感度（倍率）と上下反転
-export let lookSensitivity = loadPref('look-sensitivity', 1, (v) => v >= 0.2 && v <= 3);
-export let invertLookY = loadPref('invert-look-y', false);
+export let lookSensitivity = look.state.sensitivity;
+export let invertLookY = look.state.invertY;
 export function setLookSensitivity(value) {
+  look.setSensitivity(value);
   lookSensitivity = value;
-  savePref('look-sensitivity', value);
 }
 export function toggleInvertLookY() {
-  invertLookY = !invertLookY;
-  savePref('invert-look-y', invertLookY);
+  look.toggleInvertY();
+  invertLookY = look.state.invertY;
 }
-function rotateLook(dx, dy, sensitivity) {
-  const scale = sensitivity * lookSensitivity;
-  setCamYaw(camYaw - dx * scale);
-  setCamPitch(camPitch + (invertLookY ? -dy : dy) * scale);
-}
-const canvas = renderer.domElement;
-const hasTouch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
-const prefersDragLook = navigator.maxTouchPoints > 1 && /iPad|Mac/i.test(navigator.platform);
-document.body.classList.toggle('has-touch', hasTouch);
-// タッチ用の操作（スティック・メニューボタンなど）は、最後に使った入力がタッチのときだけ出す。
-// 設定で常に表示・常に非表示にも固定できる
+const touchUi = createTouchUi();
 export const TOUCH_UI_MODES = { auto: '自動', on: '常に表示', off: '表示しない' };
-export let touchUiMode = loadPref('touch-ui', 'auto', (v) => v in TOUCH_UI_MODES);
-let lastInputTouch = hasTouch;
-function updateTouchUi() {
-  const visible = touchUiMode === 'on' || (touchUiMode === 'auto' && lastInputTouch);
-  document.body.classList.toggle('touch-ui', visible);
-}
-updateTouchUi();
-window.addEventListener('keydown', (e) => {
-  if (!e.isTrusted || !lastInputTouch) return;
-  lastInputTouch = false;
-  updateTouchUi();
-});
-window.addEventListener(
-  'pointerdown',
-  (e) => {
-    if (e.pointerType !== 'touch' || lastInputTouch) return;
-    lastInputTouch = true;
-    updateTouchUi();
-  },
-  true
-);
+export let touchUiMode = touchUi.state.mode;
 export function setTouchUiMode(mode) {
+  touchUi.setMode(mode);
   touchUiMode = mode;
-  savePref('touch-ui', mode);
-  updateTouchUi();
 }
-let lookPointer = null;
-let fallbackCursorHidden = false;
+export const requestLookLock = look.requestLock;
+const setFallbackCursor = look.hideCursor;
+const prefersDragLook = look.prefersDrag;
 
-function setFallbackCursor(hidden) {
-  fallbackCursorHidden = hidden;
-  document.body.classList.toggle('look-cursor-hidden', hidden);
-}
-export async function requestLookLock() {
-  if (prefersDragLook || !canvas.requestPointerLock) {
-    setFallbackCursor(true);
-    return;
-  }
-  try {
-    await canvas.requestPointerLock();
-  } catch {
-    setFallbackCursor(true);
-  }
-}
-document.addEventListener('pointerlockerror', () => setFallbackCursor(true));
-let lastPointerX = 0;
-let lastPointerY = 0;
-
-let pointerDownX = 0;
-let pointerDownY = 0;
-canvas.addEventListener('pointerdown', (e) => {
-  if (monitorOpen || pcSelectionOpen || radial.open || lookPointer !== null || e.button !== 0) return;
-  lookPointer = e.pointerId;
-  lastPointerX = pointerDownX = e.clientX;
-  lastPointerY = pointerDownY = e.clientY;
-  if (document.pointerLockElement !== canvas) canvas.setPointerCapture(e.pointerId);
-});
-
-// マウスでクリックするとポインターロック。タッチや対応しない端末ではドラッグで視点を動かす
 const crosshair = createElement('div', 'crosshair');
 document.body.appendChild(crosshair);
-canvas.addEventListener('pointerup', (e) => {
-  if (e.pointerId !== lookPointer) return;
-  lookPointer = null;
-  if (monitorOpen || pcSelectionOpen || radial.open) return;
-  if (DEBUG && e.altKey) {
-    debugPickAvatar(e);
-    return;
-  }
-  if (e.pointerType !== 'mouse' || e.button !== 0) return;
-  if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 5) return;
-  if (document.pointerLockElement !== canvas) void requestLookLock();
-  if (!uiModal && !isProne() && !isUsingDoor() && buildState.phase === 'none') startSwing();
-});
 function isRoomClick(e) {
   return e.target === canvas || document.pointerLockElement === canvas || e.target.closest?.('#btn-sit');
 }
@@ -217,54 +150,20 @@ window.addEventListener(
   true
 );
 const topBar = document.getElementById('top-bar');
-document.addEventListener('pointerlockchange', () => {
-  const locked = document.pointerLockElement === canvas;
-  const allowLook = !monitorOpen && !pcSelectionOpen && !radial.open;
-  if (locked && !allowLook) document.exitPointerLock();
-  if (locked) document.body.classList.remove('top-bar-visible');
-  crosshair.style.display = locked && allowLook && viewMode === VIEW.FIRST ? 'block' : 'none';
-  lookPointer = null;
-  setFallbackCursor(false);
-});
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') {
     const showTopBar = document.pointerLockElement !== canvas && (e.clientY <= 56 || topBar.matches(':hover'));
     document.body.classList.toggle('top-bar-visible', showTopBar);
   }
-  if (monitorOpen || pcSelectionOpen || radial.open) {
-    lookPointer = null;
-    if (fallbackCursorHidden) setFallbackCursor(false);
-    if (radial.open) moveRadialCursor(e);
-    return;
-  }
-  if (document.pointerLockElement === canvas && e.pointerType === 'mouse') {
-    rotateLook(e.movementX, e.movementY, LOOK_SENSITIVITY_LOCKED);
-    return;
-  }
-  if (lookPointer !== e.pointerId || pinch.isPinching()) return;
-  if (e.pointerType === 'mouse' && prefersDragLook) setFallbackCursor(true);
-  rotateLook(e.clientX - lastPointerX, e.clientY - lastPointerY, LOOK_SENSITIVITY_DRAG);
-  lastPointerX = e.clientX;
-  lastPointerY = e.clientY;
+  if (radial.open) moveRadialCursor(e);
 });
 window.addEventListener('pointerout', (e) => {
-  if (e.pointerType === 'mouse' && !e.relatedTarget) {
-    document.body.classList.remove('top-bar-visible');
-  }
+  if (e.pointerType === 'mouse' && !e.relatedTarget) document.body.classList.remove('top-bar-visible');
 });
-for (const event of ['pointercancel', 'lostpointercapture']) {
-  canvas.addEventListener(event, (e) => {
-    if (e.pointerId === lookPointer) lookPointer = null;
-  });
-}
-window.addEventListener('blur', () => {
-  lookPointer = null;
-  setFallbackCursor(false);
-  document.body.classList.remove('top-bar-visible');
-});
+window.addEventListener('blur', () => document.body.classList.remove('top-bar-visible'));
 
 // 2本指ピンチでズーム
-const pinch = createPinchZoom(canvas, applyZoom, { onEnd: () => (lookPointer = null) });
+const pinch = createPinchZoom(canvas, applyZoom, { onEnd: () => look.cancel() });
 
 // バーチャルスティック（スマホ・タブレット用）
 export const joyVec = createJoystick(

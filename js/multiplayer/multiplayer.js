@@ -374,8 +374,8 @@ nameInput.addEventListener('change', () => {
   sendProfile();
 });
 // チャットの画面（chat-overlay.js）で入力された発言を送る
+// 部屋に入っていなくても、自分の画面には表示する
 const CHAT_ERRORS = {
-  offline: 'multiplayer.chat.offline',
   rate: 'multiplayer.chat.rate'
 };
 window.addEventListener('chat-send', ({ detail }) => {

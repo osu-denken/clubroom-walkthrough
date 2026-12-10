@@ -11,7 +11,6 @@
   "multiplayer.count": "参加者: {count}",
   "multiplayer.title": "マルチプレイ",
   "multiplayer.member.unnamed": "参加者 {id}",
-  "multiplayer.chat.offline": "ルームに接続していないため、送信できません（マルチのパネルから参加）",
   "multiplayer.chat.rate": "送信の間隔が短すぎます",
   "multiplayer.chat.self": "自分",
   "multiplayer.button": "マルチ",

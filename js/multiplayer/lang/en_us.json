@@ -11,7 +11,6 @@
   "multiplayer.count": "Members: {count}",
   "multiplayer.title": "Multiplayer",
   "multiplayer.member.unnamed": "Member {id}",
-  "multiplayer.chat.offline": "Not connected to a room, so the message was not sent (join from the multiplayer panel)",
   "multiplayer.chat.rate": "You are sending too fast",
   "multiplayer.chat.self": "You",
   "multiplayer.button": "Multi",
