@@ -476,17 +476,22 @@ qrButton.onclick = async () => {
     say('QR コードを作れなかった');
   }
 };
-function releaseAvatar(id) {
+// 相手から受け取るアバターを片付ける（相手が共有をやめた・変えたとき）。自分が相手へ送っている分は続ける
+function releaseIncomingAvatar(id) {
   if (pending.has(id) && session.peer?.open) routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: id, hash: pending.get(id) });
-  const upload = avatarUploads.get(id);
-  if (upload) cancelUpload(id, upload.hash);
-  for (let i = uploadQueue.length - 1; i >= 0; i--) if (uploadQueue[i].id === id) uploadQueue.splice(i, 1);
   clearTransfers(id);
   avatarRefs.get(id)?.release();
   avatarRefs.delete(id);
   offers.delete(id);
   pending.delete(id);
   failedAvatars.delete(id);
+}
+// 相手とのアバターのやり取りをすべて片付ける（退出・共有の停止のとき）
+function releaseAvatar(id) {
+  const upload = avatarUploads.get(id);
+  if (upload) cancelUpload(id, upload.hash);
+  for (let i = uploadQueue.length - 1; i >= 0; i--) if (uploadQueue[i].id === id) uploadQueue.splice(i, 1);
+  releaseIncomingAvatar(id);
 }
 function remove(id) {
   removeChatBubble(id);
@@ -1245,11 +1250,13 @@ async function handleAvatar(c, m) {
     if (!members.has(m.id)) return;
     if (m.hash !== null && (!/^[a-f0-9]{64}$/.test(m.hash) || !['public', 'private'].includes(m.mode))) return;
     if (session.isHost) broadcast(m, c.peer);
-    if (offers.get(m.id)?.hash === m.hash && offers.get(m.id)?.mode === m.mode) {
+    // 共有していない相手の知らせ（hash: null）は、記録がない状態と同じに扱う
+    const known = offers.get(m.id);
+    if ((known?.hash ?? null) === m.hash && (!m.hash || known.mode === m.mode)) {
       if (m.hash && !avatarRefs.has(m.id) && !pending.has(m.id)) requestAvatar(m.id);
       return;
     }
-    releaseAvatar(m.id);
+    releaseIncomingAvatar(m.id);
     const r = remotes.get(m.id);
     if (r) r.mesh.visible = true;
     if (m.hash) {
@@ -1286,7 +1293,7 @@ async function handleAvatar(c, m) {
     try {
       await startUpload(m.id, m.hash, m.compact === true);
     } catch (error) {
-      avatarProgress('送信失敗: ' + String(error?.message || error));
+    avatarProgress('送信失敗: ' + String(error?.message || error));
       routeAvatar({ type: 'avatar-failed', id: session.peer.id, to: m.id, hash: m.hash });
     }
     return;
