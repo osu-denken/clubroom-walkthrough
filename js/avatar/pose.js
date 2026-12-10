@@ -1,4 +1,7 @@
 import { loadPref, savePref } from 'metaroom/prefs.js';
+import { createEmotes, lang as emoteLang } from 'metaroom/plugins/emotes';
+import { addLang, t } from '../core/i18n.js';
+import { pluginConfig } from '../core/plugin-config.js';
 import * as THREE from 'three';
 import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';
 import { VIEW, showToast, wrapAngle } from '../core/util.js';
@@ -303,71 +306,9 @@ export function keepProneAboveFloor() {
   currentAvatarRoot.position.y += proneFloorLift;
 }
 
-// エモート（腕の動き）。角度は前へ振る向きを正とし、時間 t（秒）で動かす
-// エモート。腕は「どちらを向くか」で指定する（アバター基準の [x, y, z]。x は体の左、y は上、z は前）。
-// 右腕の値を書けば、左腕は x を反転して使える
-const mirror = ([x, y, z]) => [-x, y, z];
-export const EMOTES = {
-  // 肘を肩の高さ近くまで上げ、前腕を立てて左右に振る
-  wave: {
-    label: '手を振る',
-    icon: 'hand',
-    duration: 2.6,
-    aim: (t) => ({
-      rightUpper: [-0.8, 0.25, 0.35],
-      rightLower: [-0.25 + 0.35 * Math.sin(t * 9), 1, 0.2],
-      rightPalm: [0, 0, 1]
-    })
-  },
-  // 両腕を斜め上へ伸ばし、弾むように上下させる
-  cheer: {
-    label: 'バンザイ',
-    icon: 'child-reaching',
-    duration: 2.2,
-    aim: (t) => {
-      const up = [-0.38, 1, 0.12 + 0.12 * Math.sin(t * 9)];
-      const palm = [0.4, 0, 0.6];
-      return {
-        rightUpper: up,
-        rightLower: up,
-        rightPalm: palm,
-        leftUpper: mirror(up),
-        leftLower: mirror(up),
-        leftPalm: mirror(palm)
-      };
-    }
-  },
-  // 右腕を胸の高さでまっすぐ前へ伸ばす
-  point: {
-    label: '指さす',
-    icon: 'hand-point-right',
-    duration: 2.4,
-    aim: () => ({ rightUpper: [-0.2, 0.05, 1], rightLower: [-0.1, 0.1, 1], rightPalm: [0.6, -1, 0] }),
-    hand: 'point',
-    grip: () => 1
-  },
-  // 脇を締めて肘を体の前で曲げ、手のひらを向かい合わせて体の中心で打ち合わせる
-  clap: {
-    label: '拍手',
-    icon: 'hands-clapping',
-    duration: 2.4,
-    aim: (t) => {
-      const open = 0.5 + 0.5 * Math.sin(t * 15);
-      // 前腕はわずかに内側へ向けるだけで、両手が体の中心で触れる（向けすぎると腕が交差する）
-      const upper = [-0.15, -0.6, 0.8];
-      const lower = [0.14 + 0.16 * (1 - open), 0.5, 0.85];
-      const palm = [1, 0, 0];
-      return {
-        rightUpper: upper,
-        rightLower: lower,
-        rightPalm: palm,
-        leftUpper: mirror(upper),
-        leftLower: mirror(lower),
-        leftPalm: mirror(palm)
-      };
-    }
-  }
-};
+// エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）
+addLang(emoteLang);
+export const EMOTES = createEmotes({ config: pluginConfig('emotes'), t });
 // def: EMOTES の値と同じ形。body(t) を持つものは上体の前傾（lean、度）としゃがむ量（crouch、0〜1）も動かす
 export const emoteState = { id: null, def: null, t: 0, blend: 0 };
 export const firstPersonHands = [];

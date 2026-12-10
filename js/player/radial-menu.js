@@ -5,6 +5,7 @@ import {
   setExpression,
   toggleAvatarPart
 } from '../avatar/avatar-loader.js';
+import { t } from '../core/i18n.js';
 import { VIEW, createElement } from '../core/util.js';
 import { renderer } from '../core/scene.js';
 import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';
@@ -44,7 +45,7 @@ const RADIAL_ROOT = {
       items.push({ label: '表情', icon: 'face-smile', children: expressionItems });
     }
     items.push(
-      { label: 'エモート', icon: 'hand', children: emoteItems },
+      { label: t('emotes.menu'), icon: 'hand', children: emoteItems },
       { label: '速度', icon: 'person-running', children: speedItems },
       { label: '視点', icon: 'video', children: viewItems }
     );
