@@ -11,7 +11,6 @@ import {
   placeCarriedFurniture,
   cancelFurnitureCarry
 } from './furniture.js';
-import { adjacentRooms } from '../../structure/corridor.js';
 import { openWhiteboard } from '../player/whiteboard.js';
 import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
@@ -20,7 +19,6 @@ import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-
 import {
   rackDoor,
   seats,
-  roomLightSwitch
 } from '../../structure/room.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
@@ -29,17 +27,12 @@ import {
   distToPlayer,
   playerGroup,
   roomArea,
-  roomLightsOn,
-  toggleRoomLights,
-  emptyLightsOn,
-  toggleEmptyLights
 } from '../core/scene.js';
 import {
   canUseEntrance,
   canUseEmptyDoor,
   useEmptyDoor,
   isInEmptyRoom,
-  getAdjacentRoomNumber,
   canUseRack,
   isInCorridor,
   isProne,
@@ -320,10 +313,6 @@ const PC_ACTION = {
   run: () => startBuildStep(),
   available: () => !pcBuild.busy && buildState.phase === 'none' && (sitState.active || playerGroup.position.y <= 0)
 };
-const LIGHT_OFF_ACTION = { verb: '電気を消す', name: '照明スイッチ', run: toggleRoomLights };
-const LIGHT_ON_ACTION = { verb: '電気をつける', name: '照明スイッチ', run: toggleRoomLights };
-const EMPTY_LIGHT_OFF_ACTION = { ...LIGHT_OFF_ACTION, run: () => toggleEmptyLights(getAdjacentRoomNumber()) };
-const EMPTY_LIGHT_ON_ACTION = { ...LIGHT_ON_ACTION, run: () => toggleEmptyLights(getAdjacentRoomNumber()) };
 const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉', run: useEmptyDoor };
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
@@ -371,27 +360,17 @@ function findAction() {
     return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
   }
   if (isUsingDoor() || buildState.phase !== 'none') return null;
-  if (
-    !sitState.active &&
-    !isInCorridor() &&
-    !isInEmptyRoom() &&
-    !isProne() &&
-    playerGroup.position.y <= 0 &&
-    distToPlayer(roomLightSwitch) < 0.65
-  ) {
-    return roomLightsOn ? LIGHT_OFF_ACTION : LIGHT_ON_ACTION;
-  }
+  // プラグインが登録した操作（interactable）。action() が、そのときの操作（なければ null）を返す。
+  // stage: 'first' はドアなどより先に、'override' は近くのほかの物より優先して判定する
+  const registered = pluginHost.registries
+    .of('interactable')
+    .values()
+    .map((entry) => [entry, entry.action()])
+    .filter(([, action]) => action);
+  const first = registered.find(([entry]) => entry.stage === 'first');
+  if (first) return first[1];
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (!sitState.active && !photoMode && canUseEmptyDoor()) return EMPTY_DOOR_ACTION;
-  if (
-    isInEmptyRoom() &&
-    !sitState.active &&
-    !isProne() &&
-    playerGroup.position.y <= 0 &&
-    distToPlayer(adjacentRooms[getAdjacentRoomNumber()].lightSwitch) < 0.65
-  ) {
-    return emptyLightsOn(getAdjacentRoomNumber()) ? EMPTY_LIGHT_OFF_ACTION : EMPTY_LIGHT_ON_ACTION;
-  }
   if (isInCorridor() || isInEmptyRoom()) return null;
   if (isProne()) return findNearbyPickup(true);
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
@@ -404,13 +383,7 @@ function findAction() {
   if (sitState.active && sitState.seat.hasMonitor) return findNearbyPickup(false) || MONITOR_ACTION;
   let best = null;
   let bestD = reach;
-  // プラグインが登録した操作（interactable）。action() が、そのときの操作を返す
-  const registered = pluginHost.registries
-    .of('interactable')
-    .values()
-    .map((entry) => [entry, entry.action()])
-    .filter(([, action]) => action);
-  for (const action of [...actionTargets, ...registered.filter(([entry]) => !entry.priority).map(([, a]) => a)]) {
+  for (const action of [...actionTargets, ...registered.filter(([entry]) => !entry.stage).map(([, a]) => a)]) {
     if (sitState.active && !action.seatedOk) continue;
     if (action.available && !action.available()) continue;
     const d = distToPlayer(action.target) - action.margin;
@@ -419,9 +392,8 @@ function findAction() {
       best = action;
     }
   }
-  // priority の操作は、届く距離（reach）にいれば近くのほかの物より優先する
   for (const [entry, action] of registered) {
-    if (entry.priority && distToPlayer(action.target) <= action.reach) return action;
+    if (entry.stage === 'override' && distToPlayer(action.target) <= action.reach) return action;
   }
   if (!photoMode && canUseRack() && rackHandleDistance() + 0.3 < bestD) {
     return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;

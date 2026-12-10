@@ -1,6 +1,6 @@
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import * as THREE from 'three';
-import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../../structure/room.js';
+import { entranceGroup, roomGroup, ROOM_Z_OFFSET } from '../../structure/room.js';
 import { corridorGroup, adjacentRooms } from '../../structure/corridor.js';
 import { initAvatarLoader } from '../avatar/avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
@@ -50,21 +50,8 @@ const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
 dirLight.position.set(1.6, 4.8, 2.4);
 scene.add(dirLight);
 
-export let roomLightsOn = true;
-export function toggleRoomLights() {
-  roomLightsOn = !roomLightsOn;
-  roomLightBarMat.color.setHex(roomLightsOn ? 0xffffff : 0x777b80);
-  roomLightSwitchMat.color.setHex(roomLightsOn ? 0xe2e8f0 : 0x94a3b8);
-}
-const adjacentLights = { 7: true, 9: true };
-export const emptyLightsOn = (n) => adjacentLights[n];
-export function toggleEmptyLights(n) {
-  adjacentLights[n] = !adjacentLights[n];
-  adjacentRooms[n].barMat.color.setHex(adjacentLights[n] ? 0xffffff : 0x777b80);
-  adjacentRooms[n].switchMat.color.setHex(adjacentLights[n] ? 0xe2e8f0 : 0x94a3b8);
-}
-export function updateRoomLighting(inCorridor, inEmptyRoom = false, roomNumber = 9) {
-  const lit = inCorridor || (inEmptyRoom ? emptyLightsOn(roomNumber) : roomLightsOn);
+// 部屋の明るさ。照明のスイッチの状態は plugins/lights が持つ
+export function updateRoomLighting(lit) {
   ambientLight.intensity = lit ? 1.35 : 0.22;
   hemiLight.intensity = lit ? 0.75 : 0.18;
   dirLight.intensity = lit ? 0.75 : 0.08;

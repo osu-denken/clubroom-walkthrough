@@ -34,6 +34,7 @@ import './js/player/radial-menu.js';
 import './js/room/pc-station.js';
 import { setupDebugPanel } from './js/core/debug.js';
 import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
+import { host as pluginHost } from './js/core/plugin-host.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/player/camera.js';
 import {
   isInCorridor,
@@ -124,7 +125,8 @@ function animate() {
   const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
   const empty = isInEmptyRoom();
-  updateRoomLighting(corridor, empty, getAdjacentRoomNumber());
+  const lightKey = empty ? `room.${getAdjacentRoomNumber()}.light` : 'room.8.light';
+  updateRoomLighting(corridor || pluginHost.plugins.get('lights').isOn(lightKey));
   const emptyOpen = isUsingEmptyDoor();
   roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
   corridorGroup.visible = corridor || doorOpen || emptyOpen;

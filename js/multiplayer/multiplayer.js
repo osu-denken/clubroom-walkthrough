@@ -84,10 +84,6 @@ import {
   scene,
   camera,
   playerGroup,
-  roomLightsOn,
-  emptyLightsOn,
-  toggleRoomLights,
-  toggleEmptyLights
 } from '../core/scene.js';
 
 let sharedDisplay = null;
@@ -112,13 +108,6 @@ const stateSync = new StateSync({
       ? sharedLocks.owner(key) === sender
       : !sharedLocks.owner(key) || sharedLocks.owner(key) === sender,
   isConnected: () => !!peer?.open && Array.from(links.values()).some((c) => c.open)
-});
-const booleanField = (read, toggle) => ({
-  read,
-  apply: (value) => {
-    if (read() !== value) toggle();
-  },
-  validate: (value) => typeof value === 'boolean'
 });
 const pool = new AvatarPool(),
   avatarRefs = new Map(),
@@ -146,13 +135,6 @@ export function initMultiplayer() {
     }
     return false;
   });
-  stateSync.register(
-    'room.7.light',
-    booleanField(
-      () => emptyLightsOn(7),
-      () => toggleEmptyLights(7)
-    )
-  );
   for (const id of movableFurniture.keys())
     stateSync.register('furniture.' + id, {
       read: () => readFurniture(id),
@@ -160,17 +142,6 @@ export function initMultiplayer() {
       validate: (v) => validateFurniture(id, v),
       equal: (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
     });
-  stateSync.register(
-    'room.8.light',
-    booleanField(() => roomLightsOn, toggleRoomLights)
-  );
-  stateSync.register(
-    'room.9.light',
-    booleanField(
-      () => emptyLightsOn(9),
-      () => toggleEmptyLights(9)
-    )
-  );
   stateSync.register('room.8.rack', {
     read: () => !!rackDoor.userData.open,
     apply: applyRemoteRack,

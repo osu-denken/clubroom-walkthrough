@@ -1,17 +1,28 @@
 import fan, { lang as fanLang } from '../../plugins/fan/index.js';
 import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
-import { fanRotor, fridgeDoors, fridgeTarget, movableFurniture } from '../../structure/room.js';
+import lights, { lang as lightsLang } from '../../plugins/lights/index.js';
+import { adjacentRooms } from '../../structure/corridor.js';
+import {
+  fanRotor,
+  fridgeDoors,
+  fridgeTarget,
+  movableFurniture,
+  roomLightBarMat,
+  roomLightSwitch,
+  roomLightSwitchMat
+} from '../../structure/room.js';
 import { playSfx } from '../core/audio.js';
 import { addLang } from '../core/i18n.js';
 import { host } from '../core/plugin-host.js';
-import { playerGroup } from '../core/scene.js';
-import { crouchBlend, jump } from '../player/movement.js';
+import { distToPlayer, playerGroup } from '../core/scene.js';
+import { crouchBlend, getAdjacentRoomNumber, isInCorridor, isInEmptyRoom, isProne, jump } from '../player/movement.js';
 import { sitState } from '../player/sitting.js';
 import { isFurnitureIdCarried } from './furniture.js';
 
 // 部室に固有のプラグイン（plugins/）を登録する。共有状態のキーは、移行前の版と通信できるよう同じものを使う
 addLang(fanLang);
 addLang(fridgeLang);
+addLang(lightsLang);
 host.use(
   fan({
     rotor: fanRotor,
@@ -28,5 +39,29 @@ host.use(
     part: () => (crouchBlend > 0.45 ? 'lower' : 'upper'),
     playSfx,
     sharedKey: 'room.8.fridge'
+  })
+);
+
+// 部室（8）と隣の空き部屋（7・9）の照明
+host.use(
+  lights({
+    switches: [
+      {
+        key: 'room.8.light',
+        target: roomLightSwitch,
+        barMat: roomLightBarMat,
+        switchMat: roomLightSwitchMat,
+        isHere: () => !isInCorridor() && !isInEmptyRoom()
+      },
+      ...[7, 9].map((n) => ({
+        key: `room.${n}.light`,
+        target: adjacentRooms[n].lightSwitch,
+        barMat: adjacentRooms[n].barMat,
+        switchMat: adjacentRooms[n].switchMat,
+        isHere: () => isInEmptyRoom() && getAdjacentRoomNumber() === n
+      }))
+    ],
+    canUse: () => !sitState.active && !isProne() && playerGroup.position.y <= 0,
+    distanceTo: distToPlayer
   })
 );

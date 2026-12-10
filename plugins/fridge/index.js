@@ -52,7 +52,7 @@ export default function fridge({
       );
       context.register('interactable', 'fridge', {
         // 冷蔵庫の前では、近くのほかの物より優先する
-        priority: true,
+        stage: 'override',
         action: () => {
           if (!canUse()) return null;
           const name = part();
