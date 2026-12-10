@@ -15,6 +15,7 @@ import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
 import { acknowledge, CHUNK_SIZE, createChunkReceiver, sendChunks } from '@metaroom/p2p/chunk-transfer.js';
 import { createSequenceFilter } from '@metaroom/p2p/links.js';
 import { createMemberList } from '@metaroom/p2p/members.js';
+import { createScreenShare } from '@metaroom/p2p/screen-share.js';
 import { createChatRelay } from 'metaroom/plugins/chat/chat-relay.js';
 import { createStarSession, peerJsTransport } from '@metaroom/p2p/session.js';
 import { inviteUrl as roomInviteUrl, normalizeRoomCode, parseInviteHash } from '@metaroom/p2p/room-code.js';
@@ -93,7 +94,7 @@ const session = createStarSession({
     message: onLinkMessage,
     close: onLinkClose,
     members: (ids) => updateMembers(ids),
-    call: onScreenCall,
+    call: (c, p) => screens.receive(c, p),
     leave: resetRoom
   }
 });
@@ -261,7 +262,7 @@ async function sendAvatarChunks(to, a, payload, job) {
 const members = createMemberList({
   onLeave: (id) => {
     systemMessage(memberLabel(id) + ' が退出しました');
-    closeCall(id);
+    screens.close(id);
     remove(id);
   },
   // 表示名は接続の直後に届くため、少し待ってから知らせる
@@ -271,54 +272,20 @@ const members = createMemberList({
     }, 1500),
   onChange: () => {
     panel.querySelector('[data-count]').textContent = '参加者: ' + (members.size + 1);
-    for (const id of members) callScreen(id);
+    for (const id of members) screens.call(id);
   }
-}),
-  outgoing = new Map(),
-  incoming = new Map();
-let screenStream = null;
-const screenEvent = (stream, id) =>
-  window.dispatchEvent(new CustomEvent('multiplayer-screen', { detail: { stream, id } }));
-function closeMedia(map, id) {
-  const c = map.get(id);
-  map.delete(id);
-  c?.close();
-  if (map === incoming) screenEvent(null, id);
-}
-function closeCall(id) {
-  closeMedia(outgoing, id);
-  closeMedia(incoming, id);
-}
-function bindCall(c, map) {
-  map.set(c.peer, c);
-  if (map === incoming)
-    c.on('stream', (stream) => {
-      if (map.get(c.peer) === c) screenEvent(stream, c.peer);
-    });
-  const end = () => {
-    if (map.get(c.peer) === c) {
-      map.delete(c.peer);
-      if (map === incoming) screenEvent(null, c.peer);
-    }
-  };
-  c.on('close', end);
-  c.on('error', () => {
-    end();
-    c.close();
-  });
-}
-function callScreen(id) {
-  if (!screenStream || outgoing.has(id) || !session.peer?.open || !members.has(id)) return;
-  const c = session.peer.call(id, screenStream, { metadata: { kind: 'screen' } });
-  if (c) bindCall(c, outgoing);
-}
+});
+// 画面共有は @metaroom/p2p の createScreenShare が扱う。届いた画面はモニターへイベントで渡す
+const screens = createScreenShare({
+  peer: () => session.peer,
+  isMember: (id) => members.has(id),
+  onStream: (stream, id) => window.dispatchEvent(new CustomEvent('multiplayer-screen', { detail: { stream, id } }))
+});
 function updateMembers(ids) {
   members.update(ids, session.peer?.id);
 }
 export function shareScreen(stream) {
-  for (const id of outgoing.keys()) closeMedia(outgoing, id);
-  screenStream = stream;
-  if (stream) for (const id of members) callScreen(id);
+  screens.share(stream, [...members]);
 }
 // 共有したときは 'ok'、未接続のときは 'offline'、共有できない URL のときは 'invalid' を返す
 export function shareDisplayUrl(url) {
@@ -542,8 +509,7 @@ function resetRoom() {
   // Leaving a room releases model bytes, not the user's sharing choice.
   if (approvedChoice) avatarProgress('共有設定を保持しています');
   for (const id of offers.keys()) releaseAvatar(id);
-  shareScreen(null);
-  for (const id of incoming.keys()) closeMedia(incoming, id);
+  screens.closeAll();
   members.reset();
   for (const id of remotes.keys()) remove(id);
   panel.querySelector('[data-count]').textContent = '参加者: 0';
@@ -744,23 +710,6 @@ function onLinkClose(c) {
     sharedLocks.reset();
     stateSync.reset();
   }
-}
-// 画面共有の着信。参加者の一覧が届く前の着信は、少し待ってから受ける
-function onScreenCall(c, p) {
-  if (c.metadata?.kind !== 'screen') {
-    c.close();
-    return;
-  }
-  const accept = () => {
-    if (session.peer !== p || !members.has(c.peer) || incoming.has(c.peer)) {
-      c.close();
-      return;
-    }
-    bindCall(c, incoming);
-    c.answer();
-  };
-  if (members.has(c.peer)) accept();
-  else setTimeout(accept, 1200);
 }
 const start = (asHost) => session.start(asHost, normalizeRoomCode(input.value));
 panel.querySelector('[data-host]').onclick = () => start(true);
