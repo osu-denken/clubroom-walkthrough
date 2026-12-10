@@ -22,6 +22,22 @@ const localAliases = Object.entries(LOCAL_PACKAGES)
     { find: new RegExp(`^${name}/(.*)$`), replacement: dir + '$1' }
   ]);
 
+// metaroom の各パッケージが読み込む three の追加モジュール（three/addons/...）を集める
+function packageAddons() {
+  const found = new Set();
+  for (const name of Object.keys(LOCAL_PACKAGES)) {
+    const local = localAliases.find((a) => a.find.source === `^${name}$`);
+    const dir = local ? local.replacement.replace(/index\.js$/, '') : `node_modules/${name}/src/`;
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir, { recursive: true })) {
+      if (!String(file).endsWith('.js')) continue;
+      const source = readFileSync(dir + file, 'utf8');
+      for (const [, spec] of source.matchAll(/from '(three\/addons\/[^']+)'/g)) found.add(spec);
+    }
+  }
+  return [...found].sort();
+}
+
 export default defineConfig({
   base: './',
   // 隣のリポジトリにも node_modules があると three が2つ読み込まれるため、このリポジトリのものに揃える
@@ -37,9 +53,7 @@ export default defineConfig({
       '@pixiv/three-vrm',
       'metaroom > idb',
       '@metaroom/avatar > fflate',
-      'three/addons/curves/NURBSCurve.js',
-      'three/addons/loaders/TGALoader.js',
-      'three/addons/libs/fflate.module.js'
+      ...packageAddons()
     ],
     exclude: Object.keys(LOCAL_PACKAGES)
   },
