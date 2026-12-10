@@ -8,11 +8,11 @@
 
 ## ローカルでの起動
 
-汎用部分を [metaroom](https://github.com/kmmz532/metaroom) とその部品（[metaroom-avatar](https://github.com/kmmz532/metaroom-avatar)・[metaroom-p2p](https://github.com/kmmz532/metaroom-p2p)）に切り出している途中のため、これらのリポジトリを隣のフォルダー（`../metaroom` など）に置く。ビルドにはViteを使用する。
+歩行・アバター・マルチプレイなどの汎用部分は [metaroom](https://github.com/kmmz532/metaroom) とその部品（[metaroom-avatar](https://github.com/kmmz532/metaroom-avatar)・[metaroom-p2p](https://github.com/kmmz532/metaroom-p2p)）を利用する。これらは `npm install` で GitHub から取得する。隣のフォルダー（`../metaroom` など）にリポジトリを置いた場合は、開発サーバーがそちらを直接読み込む。ビルドにはViteを使用する。
 
 ```sh
 npm install
-npm run dev      # 開発サーバー（../metaroom などの変更もすぐ反映される）
+npm run dev      # 開発サーバー
 npm run build    # dist/ に出力する
 npm run preview  # ビルドした dist/ を配信する
 ```
