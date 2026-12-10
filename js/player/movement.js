@@ -40,7 +40,7 @@ import {
   showTouchCrouch,
   showTouchProne,
   sneakKeyHeld,
-  sprintHeld,
+  isSprintHeld,
   sprintKeyHeld
 } from './input.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
@@ -86,7 +86,7 @@ const movement = createMovement({
     yaw: () => camYaw
   },
   input: {
-    sprintHeld: () => sprintHeld || sprintKeyHeld(),
+    sprintHeld: () => isSprintHeld() || sprintKeyHeld(),
     setSprintHeld,
     sneakHeld: sneakKeyHeld,
     showCrouch: showTouchCrouch,

@@ -1,4 +1,5 @@
 import { loadPref, savePref } from 'metaroom/prefs.js';
+import { createJoystick, createKeyboardInput, createPinchZoom, dispatchKeyAction } from 'metaroom';
 import { cancelFurnitureCarry } from '../room/furniture.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
 import { debugPickAvatar } from '../core/debug.js';
@@ -36,32 +37,20 @@ import { bindings, matchesBinding } from './key-bindings.js';
 // ==========================================
 // 4. 入力（キーボード・マウス・タッチ）
 // ==========================================
-// 押下中のキー（移動入力用）。キーごとの操作は「キー操作」にまとめる
-export const keys = {};
-// 移動キーを素早く2回押すと、離すまで走る。
+// 押下中のキーと二度押しの走行は metaroom の createKeyboardInput が扱う。
 // 1人称は前（W・↑）だけ、2人称・3人称は体が進む向きへ回るため、どの方向のキーでも走れる
-const DOUBLE_TAP_MS = 300;
-const lastTap = {};
-export let sprintHeld = false;
+const keyboard = createKeyboardInput({
+  bindings,
+  canPress: () => !pcSelectionOpen && !(uiModal && !photoMode),
+  sprintTapActions: () => (viewMode === VIEW.FIRST ? ['forward'] : ['forward', 'backward', 'left', 'right']),
+  preventDefault: (e) => !photoMode && matchesBinding(e.code, bindings.sprint)
+});
+export const keys = keyboard.keys;
+export const isSprintHeld = () => keyboard.state.sprintHeld;
 export function setSprintHeld(v) {
-  return (sprintHeld = v);
+  return (keyboard.state.sprintHeld = v);
 }
-const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-window.addEventListener('keydown', (e) => {
-  if (pcSelectionOpen || (uiModal && !photoMode) || isTyping(e)) return;
-  if (isMovementKey(e.code) || e.code === 'Space' || (!photoMode && matchesBinding(e.code, bindings.sprint))) {
-    e.preventDefault();
-  }
-  keys[e.code] = true;
-  if (isSprintTapKey(e.code) && !e.repeat) {
-    if (e.timeStamp - (lastTap[e.code] || -1e9) < DOUBLE_TAP_MS) sprintHeld = true;
-    lastTap[e.code] = e.timeStamp;
-  }
-});
-window.addEventListener('keyup', (e) => {
-  keys[e.code] = false;
-  if (!Object.keys(keys).some((code) => keys[code] && isSprintTapKey(code))) sprintHeld = false;
-});
+const isTyping = keyboard.isTyping;
 // 写真モードで Alt を押している間は、移動キーで本人を動かす。
 // Alt を離したときにブラウザのメニューへ移らないよう、既定の動作を止める
 ['keydown', 'keyup'].forEach((ev) =>
@@ -69,24 +58,13 @@ window.addEventListener('keyup', (e) => {
     if (e.key === 'Alt' && photoMode) e.preventDefault();
   })
 );
-// ウィンドウから離れたり、ダイアログを開いたりすると keyup が届かず、
-// 押したままの扱いになって勝手に動くため、すべて離した扱いにする
-export function releaseKeys() {
-  for (const code in keys) keys[code] = false;
-  sprintHeld = false;
-}
-window.addEventListener('blur', releaseKeys);
-const arrowKeys = { forward: 'ArrowUp', backward: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
-const movementKeys = (action) => [bindings[action], arrowKeys[action]];
-const matchesMovement = (code, actions) =>
-  actions.some((action) => movementKeys(action).some((key) => matchesBinding(code, key)));
-export const isMovementKey = (code) => matchesMovement(code, Object.keys(arrowKeys));
-const isSprintTapKey = (code) => (viewMode === VIEW.FIRST ? matchesMovement(code, ['forward']) : isMovementKey(code));
-export function bindingHeld(action) {
-  const binding = bindings[action];
-  return Boolean(keys[binding] || keys[binding + 'Left'] || keys[binding + 'Right']);
-}
-export const movementKeyHeld = (action) => bindingHeld(action) || Boolean(keys[arrowKeys[action]]);
+// ダイアログを開くと keyup が届かず、押したままの扱いになるため、すべて離した扱いにする
+export const releaseKeys = () => keyboard.releaseKeys();
+const arrowKeys = keyboard.arrowKeys;
+const movementKeys = keyboard.movementKeys;
+export const isMovementKey = (code) => keyboard.isMovementKey(code);
+export const bindingHeld = (action) => keyboard.bindingHeld(action);
+export const movementKeyHeld = (action) => keyboard.movementKeyHeld(action);
 export const sneakKeyHeld = () => bindingHeld('sneak');
 export const sprintKeyHeld = () => bindingHeld('sprint');
 
@@ -263,7 +241,7 @@ window.addEventListener('pointermove', (e) => {
     rotateLook(e.movementX, e.movementY, LOOK_SENSITIVITY_LOCKED);
     return;
   }
-  if (lookPointer !== e.pointerId || pinchStartDist > 0) return;
+  if (lookPointer !== e.pointerId || pinch.isPinching()) return;
   if (e.pointerType === 'mouse' && prefersDragLook) setFallbackCursor(true);
   rotateLook(e.clientX - lastPointerX, e.clientY - lastPointerY, LOOK_SENSITIVITY_DRAG);
   lastPointerX = e.clientX;
@@ -286,81 +264,13 @@ window.addEventListener('blur', () => {
 });
 
 // 2本指ピンチでズーム
-let pinchStartDist = 0;
-const touchDistance = (touches) =>
-  Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
-renderer.domElement.addEventListener(
-  'touchstart',
-  (e) => {
-    if (e.targetTouches.length === 2) {
-      pinchStartDist = touchDistance(e.targetTouches);
-    }
-  },
-  { passive: true }
-);
-renderer.domElement.addEventListener(
-  'touchmove',
-  (e) => {
-    if (e.targetTouches.length !== 2 || pinchStartDist <= 0) return;
-    const d = touchDistance(e.targetTouches);
-    if (d <= 0) return;
-    applyZoom(pinchStartDist / d);
-    pinchStartDist = d;
-  },
-  { passive: true }
-);
-for (const event of ['touchend', 'touchcancel']) {
-  canvas.addEventListener(event, (e) => {
-    if (e.targetTouches.length < 2) {
-      pinchStartDist = 0;
-      lookPointer = null;
-    }
-  });
-}
+const pinch = createPinchZoom(canvas, applyZoom, { onEnd: () => (lookPointer = null) });
 
 // バーチャルスティック（スマホ・タブレット用）
-const joyBase = document.getElementById('joystick-base');
-const joyKnob = document.getElementById('joystick-knob');
-export let joyVec = { x: 0, y: 0 };
-let joyPointer = null;
-
-function updateJoystick(clientX, clientY) {
-  const rect = joyBase.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const maxR = rect.width * 0.36;
-  let dx = clientX - cx;
-  let dy = clientY - cy;
-  const dist = Math.hypot(dx, dy);
-  if (dist > maxR) {
-    dx = (dx / dist) * maxR;
-    dy = (dy / dist) * maxR;
-  }
-  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVec.x = dx / maxR;
-  joyVec.y = dy / maxR;
-}
-
-joyBase.addEventListener('pointerdown', (e) => {
-  if (joyPointer !== null || e.button !== 0) return;
-  joyPointer = e.pointerId;
-  joyBase.setPointerCapture(e.pointerId);
-  updateJoystick(e.clientX, e.clientY);
-});
-joyBase.addEventListener('pointermove', (e) => {
-  if (e.pointerId === joyPointer) updateJoystick(e.clientX, e.clientY);
-});
-function resetJoystick() {
-  joyPointer = null;
-  joyVec = { x: 0, y: 0 };
-  joyKnob.style.transform = 'translate(0px, 0px)';
-}
-for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  joyBase.addEventListener(event, (e) => {
-    if (e.pointerId === joyPointer) resetJoystick();
-  });
-}
-window.addEventListener('blur', resetJoystick);
+export const joyVec = createJoystick(
+  document.getElementById('joystick-base'),
+  document.getElementById('joystick-knob')
+).vector;
 
 document.getElementById('btn-touch-jump').addEventListener('click', startJump);
 document.getElementById('btn-touch-sit').addEventListener('click', toggleSitKey);
@@ -434,8 +344,5 @@ window.addEventListener('keydown', (e) => {
   }
   if (uiModal && !photoMode) return;
   if (prefersDragLook && isMovementKey(e.code) && !radial.open) setFallbackCursor(true);
-  const action = Object.keys(KEY_ACTIONS).find((name) => matchesBinding(e.code, bindings[name]));
-  if (!action || (radial.open && !RADIAL_ACTIONS.includes(action))) return;
-  e.preventDefault();
-  KEY_ACTIONS[action]();
+  dispatchKeyAction(e, bindings, KEY_ACTIONS, (action) => !radial.open || RADIAL_ACTIONS.includes(action));
 });
