@@ -1,5 +1,7 @@
 import { shareScreen, shareDisplayUrl, memberLabel } from '../multiplayer/multiplayer.js';
 import * as THREE from 'three';
+import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
+import { pluginConfig } from '../core/plugin-config.js';
 import { monitorScreens } from '../../structure/room.js';
 import { currentAvatarRoot } from '../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../core/util.js';
@@ -13,10 +15,12 @@ import { photoMode } from '../player/photo.js';
 // 8. モニター（座った状態で右クリック）
 // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
 // ==========================================
-const SITE_URL = 'https://osu-denken.net/';
-const CODE_URL = 'https://christianjann.github.io/vscode-web/';
+// 設定は metaroom の monitor プラグインの既定値に config/monitor.json を重ねたもの
+const config = monitorConfig(pluginConfig('monitor'));
+const SITE_URL = config.homeUrl;
+const CODE_URL = config.editorUrl;
 const CODE_ORIGIN = new URL(CODE_URL).origin;
-const SCREEN_PX_W = 1280; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
+const SCREEN_PX_W = config.screenWidthPx; // 画面要素の解像度（横）。3D の画面幅に合わせて縮小して重ねる
 let screenPxH = 720; // 画面要素の解像度（縦）。毎フレームのレイアウト計算を避けるため、画面を開くときに求めて保持する
 export let monitorOpen = false;
 // 画面の中身を入れる枠。カメラが画面の正面に来るため、3D の画面の4隅を画面座標へ変換した
@@ -137,9 +141,7 @@ const zoomOutButton = addressForm.querySelector('[data-browser-zoom-out]');
 const zoomInButton = addressForm.querySelector('[data-browser-zoom-in]');
 const zoomLevel = addressForm.querySelector('[data-browser-zoom-level]');
 const openEditorLink = addressForm.querySelector('[data-browser-open-editor]');
-const MIN_ZOOM = 50;
-const MAX_ZOOM = 300;
-const ZOOM_STEP = 10;
+const { min: MIN_ZOOM, max: MAX_ZOOM, step: ZOOM_STEP } = config.zoom;
 const browserTabs = [];
 let activeBrowserTab = null;
 let activeMonitorTab = 'site';
@@ -175,42 +177,6 @@ function changeBrowserZoom(step) {
 
 zoomOutButton.addEventListener('click', () => changeBrowserZoom(-ZOOM_STEP));
 zoomInButton.addEventListener('click', () => changeBrowserZoom(ZOOM_STEP));
-function normalizeUrl(text) {
-  const t = text.trim();
-  if (!t) return null;
-  if (/^https?:\/\//i.test(t)) return t;
-  return `https://${t}`;
-}
-// YouTube の通常のページは iframe での表示を拒否するため、動画の URL は埋め込み用プレーヤーの URL に置き換える。
-// 動画の URL でなければ null を返す
-function youtubeEmbedUrl(href) {
-  let url;
-  try {
-    url = new URL(href);
-  } catch {
-    return null;
-  }
-  const host = url.hostname.replace(/^(www|m|music)\./, '');
-  let id = null;
-  if (host === 'youtu.be') id = url.pathname.slice(1);
-  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-    id =
-      url.pathname === '/watch'
-        ? url.searchParams.get('v')
-        : (url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1];
-  }
-  if (!id || !/^[\w-]+$/.test(id)) return null;
-  const embed = new URL(`https://www.youtube.com/embed/${id}`);
-  const list = url.searchParams.get('list');
-  if (list) embed.searchParams.set('list', list);
-  // 開始位置（90、90s、1h2m3s の形式）
-  const t = (url.searchParams.get('t') || url.searchParams.get('start') || '').match(
-    /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/
-  );
-  const start = t ? (t[1] || 0) * 3600 + (t[2] || 0) * 60 + Number(t[3] || 0) : 0;
-  if (start) embed.searchParams.set('start', start);
-  return embed.href;
-}
 function loadFrame(tab, url) {
   const { frame } = tab;
   const embed = youtubeEmbedUrl(url);
