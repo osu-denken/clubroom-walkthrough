@@ -1,4 +1,5 @@
 import { hooks, host as pluginHost } from '../core/plugin-host.js';
+import { pluginConfig } from '../core/plugin-config.js';
 import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
@@ -351,7 +352,8 @@ document.body.append(panel);
 // 表示名とチャット
 // ------------------------------------------
 const nameInput = panel.querySelector('[data-name]');
-nameInput.value = loadName(localStorage);
+const NAME_STORAGE_KEY = pluginConfig('chat').nameStorageKey;
+nameInput.value = loadName(localStorage, NAME_STORAGE_KEY);
 const myName = () => cleanText(nameInput.value, MAX_NAME_LENGTH);
 // 画面共有の選択などで使用する、参加者の表示名（未設定なら ID の先頭）
 export function memberLabel(id) {
@@ -395,7 +397,7 @@ const relay = createChatRelay({
 });
 const sendProfile = () => relay.sendProfile();
 nameInput.addEventListener('change', () => {
-  saveName(localStorage, nameInput.value);
+  saveName(localStorage, nameInput.value, NAME_STORAGE_KEY);
   nameInput.value = myName() || '';
   sendProfile();
 });
