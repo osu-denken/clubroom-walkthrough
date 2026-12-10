@@ -1,5 +1,9 @@
 import { hooks, host as pluginHost } from '../core/plugin-host.js';
 import { pluginConfig } from '../core/plugin-config.js';
+import { addLang, t } from '../core/i18n.js';
+import { lang } from './lang/index.js';
+
+addLang(lang);
 import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
@@ -166,13 +170,13 @@ function avatarProgress(message) {
 const receiver = createChunkReceiver({
   chunkSize: CHUNK,
   maxTotal: MAX_RECEIVING_BYTES,
-  onTimeout: (t) => {
-    pending.delete(t.id);
-    avatarProgress('アバター受信がタイムアウトした');
+  onTimeout: (transfer) => {
+    pending.delete(transfer.id);
+    avatarProgress(t('multiplayer.receive.timeout'));
   }
 });
 function clearTransfers(id) {
-  receiver.clear((t) => t.id === id);
+  receiver.clear((transfer) => transfer.id === id);
 }
 function transferKey(m) {
   return m.id + ':' + m.hash;
@@ -188,7 +192,7 @@ function drainUploads() {
     const { id, hash, compact } = uploadQueue.shift();
     if (members.has(id) && localAvatar?.hash === hash)
       startUpload(id, hash, compact).catch((error) => {
-        avatarProgress('送信失敗: ' + String(error?.message || error));
+        avatarProgress(t('multiplayer.send.failed', { error: String(error?.message || error) }));
         if (session.peer?.open) routeAvatar({ type: 'avatar-failed', id: session.peer.id, to: id, hash });
       });
   }
@@ -205,15 +209,15 @@ async function startUpload(id, hash, compact = false) {
       (a.bytes.byteLength > COMPACT_AVATAR_LIMITS.maxBytes || a.estimated > COMPACT_AVATAR_LIMITS.maxDecoded)
     ) {
       const root = approvedRoot;
-      if (!root || root !== currentAvatarRoot) throw Error('アバターが変更されました');
+      if (!root || root !== currentAvatarRoot) throw Error(t('multiplayer.avatar.changed'));
       routeAvatar({ type: 'avatar-wait', id: session.peer.id, to: id, hash });
       if (!a.compactPromise)
         a.compactPromise = encodeAvatar(
           root,
           'low',
           (size) => {
-            if (localAvatar !== a || root !== currentAvatarRoot) throw Error('キャンセル');
-            avatarProgress('端末向け軽量化中: ' + size + 'px');
+            if (localAvatar !== a || root !== currentAvatarRoot) throw Error(t('multiplayer.cancelled'));
+            avatarProgress(t('multiplayer.compact.progress', { size }));
           },
           COMPACT_AVATAR_LIMITS
         ).catch((error) => {
@@ -253,24 +257,24 @@ async function sendAvatarChunks(to, a, payload, job) {
     chunkSize: CHUNK,
     windowChunks: AVATAR_WINDOW_CHUNKS,
     bufferLimit: AVATAR_BUFFER_LIMIT,
-    onProgress: (ratio) => avatarProgress('送信中: ' + Math.floor(ratio * 100) + '%')
+    onProgress: (ratio) => avatarProgress(t('multiplayer.send.progress', { percent: Math.floor(ratio * 100) }))
   });
-  if (done) avatarProgress('全チャンク受信確認済み・モデル展開待ち');
+  if (done) avatarProgress(t('multiplayer.send.acked'));
 }
 // 参加者の一覧（自分を除く）は @metaroom/p2p の createMemberList が扱う
 const members = createMemberList({
   onLeave: (id) => {
-    systemMessage(memberLabel(id) + ' が退出しました');
+    systemMessage(t('multiplayer.member.left', { name: memberLabel(id) }));
     screens.close(id);
     remove(id);
   },
   // 表示名は接続の直後に届くため、少し待ってから知らせる
   onJoin: (id) =>
     setTimeout(() => {
-      if (members.has(id)) systemMessage(memberLabel(id) + ' が参加しました');
+      if (members.has(id)) systemMessage(t('multiplayer.member.joined', { name: memberLabel(id) }));
     }, 1500),
   onChange: () => {
-    panel.querySelector('[data-count]').textContent = '参加者: ' + (members.size + 1);
+    panel.querySelector('[data-count]').textContent = t('multiplayer.count', { count: members.size + 1 });
     for (const id of members) screens.call(id);
   }
 });
@@ -307,11 +311,11 @@ function safeUrl(value) {
 const panel = document.createElement('dialog');
 panel.className = 'game-dialog';
 panel.dataset.kind = 'multiplayer';
-panel.setAttribute('aria-label', 'マルチプレイ');
-panel.innerHTML =
-  '<h2>マルチプレイ</h2><div class="game-dialog-content multiplayer-form"><p data-count>参加者: 0</p><p data-status role="status">未接続</p><label>招待コード</label><div class="multiplayer-row"><input aria-label="招待コード" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="8文字のコード"><button class="btn" data-copy>リンクをコピー</button><button class="btn" data-qr aria-expanded="false">QR</button></div><div class="multiplayer-qr" data-qr-box hidden></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>ルーム作成</button><button class="btn" data-join>参加</button><button class="btn btn-slate" data-leave>退出</button></div><label>表示名</label><div class="multiplayer-row"><input data-name aria-label="表示名" autocomplete="nickname" maxlength="' +
-  MAX_NAME_LENGTH +
-  '" placeholder="ほかの参加者に表示する名前"></div><label>アバター共有</label><div class="multiplayer-row"><select data-avatar aria-label="アバター共有"><option value="local">共有しない</option><option value="private">Private（暗号化）</option><option value="public">Public（通常転送）</option></select><button class="btn" data-apply>適用</button></div><label>共有画質</label><div class="multiplayer-row"><select data-quality aria-label="共有画質"><option value="original">オリジナル</option><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>共有・受信を停止</button></div><div class="game-dialog-actions"><button class="btn" data-close>閉じる</button></div>';
+panel.setAttribute('aria-label', t('multiplayer.title'));
+// 文言は言語ファイル（lang/）から入れる。属性にも入れるため、記号を文字参照にする
+const tx = (key, params) =>
+  t(key, params).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+panel.innerHTML = `<h2>${tx('multiplayer.title')}</h2><div class="game-dialog-content multiplayer-form"><p data-count>${tx('multiplayer.count', { count: 0 })}</p><p data-status role="status">${tx('multiplayer.status.idle')}</p><label>${tx('multiplayer.panel.code')}</label><div class="multiplayer-row"><input aria-label="${tx('multiplayer.panel.code')}" autocomplete="off" maxlength="8" autocapitalize="characters" placeholder="${tx('multiplayer.panel.codePlaceholder')}"><button class="btn" data-copy>${tx('multiplayer.panel.copy')}</button><button class="btn" data-qr aria-expanded="false">QR</button></div><div class="multiplayer-qr" data-qr-box hidden></div><div class="multiplayer-row"><button class="btn btn-blue" data-host>${tx('multiplayer.panel.host')}</button><button class="btn" data-join>${tx('multiplayer.panel.join')}</button><button class="btn btn-slate" data-leave>${tx('multiplayer.panel.leave')}</button></div><label>${tx('multiplayer.panel.name')}</label><div class="multiplayer-row"><input data-name aria-label="${tx('multiplayer.panel.name')}" autocomplete="nickname" maxlength="${MAX_NAME_LENGTH}" placeholder="${tx('multiplayer.panel.namePlaceholder')}"></div><label>${tx('multiplayer.panel.avatar')}</label><div class="multiplayer-row"><select data-avatar aria-label="${tx('multiplayer.panel.avatar')}"><option value="local">${tx('multiplayer.panel.avatar.local')}</option><option value="private">${tx('multiplayer.panel.avatar.private')}</option><option value="public">${tx('multiplayer.panel.avatar.public')}</option></select><button class="btn" data-apply>${tx('multiplayer.panel.apply')}</button></div><label>${tx('multiplayer.panel.quality')}</label><div class="multiplayer-row"><select data-quality aria-label="${tx('multiplayer.panel.quality')}"><option value="original">${tx('multiplayer.quality.original')}</option><option value="high">${tx('multiplayer.panel.quality.high')}</option><option value="medium" selected>${tx('multiplayer.panel.quality.medium')}</option><option value="low">${tx('multiplayer.panel.quality.low')}</option></select></div><p data-avatar-progress role="status"></p><button class="btn" data-avatar-cancel>${tx('multiplayer.panel.avatarStop')}</button></div><div class="game-dialog-actions"><button class="btn" data-close>${tx('multiplayer.panel.close')}</button></div>`;
 document.body.append(panel);
 
 // ------------------------------------------
@@ -323,7 +327,7 @@ nameInput.value = loadName(localStorage, NAME_STORAGE_KEY);
 const myName = () => cleanText(nameInput.value, MAX_NAME_LENGTH);
 // 画面共有の選択などで使用する、参加者の表示名（未設定なら ID の先頭）
 export function memberLabel(id) {
-  return relay.nameOf(id) || '参加者 ' + String(id).slice(0, 8);
+  return relay.nameOf(id) || t('multiplayer.member.unnamed', { id: String(id).slice(0, 8) });
 }
 function appendChat(label, text, self = false) {
   showChatMessage({ name: label, text, kind: self ? 'self' : 'chat' });
@@ -369,23 +373,24 @@ nameInput.addEventListener('change', () => {
 });
 // チャットの画面（chat-overlay.js）で入力された発言を送る
 const CHAT_ERRORS = {
-  offline: 'ルームに接続していないため、送信できません（マルチのパネルから参加）',
-  rate: '送信の間隔が短すぎます'
+  offline: 'multiplayer.chat.offline',
+  rate: 'multiplayer.chat.rate'
 };
 window.addEventListener('chat-send', ({ detail }) => {
   const sent = relay.sendChat(detail);
   if (sent.error) {
-    if (CHAT_ERRORS[sent.error]) systemMessage(CHAT_ERRORS[sent.error]);
+    if (CHAT_ERRORS[sent.error]) systemMessage(t(CHAT_ERRORS[sent.error]));
     return;
   }
-  appendChat(sent.name || '自分', sent.text, true);
+  appendChat(sent.name || t('multiplayer.chat.self'), sent.text, true);
   showChatBubble('self', sent.text, selfHead);
 });
 const input = panel.querySelector('input'),
   status = panel.querySelector('[data-status]');
 const button = document.createElement('button');
 button.className = 'btn';
-button.innerHTML = '<i class="icon fa-solid fa-users" aria-hidden="true"></i><span>マルチ</span>';
+button.innerHTML = '<i class="icon fa-solid fa-users" aria-hidden="true"></i><span></span>';
+button.querySelector('span').textContent = t('multiplayer.button');
 document.querySelector('.toolbar').append(button);
 function openPanel() {
   if (uiModal || panel.open) return false;
@@ -417,7 +422,7 @@ const inviteUrl = () => roomInviteUrl(location, input.value);
 panel.querySelector('[data-copy]').onclick = async () => {
   try {
     await navigator.clipboard.writeText(inviteUrl());
-    say('招待リンクをコピーした');
+    say(t('multiplayer.invite.copied'));
   } catch {
     input.select();
   }
@@ -438,10 +443,10 @@ qrButton.onclick = async () => {
     qr.addData(inviteUrl());
     qr.make();
     qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-    qrBox.firstElementChild.setAttribute('aria-label', '招待リンクの QR コード');
+    qrBox.firstElementChild.setAttribute('aria-label', t('multiplayer.invite.qrLabel'));
     showQr(true);
   } catch {
-    say('QR コードを作れなかった');
+    say(t('multiplayer.invite.qrFailed'));
   }
 };
 // 相手から受け取るアバターを片付ける（相手が共有をやめた・変えたとき）。自分が相手へ送っている分は続ける
@@ -473,20 +478,20 @@ function remove(id) {
   remotes.delete(id);
 }
 const SESSION_STATUS = {
-  preparing: () => '接続準備中',
+  preparing: () => t('multiplayer.status.preparing'),
   hosting: ({ code }) => {
     input.value = code;
-    return '招待リンクを共有して参加を待つ';
+    return t('multiplayer.status.hosting');
   },
-  joining: () => 'ルームに接続中',
-  connected: ({ links }) => '接続中: ' + links + ' 接続',
-  reconnecting: () => '再接続待機中',
-  rejoin: () => '再参加が必要です',
-  'need-code': () => '招待コードを入力',
-  error: ({ type }) => '接続エラー: ' + type,
-  'load-failed': () => 'PeerJSの読み込みに失敗',
-  protocol: () => 'バージョンが異なります。ページを更新してください。',
-  idle: () => '未接続'
+  joining: () => t('multiplayer.status.joining'),
+  connected: ({ links }) => t('multiplayer.status.connected', { links }),
+  reconnecting: () => t('multiplayer.status.reconnecting'),
+  rejoin: () => t('multiplayer.status.rejoin'),
+  'need-code': () => t('multiplayer.status.needCode'),
+  error: ({ type }) => t('multiplayer.status.error', { type }),
+  'load-failed': () => t('multiplayer.status.loadFailed'),
+  protocol: () => t('multiplayer.status.protocol'),
+  idle: () => t('multiplayer.status.idle')
 };
 function showSessionStatus(kind, detail = {}) {
   say(SESSION_STATUS[kind]?.(detail) ?? kind);
@@ -506,12 +511,12 @@ function resetRoom() {
   localAvatar = null;
   approvedRoot = null;
   // Leaving a room releases model bytes, not the user's sharing choice.
-  if (approvedChoice) avatarProgress('共有設定を保持しています');
+  if (approvedChoice) avatarProgress(t('multiplayer.share.kept'));
   for (const id of offers.keys()) releaseAvatar(id);
   screens.closeAll();
   members.reset();
   for (const id of remotes.keys()) remove(id);
-  panel.querySelector('[data-count]').textContent = '参加者: 0';
+  panel.querySelector('[data-count]').textContent = t('multiplayer.count', { count: 0 });
 }
 function send(c, msg) {
   return session.send(c, msg);
@@ -739,7 +744,7 @@ export function updateMultiplayer(dt) {
     approvedRoot = null;
     panel.querySelector('[data-avatar]').value = 'local';
     announceAvatar();
-    if (session.peer?.open) avatarProgress('アバターが変更されたため共有設定を確認中');
+    if (session.peer?.open) avatarProgress(t('multiplayer.share.recheck'));
   }
   if (!restoreChecked && observedRoot && hasAvatarSource(observedRoot)) {
     restoreChecked = true;
@@ -909,13 +914,13 @@ async function restoreSharingChoice(root) {
     const choice = matchSharePreference(saved, source);
     if (!choice) {
       storeSharingChoice(null);
-      avatarProgress('別のアバターのため共有しません');
+      avatarProgress(t('multiplayer.share.otherAvatar'));
       return;
     }
     approvedChoice = { ...choice, root };
     panel.querySelector('[data-avatar]').value = choice.mode;
     panel.querySelector('[data-quality]').value = choice.quality;
-    avatarProgress('前回の共有設定を復元しました');
+    avatarProgress(t('multiplayer.share.restored'));
     ensureSharePayload();
   } catch (error) {
     console.warn('Avatar sharing preference restoration failed', error);
@@ -946,22 +951,22 @@ function ensureSharePayload() {
       if (choice.source && source !== choice.source) {
         clearSharingChoice();
         panel.querySelector('[data-avatar]').value = 'local';
-        avatarProgress('アバターの外観が変更されたため再設定してください');
+        avatarProgress(t('multiplayer.share.appearanceChanged'));
         return;
       }
       const a = await encodeAvatar(root, choice.quality, (size) => {
-        if (!valid()) throw Error('キャンセル');
-        avatarProgress('変換中: ' + (Number.isFinite(size) ? size + 'px' : 'オリジナル'));
+        if (!valid()) throw Error(t('multiplayer.cancelled'));
+        avatarProgress(t('multiplayer.convert.progress', { size: Number.isFinite(size) ? size + 'px' : t('multiplayer.quality.original') }));
       });
       if (!valid()) return;
       localAvatar = { ...a, mode: choice.mode, source };
       announceAvatar();
-      avatarProgress('共有モデル: ' + (a.bytes.byteLength / 1048576).toFixed(1) + ' MiB');
+      avatarProgress(t('multiplayer.share.model', { size: (a.bytes.byteLength / 1048576).toFixed(1) }));
     } catch (error) {
       if (valid()) {
         console.error('Avatar export failed', error);
         approvedRoot = null;
-        avatarProgress('アバター変換に失敗: ' + String(error?.message || error).slice(0, 180));
+        avatarProgress(t('multiplayer.convert.failed', { error: String(error?.message || error).slice(0, 180) }));
       }
     } finally {
       encodingAvatar = false;
@@ -978,10 +983,10 @@ panel.querySelector('[data-apply]').onclick = async () => {
   clearSharingChoice();
   const revision = preferenceRevision;
   if (mode === 'local') {
-    avatarProgress('共有しない設定を保存しました');
+    avatarProgress(t('multiplayer.share.savedLocal'));
     return;
   }
-  if (!root || !confirm('この共有方法が作者の規約で許可され、不正抽出を完全には防げないことを確認した？')) {
+  if (!root || !confirm(t('multiplayer.share.confirm'))) {
     panel.querySelector('[data-avatar]').value = 'local';
     return;
   }
@@ -990,12 +995,12 @@ panel.querySelector('[data-apply]').onclick = async () => {
     if (revision !== preferenceRevision || root !== currentAvatarRoot) return;
     approvedChoice = { root, source, mode, quality };
     if (source) storeSharingChoice({ source, mode, quality });
-    avatarProgress('共有設定を保存しました。接続時にモデルを準備します');
+    avatarProgress(t('multiplayer.share.saved'));
     ensureSharePayload();
   } catch (error) {
     if (revision === preferenceRevision) {
       panel.querySelector('[data-avatar]').value = 'local';
-      avatarProgress('共有設定に失敗: ' + String(error?.message || error).slice(0, 120));
+      avatarProgress(t('multiplayer.share.failed', { error: String(error?.message || error).slice(0, 120) }));
     }
   }
 };
@@ -1016,7 +1021,7 @@ panel.querySelector('[data-avatar-cancel]').onclick = () => {
     const r = remotes.get(id);
     if (r) r.mesh.visible = true;
   }
-  avatarProgress('アバター共有・受信を停止した');
+  avatarProgress(t('multiplayer.share.stopped'));
 };
 async function requestAvatar(id) {
   if (
@@ -1054,7 +1059,7 @@ async function requestAvatar(id) {
   ) {
     try {
       attachAvatarRef(id, o.hash, borrowLocalAvatar(root));
-      avatarProgress('同一アバターの描画リソースを共有');
+      avatarProgress(t('multiplayer.share.reused'));
       return;
     } catch (error) {
       console.warn('Local avatar reuse failed', error);
@@ -1151,13 +1156,13 @@ async function handleAvatar(c, m) {
     try {
       await startUpload(m.id, m.hash, m.compact === true);
     } catch (error) {
-    avatarProgress('送信失敗: ' + String(error?.message || error));
+    avatarProgress(t('multiplayer.send.failed', { error: String(error?.message || error) }));
       routeAvatar({ type: 'avatar-failed', id: session.peer.id, to: m.id, hash: m.hash });
     }
     return;
   }
   if (m.type === 'avatar-ack' && localAvatar?.hash === m.hash) {
-    avatarProgress(m.ok ? '相手側でアバター読み込み完了' : '相手側でアバター読み込み失敗');
+    avatarProgress(m.ok ? t('multiplayer.peer.loaded') : t('multiplayer.peer.loadFailed'));
     return;
   }
   if (pending.get(m.id) !== m.hash) return;
@@ -1165,11 +1170,11 @@ async function handleAvatar(c, m) {
     failedAvatars.set(m.id, m.hash);
     pending.delete(m.id);
     clearTransfers(m.id);
-    avatarProgress('相手側でアバター送信に失敗');
+    avatarProgress(t('multiplayer.peer.sendFailed'));
     return;
   }
   if (m.type === 'avatar-wait') {
-    avatarProgress('アバター送信待ち');
+    avatarProgress(t('multiplayer.peer.wait'));
     return;
   }
   const k = transferKey(m);
@@ -1179,7 +1184,7 @@ async function handleAvatar(c, m) {
     if (!/^[a-f0-9]{64}$/.test(m.payloadHash || '') || m.size > MAX_RECEIVING_BYTES) {
       pending.delete(m.id);
       routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
-      avatarProgress('端末の受信容量を超えています');
+      avatarProgress(t('multiplayer.receive.tooLarge'));
       return;
     }
     const meta = { id: m.id, payloadHash: m.payloadHash, iv: m.iv, key: m.key, lastProgress: 0 };
@@ -1187,44 +1192,41 @@ async function handleAvatar(c, m) {
       pending.delete(m.id);
       failedAvatars.set(m.id, m.hash);
       routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
-      avatarProgress('同時受信容量の上限に達した');
+      avatarProgress(t('multiplayer.receive.full'));
     }
     return;
   }
   if (m.type === 'avatar-chunk') {
     const received = receiver.chunk(k, m.offset, m.bytes);
     if (!received) return;
-    const t = received.transfer;
+    const transfer = received.transfer;
     if (received.ack)
-      routeAvatar({ type: 'avatar-chunk-ack', id: session.peer.id, to: m.id, hash: m.hash, offset: t.offset });
+      routeAvatar({ type: 'avatar-chunk-ack', id: session.peer.id, to: m.id, hash: m.hash, offset: transfer.offset });
     const now = performance.now();
-    if (now - t.lastProgress > 250 || t.offset === t.bytes.length) {
-      t.lastProgress = now;
+    if (now - transfer.lastProgress > 250 || transfer.offset === transfer.bytes.length) {
+      transfer.lastProgress = now;
       avatarProgress(
-        '受信中: ' +
-          Math.floor((t.offset / t.bytes.length) * 100) +
-          '% (' +
-          (t.offset / 1048576).toFixed(1) +
-          ' / ' +
-          (t.bytes.length / 1048576).toFixed(1) +
-          ' MiB)'
+        t('multiplayer.receive.progress', {
+          percent: Math.floor((transfer.offset / transfer.bytes.length) * 100),
+          done: (transfer.offset / 1048576).toFixed(1),
+          total: (transfer.bytes.length / 1048576).toFixed(1)
+        })
       );
     }
     if (!received.done) return;
     const o = offers.get(m.id);
     if (!o) return;
-    decodingAvatars.set(m.id, t);
+    decodingAvatars.set(m.id, transfer);
     try {
       const bytes =
-        o.mode === 'private' ? await decryptAvatar({ bytes: t.bytes.buffer, iv: t.iv, key: t.key }) : t.bytes.buffer;
-      t.bytes = null;
-      await installAvatar(m.id, m.hash, bytes, t.payloadHash);
+        o.mode === 'private' ? await decryptAvatar({ bytes: transfer.bytes.buffer, iv: transfer.iv, key: transfer.key }) : transfer.bytes.buffer;
+      transfer.bytes = null;
+      await installAvatar(m.id, m.hash, bytes, transfer.payloadHash);
       avatarProgress(
-        'アバター受信完了（推定メモリ ' +
-          Math.round(pool.estimatedBytes / 1048576) +
-          ' / ' +
-          Math.round(AVATAR_MEMORY_BUDGET / 1048576) +
-          ' MiB）'
+        t('multiplayer.receive.done', {
+          used: Math.round(pool.estimatedBytes / 1048576),
+          budget: Math.round(AVATAR_MEMORY_BUDGET / 1048576)
+        })
       );
       routeAvatar({ type: 'avatar-ack', id: session.peer.id, to: m.id, hash: m.hash, ok: avatarRefs.has(m.id) });
     } catch (error) {
@@ -1232,10 +1234,10 @@ async function handleAvatar(c, m) {
       if (offers.get(m.id) === o) {
         pending.delete(m.id);
         failedAvatars.set(m.id, m.hash);
-        avatarProgress('受信失敗: ' + String(error?.message || error).slice(0, 120));
+        avatarProgress(t('multiplayer.receive.failed', { error: String(error?.message || error).slice(0, 120) }));
       }
     } finally {
-      if (decodingAvatars.get(m.id) === t) decodingAvatars.delete(m.id);
+      if (decodingAvatars.get(m.id) === transfer) decodingAvatars.delete(m.id);
     }
   }
 }
