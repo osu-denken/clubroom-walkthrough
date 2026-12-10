@@ -1,3 +1,4 @@
+import { hooks } from '../core/plugin-host.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../room/furniture.js';
 import * as THREE from 'three';
 import {
@@ -262,7 +263,8 @@ export function setSpeedLevel(i) {
 function currentMoveSpeed() {
   if (crouching) return deepCrouch ? 0.6 : 0.8;
   const level = sprintHeld || sprintKeyHeld() ? (speedLevel < 3 ? 3 : 4) : speedLevel;
-  return SPEED_LEVELS[level].speed;
+  // プラグインはフック player:speed で速度を変えられる
+  return hooks.applyFilters('player:speed', SPEED_LEVELS[level].speed);
 }
 // 壁と什器にめり込んだ位置を、めり込みの最も浅い方向へ押し戻す
 export function resolveCollisions(pos, footY = 0) {

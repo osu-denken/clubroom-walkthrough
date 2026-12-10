@@ -1,3 +1,4 @@
+import { hooks } from '../core/plugin-host.js';
 import * as THREE from 'three';
 import { seats } from '../../structure/room.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
@@ -85,6 +86,8 @@ export function sitOnFloor({ faceYaw = playerGroup.rotation.y, back = 0.08 } = {
 }
 export function sitDown(seat) {
   if (jump.active || isProne() || isUsingDoor() || isInCorridor() || playerGroup.position.y > 0) return;
+  // プラグインはフック player:sit で着席を取りやめられる
+  if (!hooks.check('player:sit', seat)) return;
   if (isSeatOccupied(seat)) {
     showToast('この椅子にはほかの参加者が座っています');
     return;

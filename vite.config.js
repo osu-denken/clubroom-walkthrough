@@ -17,6 +17,7 @@ const localAliases = Object.entries(LOCAL_PACKAGES)
   .filter(([, dir]) => existsSync(dir))
   .flatMap(([name, dir]) => [
     // metaroom/plugins/<id> は package.json の exports と同じく <id>/index.js を指す
+    { find: new RegExp(`^${name}$`), replacement: dir + 'index.js' },
     { find: new RegExp(`^${name}/plugins/([^/]+)$`), replacement: dir + 'plugins/$1/index.js' },
     { find: new RegExp(`^${name}/(.*)$`), replacement: dir + '$1' }
   ]);

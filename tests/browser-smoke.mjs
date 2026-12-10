@@ -150,7 +150,7 @@ try{
   const expectedArchive={names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'};
   assert.deepEqual(archiveResult,{compact:expectedArchive,fast:expectedArchive,devices:['compact','fast','compact','compact']});
   const emoteResult=await page.evaluate(async()=>{
-    const {EMOTES,isSharedEmote,resolveSharedEmote}=await import('/js/avatar/pose.js');
+    const {emoteRegistry,isSharedEmote,resolveSharedEmote}=await import('/js/avatar/pose.js');const EMOTES=Object.fromEntries(emoteRegistry.entries());
     return {menu:Object.keys(EMOTES),labels:Object.values(EMOTES).every(e=>typeof e.label==='string'&&typeof e.icon==='string'),internal:['swing','inspect','pickup'].every(id=>isSharedEmote(id)&&!!resolveSharedEmote(id)),unknown:isSharedEmote('undefined')};
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});

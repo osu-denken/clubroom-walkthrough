@@ -1,3 +1,4 @@
+import { hooks } from '../core/plugin-host.js';
 import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
@@ -544,8 +545,11 @@ function receiveSocial(c, m) {
   if (!chat || (host && !chatLimiter.allow(sender))) return true;
   if (chat.name) rememberName(sender, chat.name);
   if (host) broadcast({ type: 'chat', id: sender, name: chat.name, text: chat.text }, c.peer);
-  appendChat(memberLabel(sender), chat.text);
-  showChatBubble(sender, chat.text, remoteHead(sender));
+  // プラグインはフック chat:receive で発言を書き換えられる。null を返すと表示しない
+  const shown = hooks.applyFilters('chat:receive', { name: memberLabel(sender), text: chat.text }, sender);
+  if (!shown) return true;
+  appendChat(shown.name, shown.text);
+  showChatBubble(sender, shown.text, remoteHead(sender));
   return true;
 }
 const input = panel.querySelector('input'),

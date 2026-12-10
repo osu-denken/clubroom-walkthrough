@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEBUG, createElement, showToast } from './util.js';
 import { buildDebugSummary, buildDebugText, debugLog, debugTextArea, setDebugTextArea } from './debug-log.js';
 import { camera } from './scene.js';
-import { EMOTES, debugPose, playEmote, updateDebugSkeleton } from '../avatar/pose.js';
+import { debugPose, emoteRegistry, playEmote, updateDebugSkeleton } from '../avatar/pose.js';
 
 export function setupDebugPanel() {
   if (!DEBUG) return;
@@ -58,7 +58,7 @@ export function setupDebugPanel() {
     gripBtn.textContent = debugPose.grip ? '指を開く' : '指を握る';
     showFingerInfo();
   });
-  const emoteBtns = Object.entries(EMOTES).map(([id, e]) => mkBtn(e.label, () => playEmote(id)));
+  const emoteBtns = emoteRegistry.entries().map(([id, e]) => mkBtn(e.label, () => playEmote(id)));
   const boneBtn = mkBtn('ボーン表示', () => {
     debugPose.showBones = !debugPose.showBones;
     updateDebugSkeleton();

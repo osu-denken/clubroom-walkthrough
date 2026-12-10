@@ -15,7 +15,8 @@ import { corridorGroup, adjacentRooms } from './structure/corridor.js';
 import * as roomModule from './structure/room.js';
 import * as corridorModule from './structure/corridor.js';
 import { collectReferencedObjects, mergeStaticMeshes } from './js/core/static-batch.js';
-import { updateChatBubbles } from './js/core/chat-overlay.js';
+import './js/core/chat-overlay.js';
+import { hooks } from './js/core/plugin-host.js';
 import './js/core/util.js';
 import './js/core/achievement.js';
 import './js/core/debug-log.js';
@@ -139,7 +140,7 @@ function animate() {
   const playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
   renderRoom(scene, renderCamera);
-  updateChatBubbles(renderCamera);
+  hooks.emit('frame', dt, renderCamera);
   if (document.documentElement.dataset.roomReady !== 'true') document.documentElement.dataset.roomReady = 'true';
   playerGroup.visible = playerVisible;
   if (monitorOpen) placeScreenFrame();

@@ -6,13 +6,14 @@ import {
   toggleAvatarPart
 } from '../avatar/avatar-loader.js';
 import { t } from '../core/i18n.js';
+import { hooks } from '../core/plugin-host.js';
 import { VIEW, createElement } from '../core/util.js';
 import { renderer } from '../core/scene.js';
 import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';
 import { gameKeyboardLocked, helpCard, isMovementKey, requestLookLock, toggleGameFullscreen } from './input.js';
 import { toggleInventory } from './inventory.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
-import { DEG, EMOTES, emoteState, playEmote } from '../avatar/pose.js';
+import { DEG, emoteRegistry, emoteState, playEmote } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
 import { canEditNearbyFurniture, editNearbyFurniture, uiModal } from '../room/interact.js';
 import { monitorOpen } from '../room/monitor.js';
@@ -56,7 +57,8 @@ const RADIAL_ROOT = {
       { label: 'ツール', icon: 'toolbox', children: toolItems },
       { label: '設定', icon: 'gear', run: openSettings, dialog: true }
     );
-    return items;
+    // プラグインはフック menu:items で項目を追加・変更できる
+    return hooks.applyFilters('menu:items', items);
   }
 };
 // メニューのアイコン（Font Awesome の名前から fa- を除いたもの）
@@ -89,7 +91,7 @@ function expressionItems() {
   return list;
 }
 function emoteItems() {
-  return Object.entries(EMOTES).map(([id, e]) => ({
+  return emoteRegistry.entries().map(([id, e]) => ({
     label: e.label,
     icon: e.icon,
     active: emoteState.id === id,

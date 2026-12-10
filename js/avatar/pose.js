@@ -1,6 +1,7 @@
 import { loadPref, savePref } from 'metaroom/prefs.js';
-import { createEmotes, lang as emoteLang } from 'metaroom/plugins/emotes';
-import { addLang, t } from '../core/i18n.js';
+import emotes, { lang as emoteLang } from 'metaroom/plugins/emotes';
+import { addLang } from '../core/i18n.js';
+import { host } from '../core/plugin-host.js';
 import { pluginConfig } from '../core/plugin-config.js';
 import * as THREE from 'three';
 import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';
@@ -308,7 +309,9 @@ export function keepProneAboveFloor() {
 
 // エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）
 addLang(emoteLang);
-export const EMOTES = createEmotes({ config: pluginConfig('emotes'), t });
+// ほかのプラグインも context.register('emote', id, 定義) でエモートを追加できる
+host.use(emotes({ config: pluginConfig('emotes') }));
+export const emoteRegistry = host.registries.of('emote');
 // def: EMOTES の値と同じ形。body(t) を持つものは上体の前傾（lean、度）としゃがむ量（crouch、0〜1）も動かす
 export const emoteState = { id: null, def: null, t: 0, blend: 0 };
 export const firstPersonHands = [];
@@ -879,10 +882,10 @@ export function pickupEmote(params = {}) {
 }
 // Internal interactions are synchronized but are not selectable emotes.
 export function isSharedEmote(id) {
-  return id === 'pickup' || Object.hasOwn(INTERNAL_ACTIONS, id) || Object.hasOwn(EMOTES, id);
+  return id === 'pickup' || Object.hasOwn(INTERNAL_ACTIONS, id) || emoteRegistry.has(id);
 }
 export function resolveSharedEmote(id, params) {
   if (id === 'pickup') return pickupEmote(params ?? {});
   if (Object.hasOwn(INTERNAL_ACTIONS, id)) return INTERNAL_ACTIONS[id];
-  return Object.hasOwn(EMOTES, id) ? EMOTES[id] : null;
+  return emoteRegistry.get(id) ?? null;
 }
