@@ -27,6 +27,22 @@ export default defineConfig({
   // 隣のリポジトリにも node_modules があると three が2つ読み込まれるため、このリポジトリのものに揃える
   resolve: { alias: localAliases, dedupe: ['three', '@pixiv/three-vrm'] },
   server: { fs: { allow: ['..'] } },
+  // 開発サーバーが依存関係を途中でまとめ直してページを読み込み直さないよう、
+  // 後から読み込むライブラリは最初にまとめ、metaroom の各パッケージ（ソースのまま配布）はまとめない
+  optimizeDeps: {
+    include: [
+      'peerjs',
+      'qrcode-generator',
+      // metaroom の各パッケージが読み込むライブラリ（まとめない依存先の中は事前に探されないため）
+      '@pixiv/three-vrm',
+      'metaroom > idb',
+      '@metaroom/avatar > fflate',
+      'three/addons/curves/NURBSCurve.js',
+      'three/addons/loaders/TGALoader.js',
+      'three/addons/libs/fflate.module.js'
+    ],
+    exclude: Object.keys(LOCAL_PACKAGES)
+  },
   build: { target: 'es2022' },
   plugins: [
     {
