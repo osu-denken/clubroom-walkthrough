@@ -1,4 +1,4 @@
-import { loadPref, savePref } from '../core/prefs.js';
+import { loadPref, savePref } from 'metaroom/prefs.js';
 import * as THREE from 'three';
 import { avatarContext } from './avatar-context.js';
 

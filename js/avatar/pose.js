@@ -1,4 +1,4 @@
-import { loadPref, savePref } from '../core/prefs.js';
+import { loadPref, savePref } from 'metaroom/prefs.js';
 import * as THREE from 'three';
 import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';
 import { VIEW, showToast, wrapAngle } from '../core/util.js';

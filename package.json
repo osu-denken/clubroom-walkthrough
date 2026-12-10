@@ -3,11 +3,21 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sync:metaroom": "node -e \"require('fs').rmSync('node_modules/metaroom',{recursive:true,force:true})\" && npm install",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10"
+    "@biomejs/biome": "2.6.10",
+    "vite": "^6.4.6"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.1.5",
+    "metaroom": "file:../metaroom",
+    "three": "^0.168.0"
   }
 }

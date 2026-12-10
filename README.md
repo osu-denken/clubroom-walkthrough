@@ -8,13 +8,16 @@
 
 ## ローカルでの起動
 
-ビルドは不要で、静的なファイルとして配信すれば動作する。ES Modulesを使用するため、`file://` ではなくHTTPサーバー経由で開く。
+汎用部分を [metaroom](../metaroom) に切り出している途中のため、metaroom のリポジトリを隣のフォルダー（`../metaroom`）に置く。ビルドにはViteを使用する。
 
 ```sh
-python3 -m http.server 8000
+npm install
+npm run dev      # 開発サーバー（../metaroom の変更もすぐ反映される）
+npm run build    # dist/ に出力する
+npm run preview  # ビルドした dist/ を配信する
 ```
 
-ブラウザで `http://localhost:8000/` を開く。URLに `?debug` を付けると、デバッグ表示が有効になる。起動時に、動かない什器のメッシュをマテリアルごとにまとめて描画の負荷を下げている。表示がおかしい場合は、`?nobatch` を付けるとこの処理を無効にできる。
+`npm run dev` で表示されたURLを開く。`node_modules` には metaroom がコピーで入るため、テストで metaroom の変更を反映するには `npm run sync:metaroom` を実行する。URLに `?debug` を付けると、デバッグ表示が有効になる。起動時に、動かない什器のメッシュをマテリアルごとにまとめて描画の負荷を下げている。表示がおかしい場合は、`?nobatch` を付けるとこの処理を無効にできる。
 
 ## 操作
 

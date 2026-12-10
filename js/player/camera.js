@@ -1,4 +1,4 @@
-import { loadPref, savePref } from '../core/prefs.js';
+import { loadPref, savePref } from 'metaroom/prefs.js';
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../../structure/layout.js';

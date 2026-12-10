@@ -1,4 +1,4 @@
-import { loadPref, savePref } from './prefs.js';
+import { loadPref, savePref } from 'metaroom/prefs.js';
 import * as THREE from 'three';
 import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../../structure/room.js';
 import { corridorGroup, adjacentRooms } from '../../structure/corridor.js';
