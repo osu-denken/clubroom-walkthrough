@@ -23,5 +23,6 @@
     "peerjs": "1.5.5",
     "qrcode-generator": "^1.4.4",
     "three": "^0.168.0"
-  }
+  },
+  "license": "MIT"
 }
