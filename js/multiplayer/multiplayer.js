@@ -57,8 +57,7 @@ import { avatarHeight } from '../avatar/avatar-loader.js';
 import {
   currentAvatarRoot,
   avatarSourceIdentity,
-  hasAvatarSource,
-  setupNaturalPoseAndBones
+  hasAvatarSource
 } from '../avatar/avatar-loader.js';
 import {
   borrowLocalAvatar,
@@ -72,7 +71,7 @@ import {
   COMPACT_AVATAR_LIMITS
 } from './multiplayer-avatar.js';
 import { AvatarController } from '../avatar/avatar-controller.js';
-import { createSharedVrmRig, readSharedPoseRig } from '@metaroom/avatar/avatar-rig.js';
+import { applyClothVariants, prepareRemoteAvatar } from '@metaroom/avatar/avatar-remote.js';
 import * as THREE from 'three';
 import { scene, camera, playerGroup } from '../core/scene.js';
 
@@ -526,33 +525,6 @@ const OPTIONAL_ACTION_FIELDS = [
   ['look', [0, 0]],
   ['params', null]
 ];
-// 共有された衣装テクスチャは data URL だけを受け付ける（外部への読み込みをさせない）
-const SAFE_IMAGE_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
-const clothTextureLoader = new THREE.TextureLoader();
-function applyClothVariants(ref, indices) {
-  for (const [target, entry] of ref.clothTargets) {
-    const index = indices[target];
-    if (!Number.isInteger(index) || index >= entry.images.length) continue;
-    let texture = entry.textures[index];
-    if (!texture) {
-      const base = [...entry.materials][0].map;
-      texture = entry.textures[index] = clothTextureLoader.load(entry.images[index]);
-      if (base) {
-        texture.colorSpace = base.colorSpace;
-        texture.flipY = base.flipY;
-        texture.wrapS = base.wrapS;
-        texture.wrapT = base.wrapT;
-        texture.repeat.copy(base.repeat);
-        texture.offset.copy(base.offset);
-      }
-      (ref.clothTextures ??= new Set()).add(texture);
-    }
-    for (const m of entry.materials) {
-      m.map = texture;
-      m.needsUpdate = true;
-    }
-  }
-}
 function encodeStateFallback(msg) {
   let payload = encodeState(msg);
   if (payload || !msg.action) return payload;
@@ -1105,95 +1077,30 @@ async function installAvatar(id, hash, bytes, poolHash = hash) {
     throw error;
   }
 }
+// 受け取ったアバターを整えて、参加者の表示に使う（整える処理は @metaroom/avatar の prepareRemoteAvatar）
 function attachAvatarRef(id, hash, ref) {
-  let sharedRig = null;
-  try {
-    sharedRig = createSharedVrmRig(ref.root);
-  } catch (error) {
-    console.warn('Shared VRM rig reconstruction failed', error);
-  }
-  ref.rig = sharedRig?.rig || readSharedPoseRig(ref.root) || setupNaturalPoseAndBones(ref.root);
-  ref.humanoid = sharedRig?.humanoid || null;
-  if (ref.rig) {
-    if (!ref.rig.hipY && ref.rig.leftUpperLeg)
-      ref.rig.hipY = ref.rig.leftUpperLeg.bone.getWorldPosition(new THREE.Vector3()).y;
-    ref.actor = new THREE.Group();
-    ref.actor.add(ref.root);
-    const release = ref.release;
-    ref.release = () => {
-      ref.actor.removeFromParent();
-      release();
-    };
-  }
   const r = remotes.get(id);
   if (!r || offers.get(id)?.hash !== hash || pending.get(id) !== hash) {
     ref.release();
     return;
   }
-  ref.animatedMaterials = new Set();
-  ref.root.traverse((o) => {
-    for (const m of [].concat(o.material || []))
-      if (m.isMToonMaterial && typeof m.update === 'function') ref.animatedMaterials.add(m);
-  });
-  ref.height = Math.max(0.1, new THREE.Box3().setFromObject(ref.root).getSize(new THREE.Vector3()).y);
-  // 着せ替えパーツ（共有時に番号を付けた物）。表示状態は相手の状態に合わせて切り替える
-  ref.partNodes = new Map();
-  ref.root.traverse((o) => {
-    if (Number.isInteger(o.userData.sharedPart)) ref.partNodes.set(o.userData.sharedPart, o);
-  });
-  ref.hiddenParts = '';
-  // 衣装テクスチャの切り替え候補（共有時に data URL で入れた物）
-  // 同じモデルを使用する参加者どうしでマテリアルを共有しているため、切り替える物だけ参加者ごとに複製する
-  ref.clothTargets = new Map();
-  const ownMaterials = new Map();
-  const own = (m) => {
-    const index = m?.userData?.sharedClothVariant;
-    const images = m?.userData?.sharedClothImages;
-    if (!Number.isInteger(index) || !Array.isArray(images) || images.length > 16) return m;
-    if (!images.every((u) => typeof u === 'string' && SAFE_IMAGE_URL.test(u))) return m;
-    if (!ownMaterials.has(m)) {
-      const copy = m.clone();
-      if (copy.isMToonMaterial && typeof copy.update === 'function') ref.animatedMaterials?.add(copy);
-      ownMaterials.set(m, copy);
-      if (!ref.clothTargets.has(index)) ref.clothTargets.set(index, { materials: new Set(), images, textures: [] });
-      ref.clothTargets.get(index).materials.add(copy);
-    }
-    return ownMaterials.get(m);
-  };
-  ref.root.traverse((o) => {
-    if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
-  });
-  ref.clothMaterials = [...ownMaterials.values()];
-  if (ref.clothMaterials.length) {
-    const release = ref.release;
-    ref.release = () => {
-      for (const texture of ref.clothTextures || []) texture.dispose();
-      for (const material of ref.clothMaterials) material.dispose();
-      ref.clothMaterials = [];
-      ref.clothTextures = null;
-      return release.call(ref);
-    };
-  }
-  ref.clothKey = '';
-  ref.controller = new AvatarController({
-    root: ref.root,
-    actor: ref.actor || ref.root,
-    rig: ref.rig,
-    height: ref.height,
-    humanoid: ref.humanoid
+  prepareRemoteAvatar(ref, {
+    createController: (ref) =>
+      new AvatarController({
+        root: ref.root,
+        actor: ref.actor || ref.root,
+        rig: ref.rig,
+        height: ref.height,
+        humanoid: ref.humanoid
+      })
   });
   avatarRefs.get(id)?.release();
   avatarRefs.set(id, ref);
-  ref.root.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
-    }
-  });
   r.mesh.visible = false;
   scene.add(ref.actor || ref.root);
   pending.delete(id);
 }
+
 async function handleAvatar(c, m) {
   if (session.isHost) m = { ...m, id: c.peer };
   if (typeof m.id !== 'string' || m.id.length > 80 || m.id === session.peer?.id) return;
