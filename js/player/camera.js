@@ -1,3 +1,4 @@
+import { loadPref, savePref } from '../core/prefs.js';
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../../structure/layout.js';
@@ -36,9 +37,11 @@ window.addEventListener('resize', () => {
   updateCameraFov();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
-export let browOverlayEnabled = false; // 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
+// 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
+export let browOverlayEnabled = loadPref('brow-overlay', false);
 export function toggleBrowOverlay() {
   browOverlayEnabled = !browOverlayEnabled;
+  savePref('brow-overlay', browOverlayEnabled);
   showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
 }
 const FIRST_PERSON_HANDS_KEY = 'clubroom-walkthrough:first-person-hands';
@@ -68,6 +71,17 @@ export function updateBrowOverlays() {
 // 狭い部室では引きが取れないため、顔を見る2人称は35°、追従する3人称は45°とし、
 // 視野角を狭めた分だけカメラを離して写る大きさを保つ。
 const VIEW_VFOV = { [VIEW.FIRST]: 60, [VIEW.SECOND]: 35, [VIEW.THIRD]: 45 };
+// 1人称の視野角は設定画面の「表示」で変えられる
+VIEW_VFOV[VIEW.FIRST] = loadPref('first-person-fov', 60, (v) => v >= 50 && v <= 90);
+export const firstPersonFov = () => VIEW_VFOV[VIEW.FIRST];
+export function setFirstPersonFov(value) {
+  VIEW_VFOV[VIEW.FIRST] = value;
+  savePref('first-person-fov', value);
+  if (viewMode === VIEW.FIRST) {
+    viewVfov = value;
+    updateCameraFov();
+  }
+}
 const REFERENCE_VFOV = 60; // camDist はこの視野角での距離として扱う
 let viewVfov = VIEW_VFOV[VIEW.THIRD]; // 現在の視点の垂直視野角
 // 縦長画面でも水平視野角がこの値を下回らないよう、垂直視野角を広げる（上限90°）

@@ -261,13 +261,11 @@ body.monitor-open > .face-tracking-panel {
   margin: 0 0 12px;
   font-size: 15px;
 }
-.settings-toggles,
-.settings-actions {
+.settings-list {
   display: grid;
   gap: 4px;
 }
-.settings-toggle,
-.settings-action {
+.settings-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -275,27 +273,47 @@ body.monitor-open > .face-tracking-panel {
   padding: 8px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
-.settings-toggle {
-  cursor: pointer;
-}
-.settings-toggle-text {
+.settings-text {
   display: grid;
   gap: 2px;
 }
-.settings-toggle-label {
+.settings-label {
   font-size: 13px;
 }
 .settings-note {
   color: #94a3b8;
   font-size: 11px;
 }
-.settings-toggle input {
+.settings-row > input[type="checkbox"] {
   flex: none;
   width: 18px;
   height: 18px;
   accent-color: #2563eb;
+  cursor: pointer;
 }
-.settings-action .btn {
+.settings-row > select {
+  flex: none;
+  padding: 4px 8px;
+  color-scheme: dark;
+}
+.settings-range {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.settings-range input {
+  width: 120px;
+  accent-color: #2563eb;
+}
+.settings-range output {
+  min-width: 56px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.settings-row > .btn {
   flex: none;
 }
 /* 狭い画面では、サイドバーを上の横並びにする */
@@ -306,13 +324,17 @@ body.monitor-open > .face-tracking-panel {
   }
   .settings-nav {
     flex-direction: row;
-    overflow-x: auto;
+    flex-wrap: wrap;
     padding: 0 0 8px;
     border-right: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   }
   .settings-nav-item {
     flex: none;
+    padding: 6px 10px;
+  }
+  .settings-range input {
+    width: 96px;
   }
 }
 .key-settings {

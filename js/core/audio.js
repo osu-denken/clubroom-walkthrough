@@ -1,3 +1,4 @@
+import { loadPref, savePref } from './prefs.js';
 const effectLevels = {
   'rack-open': 1,
   'rack-close': 1,
@@ -21,6 +22,12 @@ const recordings = new Map(
 );
 const buffers = new Map();
 let audioCtx;
+// 設定画面の「サウンド」で変える全体の音量（0〜1）
+export let masterVolume = loadPref('volume', 1, (v) => v >= 0 && v <= 1);
+export function setMasterVolume(value) {
+  masterVolume = value;
+  savePref('volume', value);
+}
 let lastFootstep = -1;
 
 function getAudio() {
@@ -49,7 +56,7 @@ for (const event of ['pointerdown', 'keydown', 'touchstart']) {
 }
 
 function playRecording(name, { gain, delay = 0, pan = 0, rate = 1 }) {
-  if (!audioCtx) return;
+  if (!audioCtx || masterVolume <= 0) return;
   const when = audioCtx.currentTime + delay;
   void buffers.get(name)?.then((buffer) => {
     if (!buffer || audioCtx.state !== 'running') return;
@@ -57,7 +64,7 @@ function playRecording(name, { gain, delay = 0, pan = 0, rate = 1 }) {
     source.buffer = buffer;
     source.playbackRate.value = rate;
     const level = audioCtx.createGain();
-    level.gain.value = gain;
+    level.gain.value = gain * masterVolume;
     source.connect(level);
     if (pan && audioCtx.createStereoPanner) {
       const panner = audioCtx.createStereoPanner();

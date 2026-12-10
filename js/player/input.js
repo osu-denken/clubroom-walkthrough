@@ -1,3 +1,4 @@
+import { loadPref, savePref } from '../core/prefs.js';
 import { cancelFurnitureCarry } from '../room/furniture.js';
 import { whiteboardTex } from '../../structure/room.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
@@ -177,26 +178,34 @@ document.addEventListener('fullscreenchange', () => {
 // マウスドラッグ＆ポインターロック視点操作
 const LOOK_SENSITIVITY_LOCKED = 0.003; // ポインターロック中（1 px あたりのラジアン）
 const LOOK_SENSITIVITY_DRAG = 0.0055; // ドラッグ・タッチ操作中
+// 設定画面の「操作」で変える視点の感度（倍率）と上下反転
+export let lookSensitivity = loadPref('look-sensitivity', 1, (v) => v >= 0.2 && v <= 3);
+export let invertLookY = loadPref('invert-look-y', false);
+export function setLookSensitivity(value) {
+  lookSensitivity = value;
+  savePref('look-sensitivity', value);
+}
+export function toggleInvertLookY() {
+  invertLookY = !invertLookY;
+  savePref('invert-look-y', invertLookY);
+}
 function rotateLook(dx, dy, sensitivity) {
-  setCamYaw(camYaw - dx * sensitivity);
-  setCamPitch(camPitch + dy * sensitivity);
+  const scale = sensitivity * lookSensitivity;
+  setCamYaw(camYaw - dx * scale);
+  setCamPitch(camPitch + (invertLookY ? -dy : dy) * scale);
 }
 const canvas = renderer.domElement;
 const hasTouch = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
 const prefersDragLook = navigator.maxTouchPoints > 1 && /iPad|Mac/i.test(navigator.platform);
 document.body.classList.toggle('has-touch', hasTouch);
 // タッチ用の操作（スティック・メニューボタンなど）は、最後に使った入力がタッチのときだけ出す。
-// 設定で常に表示・常に非表示にも固定できる（null は自動）
-const TOUCH_UI_KEY = 'clubroom.touchUi';
-let touchUiSetting = null;
-try {
-  touchUiSetting = localStorage.getItem(TOUCH_UI_KEY);
-} catch {}
+// 設定で常に表示・常に非表示にも固定できる
+export const TOUCH_UI_MODES = { auto: '自動', on: '常に表示', off: '表示しない' };
+export let touchUiMode = loadPref('touch-ui', 'auto', (v) => v in TOUCH_UI_MODES);
 let lastInputTouch = hasTouch;
-export let touchUiVisible = false;
 function updateTouchUi() {
-  touchUiVisible = touchUiSetting === 'on' || (touchUiSetting !== 'off' && lastInputTouch);
-  document.body.classList.toggle('touch-ui', touchUiVisible);
+  const visible = touchUiMode === 'on' || (touchUiMode === 'auto' && lastInputTouch);
+  document.body.classList.toggle('touch-ui', visible);
 }
 updateTouchUi();
 window.addEventListener('keydown', (e) => {
@@ -213,13 +222,10 @@ window.addEventListener(
   },
   true
 );
-export function toggleTouchUi() {
-  touchUiSetting = touchUiVisible ? 'off' : 'on';
-  try {
-    localStorage.setItem(TOUCH_UI_KEY, touchUiSetting);
-  } catch {}
+export function setTouchUiMode(mode) {
+  touchUiMode = mode;
+  savePref('touch-ui', mode);
   updateTouchUi();
-  showToast(touchUiVisible ? 'タッチ操作ボタン: 表示' : 'タッチ操作ボタン: 非表示');
 }
 let lookPointer = null;
 let fallbackCursorHidden = false;

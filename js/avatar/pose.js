@@ -1,3 +1,4 @@
+import { loadPref, savePref } from '../core/prefs.js';
 import * as THREE from 'three';
 import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';
 import { VIEW, showToast, wrapAngle } from '../core/util.js';
@@ -730,7 +731,7 @@ function applyEmoteAim(rig, emote = emoteState, actor = playerGroup, remote = fa
 
 // 顔の向き: 2人称・3人称とも、カメラの方へ首と頭を回す。
 // アクションメニューの「設定 → アバター → 顔の向き連動」で切り替え、既定はオン
-export let headLookEnabled = true;
+export let headLookEnabled = loadPref('head-look', true);
 let trackedHeadPose = null;
 const HEAD_YAW_MAX = 70 * DEG;
 const HEAD_PITCH_UP = 35 * DEG;
@@ -747,6 +748,7 @@ const headTmp = {
 };
 export function toggleHeadLook() {
   headLookEnabled = !headLookEnabled;
+  savePref('head-look', headLookEnabled);
   showToast(headLookEnabled ? '顔の向き連動: オン' : '顔の向き連動: オフ');
 }
 export function setTrackedHeadPose(pose) {

@@ -1,38 +1,111 @@
 import { autoBlinkEnabled, toggleAutoBlink } from '../avatar/avatar-loader.js';
 import { faceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracking.js';
 import { headLookEnabled, toggleHeadLook } from '../avatar/pose.js';
+import { masterVolume, playSfx, setMasterVolume } from '../core/audio.js';
+import { RENDER_QUALITIES, renderQuality, setRenderQuality } from '../core/scene.js';
 import { createElement } from '../core/util.js';
 import { resetCollectibles } from '../room/interact.js';
 import { resetPcBuild } from '../room/pc-station.js';
-import { browOverlayEnabled, firstPersonHandsEnabled, toggleBrowOverlay, toggleFirstPersonHands } from './camera.js';
 import {
+  browOverlayEnabled,
+  firstPersonFov,
+  firstPersonHandsEnabled,
+  setFirstPersonFov,
+  toggleBrowOverlay,
+  toggleFirstPersonHands
+} from './camera.js';
+import {
+  TOUCH_UI_MODES,
   buildKeySettings,
   closeDialog,
   confirmItemReset,
+  invertLookY,
+  lookSensitivity,
   onDialogClose,
   openDialog,
-  toggleTouchUi,
-  touchUiVisible
+  setLookSensitivity,
+  setTouchUiMode,
+  toggleInvertLookY,
+  touchUiMode
 } from './input.js';
 
 // ==========================================
 // 設定画面（アクションメニューの「設定」）。左のサイドバーで項目を選び、右に内容を出す
 // ==========================================
 
-// 切り替える設定。value は開くたびと変更のたびに読み直す（ほかの操作でも変わるため）
-const SECTIONS = [
+// 設定の項目。value は開くたびと変更のたびに読み直す（キー操作など、ほかの操作でも変わるため）
+// type: toggle（スイッチ）、range（スライダー）、select（選択肢）。
+// input.js と互いに読み込み合っているため、読み込み時ではなく開くときに作る
+const sections = () => [
+  {
+    id: 'controls',
+    label: '操作',
+    icon: 'computer-mouse',
+    items: [
+      {
+        type: 'range',
+        label: '視点の感度',
+        min: 0.2,
+        max: 3,
+        step: 0.1,
+        format: (v) => v.toFixed(1) + '倍',
+        value: () => lookSensitivity,
+        set: setLookSensitivity
+      },
+      { type: 'toggle', label: '視点の上下反転', value: () => invertLookY, set: toggleInvertLookY },
+      {
+        type: 'select',
+        label: 'タッチ操作ボタン',
+        note: '「自動」では、タッチで操作しているときだけ表示する',
+        options: TOUCH_UI_MODES,
+        value: () => touchUiMode,
+        set: setTouchUiMode
+      }
+    ]
+  },
   {
     id: 'display',
     label: '表示',
     icon: 'display',
-    toggles: [
-      { label: '一人称の手表示', value: () => firstPersonHandsEnabled, toggle: toggleFirstPersonHands },
-      { label: '透け眉', value: () => browOverlayEnabled, toggle: toggleBrowOverlay },
+    items: [
       {
-        label: 'タッチ操作ボタン',
-        note: '既定では、タッチで操作しているときだけ表示する',
-        value: () => touchUiVisible,
-        toggle: toggleTouchUi
+        type: 'select',
+        label: '画質',
+        note: '動作が重いときは「省電力」にする',
+        options: RENDER_QUALITIES,
+        value: () => renderQuality,
+        set: setRenderQuality
+      },
+      {
+        type: 'range',
+        label: '1人称の視野角',
+        min: 50,
+        max: 90,
+        step: 1,
+        format: (v) => v + '°',
+        value: firstPersonFov,
+        set: setFirstPersonFov
+      },
+      { type: 'toggle', label: '一人称の手表示', value: () => firstPersonHandsEnabled, set: toggleFirstPersonHands },
+      { type: 'toggle', label: '透け眉', value: () => browOverlayEnabled, set: toggleBrowOverlay }
+    ]
+  },
+  {
+    id: 'sound',
+    label: 'サウンド',
+    icon: 'volume-high',
+    items: [
+      {
+        type: 'range',
+        label: '音量',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        format: (v) => (v === 0 ? 'ミュート' : Math.round(v * 100) + '%'),
+        value: () => masterVolume,
+        set: setMasterVolume,
+        // 動かし終えたときに、変更後の音量で鳴らして確かめられるようにする
+        commit: () => playSfx('click')
       }
     ]
   },
@@ -40,45 +113,78 @@ const SECTIONS = [
     id: 'avatar',
     label: 'アバター',
     icon: 'user',
-    toggles: [
-      { label: '顔の向き連動', value: () => headLookEnabled, toggle: toggleHeadLook },
-      { label: '自動まばたき', value: () => autoBlinkEnabled, toggle: toggleAutoBlink },
+    items: [
+      { type: 'toggle', label: '顔の向き連動', value: () => headLookEnabled, set: toggleHeadLook },
+      { type: 'toggle', label: '自動まばたき', value: () => autoBlinkEnabled, set: toggleAutoBlink },
       {
+        type: 'toggle',
         label: 'Webカメラ追跡',
         note: '映像は外部へ送信せず、ブラウザー内で処理する',
         value: () => faceTrackingEnabled,
-        toggle: toggleFaceTracking
+        set: toggleFaceTracking
       }
     ]
   },
   { id: 'keys', label: 'キー設定', icon: 'keyboard', build: buildKeySettings },
   { id: 'data', label: 'データ', icon: 'database', build: buildDataSettings }
 ];
-let currentSection = SECTIONS[0].id;
+let currentSection = 'controls';
 
-function buildToggles(section, refreshers) {
-  const list = createElement('div', 'settings-toggles');
-  for (const item of section.toggles) {
-    const row = createElement('label', 'settings-toggle');
-    const text = createElement('span', 'settings-toggle-text');
-    text.append(createElement('span', 'settings-toggle-label', { textContent: item.label }));
-    if (item.note) text.append(createElement('span', 'settings-note', { textContent: item.note }));
-    const input = createElement('input', '', { type: 'checkbox', role: 'switch' });
-    input.addEventListener('change', () => {
-      item.toggle();
-      input.checked = item.value();
+function settingText(item) {
+  const text = createElement('span', 'settings-text');
+  text.append(createElement('span', 'settings-label', { textContent: item.label }));
+  if (item.note) text.append(createElement('span', 'settings-note', { textContent: item.note }));
+  return text;
+}
+
+// 1行分の入力欄を作り、値を画面へ反映する関数を refreshers に加える
+function buildSettingRow(item, refreshers) {
+  const row = createElement('label', 'settings-row');
+  let control;
+  if (item.type === 'toggle') {
+    control = createElement('input', '', { type: 'checkbox', role: 'switch' });
+    control.addEventListener('change', () => {
+      item.set();
+      control.checked = item.value();
     });
     refreshers.push(() => {
-      input.checked = item.value();
+      control.checked = item.value();
     });
-    row.append(text, input);
-    list.append(row);
+  } else if (item.type === 'select') {
+    control = createElement('select');
+    for (const [value, label] of Object.entries(item.options)) {
+      control.append(createElement('option', '', { value, textContent: label }));
+    }
+    control.addEventListener('change', () => item.set(control.value));
+    refreshers.push(() => {
+      control.value = item.value();
+    });
+  } else {
+    control = createElement('span', 'settings-range');
+    const input = createElement('input', '', { type: 'range', min: item.min, max: item.max, step: item.step });
+    const output = createElement('output');
+    const show = () => {
+      output.textContent = item.format(Number(input.value));
+    };
+    input.addEventListener('input', () => {
+      item.set(Number(input.value));
+      show();
+    });
+    if (item.commit) input.addEventListener('change', item.commit);
+    // スライダーを操作している間は、定期的な読み直しで値を戻さない
+    refreshers.push(() => {
+      if (document.activeElement === input) return;
+      input.value = item.value();
+      show();
+    });
+    control.append(input, output);
   }
-  return list;
+  row.append(settingText(item), control);
+  return row;
 }
 
 function buildDataSettings() {
-  const panel = createElement('div', 'settings-actions');
+  const panel = createElement('div', 'settings-list');
   const actions = [
     {
       label: 'アイテムをリセット',
@@ -99,15 +205,10 @@ function buildDataSettings() {
     }
   ];
   for (const action of actions) {
-    const row = createElement('div', 'settings-action');
-    const text = createElement('span', 'settings-toggle-text');
-    text.append(
-      createElement('span', 'settings-toggle-label', { textContent: action.label }),
-      createElement('span', 'settings-note', { textContent: action.note })
-    );
+    const row = createElement('div', 'settings-row');
     const button = createElement('button', 'btn', { type: 'button', textContent: '実行' });
     button.addEventListener('click', action.run);
-    row.append(text, button);
+    row.append(settingText(action), button);
     panel.append(row);
   }
   return panel;
@@ -120,13 +221,20 @@ export function openSettings() {
   const body = createElement('div', 'settings-body');
   const refreshers = [];
   const navButtons = new Map();
+  const SECTIONS = sections();
 
   const show = (id) => {
     const section = SECTIONS.find((s) => s.id === id) || SECTIONS[0];
     currentSection = section.id;
     for (const [sid, button] of navButtons) button.setAttribute('aria-current', String(sid === section.id));
     refreshers.length = 0;
-    const content = section.toggles ? buildToggles(section, refreshers) : section.build();
+    let content;
+    if (section.items) {
+      content = createElement('div', 'settings-list');
+      for (const item of section.items) content.append(buildSettingRow(item, refreshers));
+    } else {
+      content = section.build();
+    }
     body.replaceChildren(createElement('h3', 'settings-heading', { textContent: section.label }), content);
     for (const refresh of refreshers) refresh();
   };

@@ -1,3 +1,4 @@
+import { loadPref, savePref } from './prefs.js';
 import * as THREE from 'three';
 import { entranceGroup, roomGroup, ROOM_Z_OFFSET, roomLightBarMat, roomLightSwitchMat } from '../../structure/room.js';
 import { corridorGroup, adjacentRooms } from '../../structure/corridor.js';
@@ -18,7 +19,20 @@ export const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window
 // alpha: モニターの画面の部分だけ透明にして、後ろに置いたページ（iframe）を見せるため
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// 画質：描画の解像度。高いほどくっきりするが、GPU の負荷が上がる
+export const RENDER_QUALITIES = { low: '省電力', standard: '標準', high: '高画質' };
+export let renderQuality = loadPref('render-quality', 'standard', (v) => v in RENDER_QUALITIES);
+function applyRenderQuality() {
+  const dpr = window.devicePixelRatio || 1;
+  const ratio = { low: Math.min(dpr, 1) * 0.75, standard: Math.min(dpr, 2), high: Math.min(dpr, 3) }[renderQuality];
+  renderer.setPixelRatio(ratio);
+}
+export function setRenderQuality(value) {
+  renderQuality = value;
+  savePref('render-quality', value);
+  applyRenderQuality();
+}
+applyRenderQuality();
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 // 影を落とすオブジェクトがないため、シャドウマップの描画は行わない
