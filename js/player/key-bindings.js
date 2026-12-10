@@ -1,3 +1,4 @@
+import { createKeyBindings, KEY_OPTIONS, keyLabel } from 'metaroom/input/key-bindings.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { setStandKeyHint } from '../room/interact.js';
 
@@ -37,38 +38,9 @@ export const KEY_GROUPS = [
   ['視点・写真', ['cycleView', 'firstView', 'secondView', 'thirdView', 'photo', 'photoAvatar']]
 ];
 export const DEFAULT_BINDINGS = Object.fromEntries(Object.entries(controls).map(([action, [key]]) => [action, key]));
-// 割り当てられるキー。左右の Ctrl などは区別しない
-export const keyOptions = [
-  'Control',
-  'Shift',
-  'Alt',
-  'Space',
-  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => 'Key' + letter),
-  ...'1234567890'.split('').map((digit) => 'Digit' + digit)
-];
-export const keyLabel = (code) => (code === 'Control' ? 'Ctrl' : code.replace(/^(Key|Digit)/, ''));
-export const matchesBinding = (code, binding) =>
-  code === binding || code === binding + 'Left' || code === binding + 'Right';
-// 押されたキーを、割り当てに使う名前へ直す。使えないキーは null
-export function bindableKey(code) {
-  const key = code.replace(/(Left|Right)$/, '');
-  return keyOptions.includes(key) ? key : null;
-}
-
-// 保存した割り当てを読み込む。使えないキーや重複は、初期キーか空いているキーに置き換える
-function loadBindings() {
-  const saved = loadPref('key-bindings', {}, (v) => v !== null && !Array.isArray(v));
-  const assigned = {};
-  const used = () => Object.values(assigned);
-  for (const action of Object.keys(DEFAULT_BINDINGS)) {
-    if (keyOptions.includes(saved[action]) && !used().includes(saved[action])) assigned[action] = saved[action];
-  }
-  for (const action of Object.keys(DEFAULT_BINDINGS)) {
-    assigned[action] ??= [DEFAULT_BINDINGS[action], ...keyOptions].find((code) => !used().includes(code));
-  }
-  return assigned;
-}
-export let bindings = loadBindings();
+// 割り当ての保存と重複の解消は metaroom の createKeyBindings が行う
+export { bindableKey, keyLabel, matchesBinding } from 'metaroom/input/key-bindings.js';
+export const keyOptions = KEY_OPTIONS;
 
 // 画面上のキー表記（data-binding・data-shortcut）を今の割り当てに合わせる
 export const bindingLabel = (action) => keyLabel(bindings[action]);
@@ -79,19 +51,17 @@ export function updateKeyHints() {
   }
   setStandKeyHint(keyLabel(bindings.sit));
 }
-function saveBindings() {
-  savePref('key-bindings', bindings);
-  updateKeyHints();
-}
-// 操作にキーを割り当てる。ほかの操作に使っていたキーなら入れ替え、入れ替えた操作を返す
+const keyBindings = createKeyBindings({
+  defaults: DEFAULT_BINDINGS,
+  load: () => loadPref('key-bindings', {}, (v) => v !== null && !Array.isArray(v)),
+  save: (value) => savePref('key-bindings', value),
+  onChange: () => updateKeyHints()
+});
+// 同じオブジェクトを書き換えるため、読み込んだ側は常に最新の割り当てを読める
+export const bindings = keyBindings.bindings;
 export function setBinding(action, key) {
-  const other = Object.keys(bindings).find((name) => name !== action && bindings[name] === key);
-  if (other) bindings[other] = bindings[action];
-  bindings[action] = key;
-  saveBindings();
-  return other;
+  return keyBindings.setBinding(action, key);
 }
 export function resetBindings() {
-  bindings = { ...DEFAULT_BINDINGS };
-  saveBindings();
+  keyBindings.resetBindings();
 }

@@ -1,5 +1,6 @@
 import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../structure/room.js';
 import * as THREE from 'three';
+import { createToast } from 'metaroom/ui/toast.js';
 
 // ==========================================
 // 共通ユーティリティ
@@ -9,13 +10,9 @@ export function createElement(tag, className = '', props = {}) {
   return Object.assign(document.createElement(tag), { className, ...props });
 }
 
-const toastBox = document.getElementById('toast-box');
-let toastTimer = null;
-export function showToast(msg, duration = 3500) {
-  toastBox.textContent = msg;
-  toastBox.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastBox.classList.add('hidden'), duration);
+const toast = createToast(document.getElementById('toast-box'));
+export function showToast(message, duration) {
+  toast(message, duration);
 }
 
 export const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
