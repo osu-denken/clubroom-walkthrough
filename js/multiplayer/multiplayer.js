@@ -16,6 +16,8 @@ import {
 } from '../room/furniture.js';
 import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
 import { createSequenceFilter } from '@metaroom/p2p/links.js';
+import { createMemberList } from '@metaroom/p2p/members.js';
+import { createChatRelay } from 'metaroom/plugins/chat/chat-relay.js';
 import { createStarSession, peerJsTransport } from '@metaroom/p2p/session.js';
 import { inviteUrl as roomInviteUrl, normalizeRoomCode, parseInviteHash } from '@metaroom/p2p/room-code.js';
 import {
@@ -53,12 +55,9 @@ import { StateSync } from '@metaroom/p2p/state-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
 import {
   MAX_NAME_LENGTH,
-  MAX_TEXT_LENGTH,
   cleanText,
-  createRateLimiter,
   loadName,
-  saveName,
-  validateChat
+  saveName
 } from 'metaroom/plugins/chat/chat-text.js';
 import { showChatMessage } from '../core/chat-overlay.js';
 import { removeChatBubble, showChatBubble } from '../core/chat-overlay.js';
@@ -344,7 +343,23 @@ async function sendAvatarChunks(to, a, payload, job) {
   }
   if (active()) avatarProgress('全チャンク受信確認済み・モデル展開待ち');
 }
-const members = new Set(),
+// 参加者の一覧（自分を除く）は @metaroom/p2p の createMemberList が扱う
+const members = createMemberList({
+  onLeave: (id) => {
+    systemMessage(memberLabel(id) + ' が退出しました');
+    closeCall(id);
+    remove(id);
+  },
+  // 表示名は接続の直後に届くため、少し待ってから知らせる
+  onJoin: (id) =>
+    setTimeout(() => {
+      if (members.has(id)) systemMessage(memberLabel(id) + ' が参加しました');
+    }, 1500),
+  onChange: () => {
+    panel.querySelector('[data-count]').textContent = '参加者: ' + (members.size + 1);
+    for (const id of members) callScreen(id);
+  }
+}),
   outgoing = new Map(),
   incoming = new Map();
 let screenStream = null;
@@ -383,27 +398,8 @@ function callScreen(id) {
   const c = session.peer.call(id, screenStream, { metadata: { kind: 'screen' } });
   if (c) bindCall(c, outgoing);
 }
-// 参加した直後の一覧では、すでにいる参加者を「参加しました」と知らせない
-let membersKnown = false;
 function updateMembers(ids) {
-  const next = new Set(ids.filter((id) => typeof id === 'string' && id.length <= 80 && id !== session.peer?.id).slice(0, 7));
-  for (const id of members)
-    if (!next.has(id)) {
-      systemMessage(memberLabel(id) + ' が退出しました');
-      closeCall(id);
-      remove(id);
-    }
-  // 表示名は接続の直後に届くため、少し待ってから知らせる
-  for (const id of next)
-    if (membersKnown && !members.has(id))
-      setTimeout(() => {
-        if (members.has(id)) systemMessage(memberLabel(id) + ' が参加しました');
-      }, 1500);
-  members.clear();
-  for (const id of next) members.add(id);
-  membersKnown = true;
-  panel.querySelector('[data-count]').textContent = '参加者: ' + (members.size + 1);
-  for (const id of members) callScreen(id);
+  members.update(ids, session.peer?.id);
 }
 export function shareScreen(stream) {
   for (const id of outgoing.keys()) closeMedia(outgoing, id);
@@ -441,14 +437,12 @@ document.body.append(panel);
 // ------------------------------------------
 // 表示名とチャット
 // ------------------------------------------
-const names = new Map(); // 参加者の ID → 表示名
-const chatLimiter = createRateLimiter();
 const nameInput = panel.querySelector('[data-name]');
 nameInput.value = loadName(localStorage);
 const myName = () => cleanText(nameInput.value, MAX_NAME_LENGTH);
 // 画面共有の選択などで使用する、参加者の表示名（未設定なら ID の先頭）
 export function memberLabel(id) {
-  return names.get(id) || '参加者 ' + String(id).slice(0, 8);
+  return relay.nameOf(id) || '参加者 ' + String(id).slice(0, 8);
 }
 function appendChat(label, text, self = false) {
   showChatMessage({ name: label, text, kind: self ? 'self' : 'chat' });
@@ -464,61 +458,48 @@ const remoteHead = (id) => (target) => {
 };
 const selfHead = (target) =>
   target.set(playerGroup.position.x, playerGroup.position.y + avatarHeight + BUBBLE_GAP, playerGroup.position.z);
-function rememberName(id, name) {
-  if (name) names.set(id, name);
-  else names.delete(id);
-  window.dispatchEvent(new CustomEvent('multiplayer-names'));
-}
-// 表示名を全員へ知らせる。参加者はホストへ送り、ホストが送信者の ID を付けて中継する
-function sendProfile() {
-  if (!session.peer?.open) return;
-  const name = myName();
-  broadcast(session.isHost ? { type: 'profile', id: session.peer.id, name } : { type: 'profile', name });
-}
+// 表示名とチャットの中継は chat プラグインの createChatRelay が扱う
+const relay = createChatRelay({
+  room: {
+    selfId: () => (session.peer?.open ? session.peer.id : null),
+    isHost: () => session.isHost,
+    connected: () => links.size > 0,
+    isMember: (id) => members.has(id),
+    broadcast,
+    send
+  },
+  myName,
+  events: {
+    name: () => window.dispatchEvent(new CustomEvent('multiplayer-names')),
+    chat: (sender, chat) => {
+      // プラグインはフック chat:receive で発言を書き換えられる。null を返すと表示しない
+      const shown = hooks.applyFilters('chat:receive', { name: memberLabel(sender), text: chat.text }, sender);
+      if (!shown) return;
+      appendChat(shown.name, shown.text);
+      showChatBubble(sender, shown.text, remoteHead(sender));
+    }
+  }
+});
+const sendProfile = () => relay.sendProfile();
 nameInput.addEventListener('change', () => {
   saveName(localStorage, nameInput.value);
   nameInput.value = myName() || '';
   sendProfile();
 });
 // チャットの画面（chat-overlay.js）で入力された発言を送る
+const CHAT_ERRORS = {
+  offline: 'ルームに接続していないため、送信できません（マルチのパネルから参加）',
+  rate: '送信の間隔が短すぎます'
+};
 window.addEventListener('chat-send', ({ detail }) => {
-  const text = cleanText(detail, MAX_TEXT_LENGTH);
-  if (!text) return;
-  if (!session.peer?.open || !links.size) {
-    systemMessage('ルームに接続していないため、送信できません（マルチのパネルから参加）');
+  const sent = relay.sendChat(detail);
+  if (sent.error) {
+    if (CHAT_ERRORS[sent.error]) systemMessage(CHAT_ERRORS[sent.error]);
     return;
   }
-  if (!chatLimiter.allow(session.peer.id)) {
-    systemMessage('送信の間隔が短すぎます');
-    return;
-  }
-  const name = myName();
-  broadcast(session.isHost ? { type: 'chat', id: session.peer.id, name, text } : { type: 'chat', name, text });
-  appendChat(name || '自分', text, true);
-  showChatBubble('self', text, selfHead);
+  appendChat(sent.name || '自分', sent.text, true);
+  showChatBubble('self', sent.text, selfHead);
 });
-// チャットと表示名のメッセージを処理したら true を返す
-function receiveSocial(c, m) {
-  if (m.type !== 'chat' && m.type !== 'profile') return false;
-  const sender = session.isHost ? c.peer : m.id;
-  if (typeof sender !== 'string' || sender === session.peer?.id || (session.isHost && !members.has(sender))) return true;
-  if (m.type === 'profile') {
-    const name = cleanText(m.name, MAX_NAME_LENGTH);
-    rememberName(sender, name);
-    if (session.isHost) broadcast({ type: 'profile', id: sender, name }, c.peer);
-    return true;
-  }
-  const chat = validateChat(m);
-  if (!chat || (session.isHost && !chatLimiter.allow(sender))) return true;
-  if (chat.name) rememberName(sender, chat.name);
-  if (session.isHost) broadcast({ type: 'chat', id: sender, name: chat.name, text: chat.text }, c.peer);
-  // プラグインはフック chat:receive で発言を書き換えられる。null を返すと表示しない
-  const shown = hooks.applyFilters('chat:receive', { name: memberLabel(sender), text: chat.text }, sender);
-  if (!shown) return true;
-  appendChat(shown.name, shown.text);
-  showChatBubble(sender, shown.text, remoteHead(sender));
-  return true;
-}
 const input = panel.querySelector('input'),
   status = panel.querySelector('[data-status]');
 const button = document.createElement('button');
@@ -597,8 +578,7 @@ function releaseAvatar(id) {
 function remove(id) {
   removeChatBubble(id);
   releaseAvatar(id);
-  chatLimiter.forget(id);
-  if (names.delete(id)) window.dispatchEvent(new CustomEvent('multiplayer-names'));
+  relay.forget(id);
   const r = remotes.get(id);
   if (!r) return;
   scene.remove(r.mesh);
@@ -628,12 +608,8 @@ function showSessionStatus(kind, detail = {}) {
 const leave = () => session.leave();
 // ルームを離れたときに、参加者ごとの表示と共有中の状態を片付ける
 function resetRoom() {
-  membersKnown = false;
   cancelFurnitureCarry();
-  if (names.size) {
-    names.clear();
-    window.dispatchEvent(new CustomEvent('multiplayer-names'));
-  }
+  relay.clear();
   uploadQueue.length = 0;
   avatarUploads.clear();
   receiveAvatars = true;
@@ -648,7 +624,7 @@ function resetRoom() {
   for (const id of offers.keys()) releaseAvatar(id);
   shareScreen(null);
   for (const id of incoming.keys()) closeMedia(incoming, id);
-  members.clear();
+  members.reset();
   for (const id of remotes.keys()) remove(id);
   panel.querySelector('[data-count]').textContent = '参加者: 0';
 }
@@ -801,7 +777,7 @@ function onLinkOpen(c) {
   stateSync.snapshot();
   sendProfile();
   // 後から参加した人にも、ほかの参加者の表示名を知らせる
-  if (session.isHost) for (const [id, name] of names) if (id !== c.peer) send(c, { type: 'profile', id, name });
+  relay.introduce(c);
   announceAvatar();
 }
 function onLinkMessage(c, m) {
@@ -810,7 +786,7 @@ function onLinkMessage(c, m) {
     handleAvatar(c, m).catch((error) => console.warn('Avatar transfer failed', error));
     return;
   }
-  if (receiveSocial(c, m)) return;
+  if (relay.receive(c, m)) return;
   if (m.type === 'display') return;
   const link = linkState.get(c);
   if (!link) return;
@@ -840,10 +816,10 @@ function onLinkMessage(c, m) {
     remove(m.id);
   }
 }
+// 参加者の姿と表示名は、続いて届く参加者の一覧の退出（members の onLeave）で片付ける。
+// 先に消すと、退出の知らせに表示名を出せない
 function onLinkClose(c) {
   sharedLocks.drop(c.peer);
-  closeCall(c.peer);
-  remove(c.peer);
   if (!session.isHost) {
     sharedLocks.reset();
     stateSync.reset();
