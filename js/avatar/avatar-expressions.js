@@ -1,3 +1,4 @@
+import { loadPref, savePref } from '../core/prefs.js';
 import * as THREE from 'three';
 import { avatarContext } from './avatar-context.js';
 
@@ -30,11 +31,7 @@ export const EXPRESSION_PRESETS = [
   { id: 'jito', label: 'ジト目', vrm: 'relaxed', pattern: /じと|ジト|jito|半目/i }
 ];
 const SIDED_MORPH = /([_.\s-](l|r|left|right)$)|左|右/i;
-const AUTO_BLINK_KEY = 'clubroom-walkthrough:auto-blink';
-export let autoBlinkEnabled = true;
-try {
-  autoBlinkEnabled = localStorage.getItem(AUTO_BLINK_KEY) !== 'false';
-} catch {}
+export let autoBlinkEnabled = loadPref('auto-blink', true);
 const NEMESIS_NAME = /nemesis|ネメシス/i;
 const NEMESIS_PRESET_NAMES = {
   joy: ['笑い', 'にこり'],
@@ -99,9 +96,7 @@ export function setExpression(id) {
 
 export function toggleAutoBlink() {
   autoBlinkEnabled = !autoBlinkEnabled;
-  try {
-    localStorage.setItem(AUTO_BLINK_KEY, String(autoBlinkEnabled));
-  } catch {}
+  savePref('auto-blink', autoBlinkEnabled);
   showToast(autoBlinkEnabled ? '自動まばたき: オン' : '自動まばたき: オフ');
 }
 

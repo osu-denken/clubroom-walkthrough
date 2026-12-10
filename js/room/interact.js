@@ -1,4 +1,5 @@
 import { movableFurniture } from '../../structure/room.js';
+import { loadPref, savePref } from '../core/prefs.js';
 import {
   editFurniture,
   beginFurnitureCarry,
@@ -79,11 +80,7 @@ const missingPcParts = new Set();
 // 通常の隠しアイテムの記録を引き継ぎ、PCパーツの回収はプレイごとに管理する。
 const persistentItems = COLLECTIBLE_DATA.filter((item) => !item.pcPart);
 const persistentIds = new Set(persistentItems.map((item) => item.id));
-const COLLECT_KEY = 'clubroom-walkthrough:collected';
-let collected = new Set();
-try {
-  collected = new Set(JSON.parse(localStorage.getItem(COLLECT_KEY) || '[]').filter((id) => persistentIds.has(id)));
-} catch {}
+let collected = new Set(loadPref('collected', [], Array.isArray).filter((id) => persistentIds.has(id)));
 export function hasPcPart(id) {
   return !missingPcParts.has(id) || collected.has('pc-' + id);
 }
@@ -114,11 +111,11 @@ export function inventoryEntries() {
   }));
   return { items, total: COLLECTIBLES.length };
 }
-const saveCollected = () => {
-  try {
-    localStorage.setItem(COLLECT_KEY, JSON.stringify([...collected].filter((id) => persistentIds.has(id))));
-  } catch {}
-};
+const saveCollected = () =>
+  savePref(
+    'collected',
+    [...collected].filter((id) => persistentIds.has(id))
+  );
 // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く
 const collectibleGroup = new THREE.Group();
 roomArea.add(collectibleGroup);

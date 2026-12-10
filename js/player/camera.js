@@ -44,17 +44,10 @@ export function toggleBrowOverlay() {
   savePref('brow-overlay', browOverlayEnabled);
   showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
 }
-const FIRST_PERSON_HANDS_KEY = 'clubroom-walkthrough:first-person-hands';
-export let firstPersonHandsEnabled = false;
-try {
-  firstPersonHandsEnabled = localStorage.getItem(FIRST_PERSON_HANDS_KEY) === 'true';
-} catch {}
-
+export let firstPersonHandsEnabled = loadPref('first-person-hands', false);
 export function toggleFirstPersonHands() {
   firstPersonHandsEnabled = !firstPersonHandsEnabled;
-  try {
-    localStorage.setItem(FIRST_PERSON_HANDS_KEY, String(firstPersonHandsEnabled));
-  } catch {}
+  savePref('first-person-hands', firstPersonHandsEnabled);
   showToast(firstPersonHandsEnabled ? '一人称の手表示: オン' : '一人称の手表示: オフ');
 }
 // 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
