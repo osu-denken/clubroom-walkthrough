@@ -771,16 +771,7 @@ fanHead.add(fanHub);
 export const fanRotor = new THREE.Group();
 fanRotor.name = 'portable-fan-rotor';
 fanHead.add(fanRotor);
-export let fanOn = false;
-let fanSpeed = 0;
-export function toggleFan() {
-  fanOn = !fanOn;
-}
-export function updateFan(dt) {
-  fanSpeed = THREE.MathUtils.damp(fanSpeed, fanOn ? 95 : 0, fanOn ? 2 : 1.4, dt);
-  if (!fanOn && fanSpeed < 0.01) fanSpeed = 0;
-  fanRotor.rotation.z = (fanRotor.rotation.z + fanSpeed * dt) % (2 * Math.PI);
-}
+// 電源と回転は plugins/fan が扱う
 
 const blade = new THREE.Shape();
 blade.moveTo(0.024, 0.008);
@@ -918,20 +909,7 @@ export const fridgeDoors = {
   lower: makeFridgeDoor(0, 0.46)
 };
 export const fridgeTarget = { x: 1.29, wz: fridgeGroup.position.z + roomGroup.position.z };
-export function readFridgeOpen(part) {
-  return !!fridgeDoors[part]?.userData.open;
-}
-export function setFridgeOpen(part, open) {
-  if (!Object.hasOwn(fridgeDoors, part) || typeof open !== 'boolean') return;
-  fridgeDoors[part].userData.open = open;
-}
-export function updateFridge(dt) {
-  for (const door of Object.values(fridgeDoors)) {
-    const target = door.userData.open ? Math.PI / 2 : 0;
-    const delta = target - door.rotation.y;
-    door.rotation.y += THREE.MathUtils.clamp(delta, -dt * 3, dt * 3);
-  }
-}
+// 扉の開け閉めは plugins/fridge が扱う
 addBox(0.36, 0.26, 0.42, 0xf1f5f9, -0.02, 1.37, 0.02, fridgeGroup);
 addBox(0.02, 0.16, 0.24, 0x1e293b, -0.205, 1.38, 0.05, fridgeGroup);
 addBox(0.16, 0.2, 0.16, 0xffffff, 0.02, 1.6, -0.14, fridgeGroup);

@@ -155,7 +155,9 @@ try{
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});
   const fridgeResult = await page.evaluate(async () => {
-    const { fridgeDoors, readFridgeOpen, setFridgeOpen, updateFridge } = await import('/structure/room.js');
+    const { fridgeDoors } = await import('/structure/room.js');
+    const { host } = await import('/js/core/plugin-host.js');
+    const { isOpen: readFridgeOpen, setOpen: setFridgeOpen, update: updateFridge } = host.plugins.get('fridge');
     setFridgeOpen('upper', true);
     updateFridge(0.05);
     const moving = fridgeDoors.upper.rotation.y > 0 && fridgeDoors.upper.rotation.y < Math.PI / 2;

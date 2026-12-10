@@ -3,7 +3,17 @@
 // 移動の処理には context.register('movement', 'doors', controller) で、ドアを使う間の動きを渡す
 import * as THREE from 'three';
 
-export function createDoors({ world, layout, player: playerApi, posture, view, playEmote, advanceGait, playSfx, wrapAngle }) {
+export function createDoors({
+  world,
+  layout,
+  player: playerApi,
+  posture,
+  view,
+  playEmote,
+  advanceGait,
+  playSfx,
+  wrapAngle
+}) {
   const { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms } = world;
   const { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, worldMaxZ } = layout;
   const { group: player, radius: PLAYER_RADIUS } = playerApi;
@@ -203,7 +213,6 @@ export function createDoors({ world, layout, player: playerApi, posture, view, p
     return walking;
   }
 
-
   // 他の参加者から届いたドアの状態。自分の開け閉めの動きは始めない
   function applyRemoteRack(open) {
     rackDoor.userData.open = open;
@@ -229,7 +238,27 @@ export function createDoors({ world, layout, player: playerApi, posture, view, p
     }
   };
 
-  return { controller, getAdjacentRoomNumber, getAdjacentRoomX, isInEmptyRoom, isUsingEmptyDoor, isInCorridor, isUsingEntrance, isUsingDoor, rackHandleDistance, canUseRack, canUseEntrance, canUseEmptyDoor, useEntrance, useEmptyDoor, setRackOpen, updateDoors, applyRemoteRack, readEntranceOpen, applyRemoteEntrance };
+  return {
+    controller,
+    getAdjacentRoomNumber,
+    getAdjacentRoomX,
+    isInEmptyRoom,
+    isUsingEmptyDoor,
+    isInCorridor,
+    isUsingEntrance,
+    isUsingDoor,
+    rackHandleDistance,
+    canUseRack,
+    canUseEntrance,
+    canUseEmptyDoor,
+    useEntrance,
+    useEmptyDoor,
+    setRackOpen,
+    updateDoors,
+    applyRemoteRack,
+    readEntranceOpen,
+    applyRemoteEntrance
+  };
 }
 
 // プラグインとして登録する。options は createDoors と同じ

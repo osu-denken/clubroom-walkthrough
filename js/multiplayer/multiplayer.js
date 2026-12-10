@@ -1,4 +1,4 @@
-import { hooks } from '../core/plugin-host.js';
+import { hooks, host as pluginHost } from '../core/plugin-host.js';
 import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
@@ -44,7 +44,7 @@ import {
   clothVariantIndices
 } from '../avatar/avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
-import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
+import { rackDoor } from '../../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from '../player/whiteboard.js';
 import { StateSync } from '@metaroom/p2p/state-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
@@ -89,7 +89,6 @@ import {
   toggleRoomLights,
   toggleEmptyLights
 } from '../core/scene.js';
-import { fanOn, toggleFan } from '../../structure/room.js';
 
 let sharedDisplay = null;
 let peer,
@@ -172,21 +171,13 @@ export function initMultiplayer() {
       () => toggleEmptyLights(9)
     )
   );
-  stateSync.register(
-    'room.8.fan',
-    booleanField(() => fanOn, toggleFan)
-  );
   stateSync.register('room.8.rack', {
     read: () => !!rackDoor.userData.open,
     apply: applyRemoteRack,
     validate: (v) => typeof v === 'boolean'
   });
-  for (const part of ['upper', 'lower'])
-    stateSync.register('room.8.fridge.' + part, {
-      read: () => readFridgeOpen(part),
-      apply: (value) => setFridgeOpen(part, value),
-      validate: (value) => typeof value === 'boolean'
-    });
+  // プラグインが context.shared.define で定義した共有状態
+  for (const key of pluginHost.shared.keys()) stateSync.register(key, pluginHost.shared.get(key));
   for (const n of [7, 8, 9])
     stateSync.register('room.' + n + '.door', {
       read: () => readEntranceOpen(n),

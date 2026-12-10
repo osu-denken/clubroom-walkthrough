@@ -20,15 +20,10 @@ import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-
 import {
   rackDoor,
   seats,
-  roomLightSwitch,
-  fanOn,
-  toggleFan,
-  fridgeTarget,
-  readFridgeOpen,
-  setFridgeOpen
+  roomLightSwitch
 } from '../../structure/room.js';
+import { host as pluginHost } from '../core/plugin-host.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
-import { playSfx } from '../core/audio.js';
 import { showAchievement } from '../core/achievement.js';
 import {
   distToPlayer,
@@ -40,8 +35,6 @@ import {
   toggleEmptyLights
 } from '../core/scene.js';
 import {
-  crouchBlend,
-  jump,
   canUseEntrance,
   canUseEmptyDoor,
   useEmptyDoor,
@@ -335,22 +328,6 @@ const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉',
 const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
 const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
 const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
-const fridgeActions = Object.fromEntries(
-  ['upper', 'lower'].map((part) => {
-    const name = part === 'upper' ? '冷蔵庫（上段）' : '冷蔵庫（下段）';
-    return [
-      part,
-      [false, true].map((open) => ({
-        verb: open ? '閉める' : '開ける',
-        name,
-        run: () => {
-          setFridgeOpen(part, !open);
-          playSfx(open ? 'rack-close' : 'rack-open');
-        }
-      }))
-    ];
-  })
-);
 function collectibleAction(c) {
   return {
     target: c,
@@ -362,16 +339,6 @@ function collectibleAction(c) {
     available: () => c.group.visible && !collected.has(c.id)
   };
 }
-const fanTarget = movableFurniture.get('fan').target;
-const FAN_ON_ACTION = {
-  target: fanTarget,
-  margin: 0.15,
-  verb: '電源を入れる',
-  name: '扇風機',
-  run: toggleFan,
-  available: () => !isFurnitureIdCarried('fan')
-};
-const FAN_OFF_ACTION = { ...FAN_ON_ACTION, verb: '電源を切る' };
 const actionTargets = [
   PC_ACTION,
   ...seats.map((seat) => ({
@@ -437,7 +404,13 @@ function findAction() {
   if (sitState.active && sitState.seat.hasMonitor) return findNearbyPickup(false) || MONITOR_ACTION;
   let best = null;
   let bestD = reach;
-  for (const action of [...actionTargets, fanOn ? FAN_OFF_ACTION : FAN_ON_ACTION]) {
+  // プラグインが登録した操作（interactable）。action() が、そのときの操作を返す
+  const registered = pluginHost.registries
+    .of('interactable')
+    .values()
+    .map((entry) => [entry, entry.action()])
+    .filter(([, action]) => action);
+  for (const action of [...actionTargets, ...registered.filter(([entry]) => !entry.priority).map(([, a]) => a)]) {
     if (sitState.active && !action.seatedOk) continue;
     if (action.available && !action.available()) continue;
     const d = distToPlayer(action.target) - action.margin;
@@ -446,9 +419,9 @@ function findAction() {
       best = action;
     }
   }
-  if (!sitState.active && !jump.active && playerGroup.position.y <= 0 && distToPlayer(fridgeTarget) <= 0.72) {
-    const part = crouchBlend > 0.45 ? 'lower' : 'upper';
-    return fridgeActions[part][Number(readFridgeOpen(part))];
+  // priority の操作は、届く距離（reach）にいれば近くのほかの物より優先する
+  for (const [entry, action] of registered) {
+    if (entry.priority && distToPlayer(action.target) <= action.reach) return action;
   }
   if (!photoMode && canUseRack() && rackHandleDistance() + 0.3 < bestD) {
     return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;
