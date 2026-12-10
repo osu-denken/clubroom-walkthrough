@@ -86,7 +86,7 @@ const sections = () => [
         value: firstPersonFov,
         set: setFirstPersonFov
       },
-      { type: 'toggle', label: '一人称の手表示', value: () => firstPersonHandsEnabled, set: toggleFirstPersonHands },
+      { type: 'toggle', label: '1人称の手表示', value: () => firstPersonHandsEnabled, set: toggleFirstPersonHands },
       { type: 'toggle', label: '透け眉', value: () => browOverlayEnabled, set: toggleBrowOverlay }
     ]
   },
@@ -131,15 +131,15 @@ const sections = () => [
 let currentSection = 'controls';
 
 function settingText(item) {
-  const text = createElement('span', 'settings-text');
-  text.append(createElement('span', 'settings-label', { textContent: item.label }));
-  if (item.note) text.append(createElement('span', 'settings-note', { textContent: item.note }));
+  const text = createElement('span');
+  text.append(createElement('strong', '', { textContent: item.label }));
+  if (item.note) text.append(createElement('small', '', { textContent: item.note }));
   return text;
 }
 
 // 1行分の入力欄を作り、値を画面へ反映する関数を refreshers に加える
 function buildSettingRow(item, refreshers) {
-  const row = createElement('label', 'settings-row');
+  const row = createElement('label');
   let control;
   if (item.type === 'toggle') {
     control = createElement('input', '', { type: 'checkbox', role: 'switch' });
@@ -160,7 +160,7 @@ function buildSettingRow(item, refreshers) {
       control.value = item.value();
     });
   } else {
-    control = createElement('span', 'settings-range');
+    control = createElement('span');
     const input = createElement('input', '', { type: 'range', min: item.min, max: item.max, step: item.step });
     const output = createElement('output');
     const show = () => {
@@ -184,7 +184,7 @@ function buildSettingRow(item, refreshers) {
 }
 
 function buildDataSettings() {
-  const panel = createElement('div', 'settings-list');
+  const panel = document.createDocumentFragment();
   const actions = [
     {
       label: 'アイテムをリセット',
@@ -205,7 +205,7 @@ function buildDataSettings() {
     }
   ];
   for (const action of actions) {
-    const row = createElement('div', 'settings-row');
+    const row = createElement('div');
     const button = createElement('button', 'btn', { type: 'button', textContent: '実行' });
     button.addEventListener('click', action.run);
     row.append(settingText(action), button);
@@ -215,10 +215,10 @@ function buildDataSettings() {
 }
 
 export function openSettings() {
-  const layout = createElement('div', 'settings-layout');
-  const nav = createElement('nav', 'settings-nav');
+  const layout = createElement('div', 'settings');
+  const nav = createElement('nav');
   nav.setAttribute('aria-label', '設定の項目');
-  const body = createElement('div', 'settings-body');
+  const body = createElement('section');
   const refreshers = [];
   const navButtons = new Map();
   const SECTIONS = sections();
@@ -230,17 +230,17 @@ export function openSettings() {
     refreshers.length = 0;
     let content;
     if (section.items) {
-      content = createElement('div', 'settings-list');
+      content = document.createDocumentFragment();
       for (const item of section.items) content.append(buildSettingRow(item, refreshers));
     } else {
       content = section.build();
     }
-    body.replaceChildren(createElement('h3', 'settings-heading', { textContent: section.label }), content);
+    body.replaceChildren(createElement('h3', '', { textContent: section.label }), content);
     for (const refresh of refreshers) refresh();
   };
 
   for (const section of SECTIONS) {
-    const button = createElement('button', 'settings-nav-item', { type: 'button' });
+    const button = createElement('button', '', { type: 'button' });
     const icon = createElement('i', 'fa-solid fa-' + section.icon);
     icon.setAttribute('aria-hidden', 'true');
     button.append(icon, createElement('span', '', { textContent: section.label }));

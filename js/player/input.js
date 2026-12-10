@@ -735,7 +735,7 @@ function bindableKey(code) {
 }
 // 設定画面の「キー設定」に置く内容。キーの枠を押してから、割り当てるキーを押す
 export function buildKeySettings() {
-  const settings = createElement('div', 'key-settings');
+  const settings = document.createDocumentFragment();
   const caps = new Map();
   let waiting = null; // キーの入力を待っている操作
   const save = () => {
@@ -748,8 +748,9 @@ export function buildKeySettings() {
     for (const [action, cap] of caps) {
       const isWaiting = action === waiting;
       cap.textContent = isWaiting ? 'キーを押す…' : keyLabel(bindings[action]);
-      cap.classList.toggle('is-waiting', isWaiting);
-      cap.classList.toggle('is-changed', bindings[action] !== DEFAULT_BINDINGS[action]);
+      cap.setAttribute('aria-pressed', String(isWaiting));
+      // 初期設定から変えたキーは色を変える
+      cap.toggleAttribute('data-changed', bindings[action] !== DEFAULT_BINDINGS[action]);
     }
   };
   const stopWaiting = () => {
@@ -783,10 +784,10 @@ export function buildKeySettings() {
   const rest = Object.keys(controls).filter((action) => !grouped.has(action));
   for (const [title, actions] of [...KEY_GROUPS, ['その他', rest]]) {
     if (!actions.length) continue;
-    settings.append(createElement('h4', 'key-group', { textContent: title }));
+    settings.append(createElement('h4', '', { textContent: title }));
     for (const action of actions) {
-      const row = createElement('div', 'settings-row');
-      const label = createElement('span', 'settings-label', { textContent: controls[action][1] });
+      const row = createElement('div');
+      const label = createElement('strong', '', { textContent: controls[action][1] });
       const cap = createElement('button', 'key-bind', { type: 'button' });
       cap.setAttribute('aria-label', controls[action][1] + 'のキーを変更');
       cap.addEventListener('click', () => {
@@ -800,14 +801,14 @@ export function buildKeySettings() {
       settings.append(row);
     }
   }
-  const reset = createElement('button', 'btn key-reset', { type: 'button', textContent: '初期設定に戻す' });
+  const reset = createElement('button', 'btn', { type: 'button', textContent: '初期設定に戻す' });
   reset.addEventListener('click', () => {
     bindings = { ...DEFAULT_BINDINGS };
     save();
     stopWaiting();
   });
   settings.append(
-    createElement('p', 'settings-note', { textContent: 'キーを押してから、割り当てるキーを押します。Escで取り消し。' }),
+    createElement('p', '', { textContent: 'キーを押してから、割り当てるキーを押します。Escで取り消し。' }),
     reset
   );
   render();

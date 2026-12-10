@@ -51,6 +51,123 @@ ul {
 ul {
   list-style: none;
 }
+
+/* ダイアログ内のフォーム部品。クラスを付けず、要素の種類だけで見た目をそろえる */
+dialog :is(input:not([type]), input[type="text"], input[type="number"], input[type="url"], select) {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #f1f5f9;
+  font-size: 13px;
+  appearance: none;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+dialog :is(input, select):hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+dialog :is(input, select, button):focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+dialog select {
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+}
+dialog option {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+/* チェックボックスはスイッチの形にする */
+dialog input[type="checkbox"] {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+dialog input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 0.15s;
+}
+dialog input[type="checkbox"]:checked {
+  background: #2563eb;
+}
+dialog input[type="checkbox"]:checked::before {
+  transform: translateX(16px);
+}
+dialog input[type="range"] {
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+dialog input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+dialog input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+dialog input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #2563eb;
+}
+dialog input[type="range"]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  appearance: none;
+}
+dialog input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+dialog {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog input[type="checkbox"],
+  dialog input[type="checkbox"]::before {
+    transition: none;
+  }
+}
 svg {
   display: block;
 }
@@ -218,140 +335,110 @@ body.monitor-open > .face-tracking-panel {
   }
 }
 
-/* 設定画面：左にサイドバー、右に内容 */
-.settings-layout {
+/* 設定画面：左にサイドバー（nav）、右に内容（section）。
+   中の行は label（スイッチ・選択肢・スライダー）か div（ボタン）で、
+   左に項目名（strong）と補足（small）、右に入力欄を置く */
+.settings {
   display: grid;
   grid-template-columns: 140px 1fr;
   gap: 16px;
   height: min(420px, calc(100dvh - 180px));
 }
-.settings-nav {
+.settings > nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding-right: 12px;
   border-right: 1px solid rgba(255, 255, 255, 0.1);
 }
-.settings-nav-item {
+.settings > nav button {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
   border-radius: 8px;
   color: #cbd5e1;
-  font: 600 13px var(--ui-font);
+  font-size: 13px;
+  font-weight: 600;
   text-align: left;
 }
-.settings-nav-item i {
+.settings > nav i {
   width: 16px;
   text-align: center;
 }
-.settings-nav-item:hover {
+.settings > nav button:hover {
   background: rgba(255, 255, 255, 0.06);
 }
-.settings-nav-item[aria-current="true"] {
+.settings > nav [aria-current="true"],
+.settings > nav [aria-current="true"]:hover {
   background: #2563eb;
   color: #fff;
 }
-.settings-body {
+.settings > section {
   min-width: 0;
   overflow-y: auto;
+  padding-right: 4px;
 }
-.settings-heading {
-  margin: 0 0 12px;
+.settings h3 {
+  margin: 0 0 8px;
   font-size: 15px;
 }
-.settings-list {
-  display: grid;
-  gap: 4px;
+.settings h4 {
+  margin: 16px 0 0;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
-.settings-row {
+.settings > section > :is(label, div) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 32px;
   padding: 8px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
-.settings-text {
+.settings > section > label {
+  cursor: pointer;
+}
+.settings > section > * > span:first-child {
   display: grid;
   gap: 2px;
 }
-.settings-label {
+.settings strong {
   font-size: 13px;
+  font-weight: 500;
 }
-.settings-note {
+.settings small,
+.settings > section > p {
   color: #94a3b8;
   font-size: 11px;
 }
-.settings-row > input[type="checkbox"] {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: #2563eb;
-  cursor: pointer;
+.settings > section > p {
+  margin: 12px 0 8px;
 }
-.settings-row > select {
+.settings > section > :is(label, div) > :last-child {
   flex: none;
-  padding: 4px 8px;
-  color-scheme: dark;
 }
-.settings-range {
+/* スライダーと現在の値 */
+.settings span:has(> input[type="range"]) {
   display: flex;
-  flex: none;
   align-items: center;
   gap: 8px;
 }
-.settings-range input {
+.settings input[type="range"] {
   width: 120px;
-  accent-color: #2563eb;
 }
-.settings-range output {
+.settings output {
   min-width: 56px;
   color: #cbd5e1;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.settings-row > .btn {
-  flex: none;
-}
-/* 狭い画面では、サイドバーを上の横並びにする */
-@media (max-width: 539px) {
-  .settings-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-  }
-  .settings-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding: 0 0 8px;
-    border-right: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  }
-  .settings-nav-item {
-    flex: none;
-    padding: 6px 10px;
-  }
-  .settings-range input {
-    width: 96px;
-  }
-}
-.key-settings {
-  display: grid;
-}
-.key-group {
-  margin: 14px 0 2px;
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-.key-group:first-child {
-  margin-top: 0;
-}
+/* キー設定のキー。押すと入力待ち（aria-pressed）になる */
 .key-bind {
-  flex: none;
   min-width: 64px;
   padding: 4px 10px;
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -359,19 +446,18 @@ body.monitor-open > .face-tracking-panel {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.06);
   color: #f1f5f9;
-  font: 700 12px var(--ui-font);
+  font-size: 12px;
+  font-weight: 700;
   text-align: center;
-  cursor: pointer;
 }
 .key-bind:hover {
   background: rgba(255, 255, 255, 0.12);
 }
-/* 初期設定から変えたキー */
-.key-bind.is-changed {
+.key-bind[data-changed] {
   border-color: rgba(96, 165, 250, 0.6);
   color: #93c5fd;
 }
-.key-bind.is-waiting {
+.key-bind[aria-pressed="true"] {
   border-color: #2563eb;
   background: #2563eb;
   color: #fff;
@@ -382,17 +468,28 @@ body.monitor-open > .face-tracking-panel {
     opacity: 0.7;
   }
 }
-.key-settings > .settings-note {
-  margin: 12px 0 8px;
+.settings > section > .btn:last-child {
+  width: fit-content;
 }
-.key-reset {
-  justify-self: start;
-}
-/* 設定画面のスクロールバーを暗い配色に合わせる */
-.settings-body {
-  color-scheme: dark;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+/* 狭い画面では、サイドバーを上の横並びにする */
+@media (max-width: 539px) {
+  .settings {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .settings > nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0 0 8px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .settings > nav button {
+    padding: 6px 10px;
+  }
+  .settings input[type="range"] {
+    width: 96px;
+  }
 }
 
 .glass-panel {
@@ -1613,13 +1710,6 @@ body.photo-mode .chat-bubble-layer {
 .furniture-field input {
   min-width: 0;
   flex: 1;
-  padding: 8px;
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-  background: var(--panel-bg);
-  color: var(--panel-text);
-  font: inherit;
-  color-scheme: dark;
 }
 .furniture-field {
   display: flex;
