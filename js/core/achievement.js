@@ -1,27 +1,8 @@
-import { createElement } from './util.js';
+// アイテムの全回収と、自作PCの初回起動を知らせる。通知の表示は metaroom の achievements プラグインが行う
+import { createAchievements } from 'metaroom/plugins/achievements/index.js';
 import { playSfx } from './audio.js';
 
-// ------------------------------------------
-// アイテムの全回収と、自作PCの初回起動を知らせる
-// ------------------------------------------
-let achievementTimer = null;
-export function showAchievement(icon, title, detail) {
-  document.querySelector('.achievement')?.remove();
-  const box = createElement('div', 'achievement');
-  box.setAttribute('role', 'status');
-  const symbol = createElement('i', `achievement-icon fa-solid fa-${icon}`);
-  symbol.setAttribute('aria-hidden', 'true');
-  const text = createElement('div');
-  text.append(
-    createElement('div', 'achievement-title', { textContent: title }),
-    createElement('div', 'achievement-detail', { textContent: detail })
-  );
-  box.append(symbol, text);
-  document.body.append(box);
-  clearTimeout(achievementTimer);
-  achievementTimer = setTimeout(() => {
-    box.classList.add('is-leaving');
-    setTimeout(() => box.remove(), 400);
-  }, 5000);
-  playSfx('achievement', icon === 'computer' ? 0.63 : 0.025);
-}
+const achievements = createAchievements({
+  onShow: ({ icon }) => playSfx('achievement', icon === 'computer' ? 0.63 : 0.025)
+});
+export const showAchievement = achievements.show;

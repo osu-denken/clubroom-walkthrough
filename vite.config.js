@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { servePwaWorker } from 'metaroom/pwa/vite-plugin.js';
 
-// 公開 URL を変えずにルートへ置くファイル（Service Worker、モニター内のサイトが読み込むスクリプトなど）
+// 公開 URL を変えずにルートへ置くファイル（モニター内のサイトが読み込むスクリプトなど）
 const STATIC_FILES = [
-  'sw.js',
   'monitor-fullscreen.js',
   'manifest.webmanifest',
   ...readdirSync('icons').map((name) => 'icons/' + name)
@@ -12,6 +12,11 @@ const STATIC_FILES = [
 
 // 隣に metaroom のリポジトリがあれば、開発中はそちらを直接読み込む（変更がすぐ反映される）
 const LOCAL_PACKAGES = { metaroom: 'metaroom', '@metaroom/avatar': 'metaroom-avatar', '@metaroom/p2p': 'metaroom-p2p' };
+// metaroom のファイルの場所（隣のリポジトリがあればそちら）
+const metaroomFile = (path) => {
+  const local = fileURLToPath(new URL(`../metaroom/src/${path}`, import.meta.url));
+  return existsSync(local) ? local : fileURLToPath(new URL(`./node_modules/metaroom/src/${path}`, import.meta.url));
+};
 const localAliases = Object.entries(LOCAL_PACKAGES)
   .map(([name, repo]) => [name, fileURLToPath(new URL(`../${repo}/src/`, import.meta.url))])
   .filter(([, dir]) => existsSync(dir))
@@ -59,6 +64,8 @@ export default defineConfig({
   },
   build: { target: 'es2022' },
   plugins: [
+    // Service Worker（sw.js）は metaroom のものを使用する
+    servePwaWorker(metaroomFile('pwa/sw.js')),
     {
       name: 'copy-static-files',
       apply: 'build',

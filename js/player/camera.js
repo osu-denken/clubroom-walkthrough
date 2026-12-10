@@ -1,3 +1,4 @@
+import { updateBrowOverlays as updateBrows } from 'metaroom/avatar/brow-overlay.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
@@ -51,14 +52,9 @@ export function toggleFirstPersonHands() {
   savePref('first-person-hands', firstPersonHandsEnabled);
   showToast(firstPersonHandsEnabled ? '一人称の手表示: オン' : '一人称の手表示: オフ');
 }
-// 透け眉は顔の正面側から見ているときだけ表示する（後頭部から透けて見えないように）
+// 透け眉の表示の切り替えは metaroom の updateBrowOverlays が行う
 export function updateBrowOverlays() {
-  if (browOverlays.length === 0) return;
-  const toCamX = camera.position.x - playerGroup.position.x;
-  const toCamZ = camera.position.z - playerGroup.position.z;
-  const front = Math.sin(playerGroup.rotation.y) * toCamX + Math.cos(playerGroup.rotation.y) * toCamZ;
-  const show = front > 0.15 && viewMode !== VIEW.FIRST;
-  for (const o of browOverlays) o.visible = show && browOverlayEnabled;
+  updateBrows(browOverlays, { camera, actor: playerGroup, enabled: browOverlayEnabled, firstPerson: viewMode === VIEW.FIRST });
 }
 // 視点の切り替え・視野角・ズーム・カメラの位置は metaroom の createViewCamera が行う
 const view = createViewCamera({ camera, actor: playerGroup, ceiling: ROOM_H });
