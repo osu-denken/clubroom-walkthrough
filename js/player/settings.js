@@ -1,5 +1,5 @@
 import { autoBlinkEnabled, toggleAutoBlink } from '../avatar/avatar-loader.js';
-import { faceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracking.js';
+import { isFaceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracking.js';
 import { headLookEnabled, toggleHeadLook } from '../avatar/pose.js';
 import { masterVolume, playSfx, setMasterVolume } from '../core/audio.js';
 import { RENDER_QUALITIES, renderQuality, setRenderQuality } from '../core/scene.js';
@@ -128,7 +128,7 @@ const sections = () => [
         type: 'toggle',
         label: 'Webカメラ追跡',
         note: '映像は外部へ送信せず、ブラウザー内で処理する',
-        value: () => faceTrackingEnabled,
+        value: isFaceTrackingEnabled,
         set: toggleFaceTracking
       }
     ]

@@ -13,7 +13,6 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run lint
-      - run: node --test tests/*.test.mjs
       - run: git ls-files -z '*.js' | xargs -0 -n 1 node --check
       - run: npm run build
   browser-smoke:

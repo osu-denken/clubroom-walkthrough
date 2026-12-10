@@ -5,7 +5,7 @@ import { lang } from './lang/index.js';
 
 addLang(lang);
 import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
-import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
+import { nextRemoteFootstep, spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from 'metaroom/multiplayer/state-codec.js';
 import {
@@ -48,7 +48,7 @@ import {
   clothVariantIndices
 } from '../avatar/avatar-loader.js';
 import { StateSync } from '@metaroom/p2p/state-sync.js';
-import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
+import { readSharePreference, writeSharePreference, matchSharePreference } from 'metaroom/multiplayer/avatar-share-preference.js';
 import {
   MAX_NAME_LENGTH,
   cleanText,
@@ -323,6 +323,8 @@ document.body.append(panel);
 // ------------------------------------------
 const nameInput = panel.querySelector('[data-name]');
 const NAME_STORAGE_KEY = pluginConfig('chat').nameStorageKey;
+// アバターの共有設定の保存先。以前の版の設定を引き継ぐため、名前は変えない
+const SHARE_PREFERENCE_KEY = 'clubroom-walkthrough:avatar-sharing:v1';
 nameInput.value = loadName(localStorage, NAME_STORAGE_KEY);
 const myName = () => cleanText(nameInput.value, MAX_NAME_LENGTH);
 // 画面共有の選択などで使用する、参加者の表示名（未設定なら ID の先頭）
@@ -884,14 +886,14 @@ function announceAvatar() {
 }
 function getStoredSharingChoice() {
   try {
-    return readSharePreference(window.localStorage);
+    return readSharePreference(window.localStorage, SHARE_PREFERENCE_KEY);
   } catch {
     return null;
   }
 }
 function storeSharingChoice(value) {
   try {
-    writeSharePreference(window.localStorage, value);
+    writeSharePreference(window.localStorage, value, SHARE_PREFERENCE_KEY);
   } catch {}
 }
 function clearSharingChoice() {
