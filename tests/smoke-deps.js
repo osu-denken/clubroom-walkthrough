@@ -5,3 +5,4 @@ export * as vrm from '@pixiv/three-vrm';
 export * as gltfExporter from 'three/addons/exporters/GLTFExporter.js';
 export * as avatarRig from '@metaroom/avatar/avatar-rig.js';
 export * as avatarArchive from '@metaroom/avatar/avatar-archive.js';
+export * as fflate from 'fflate';

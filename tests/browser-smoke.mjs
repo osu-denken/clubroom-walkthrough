@@ -118,7 +118,7 @@ try{
   assert.ok(rigResult.faceError<1e-5&&rigResult.hairError<1e-5,JSON.stringify(rigResult));
   const archiveResult=await page.evaluate(async()=>{
     const {readZipEntries,readUnityPackage,archiveProfile}=(await import('/tests/smoke-deps.js')).avatarArchive;
-    const fflate=window.fflate,enc=new TextEncoder();
+    const fflate=(await import('/tests/smoke-deps.js')).fflate,enc=new TextEncoder();
     const content=new Uint8Array(1300000);
     let seed=12345;
     for(let i=0;i<content.length;i++){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;content[i]=seed&255;}

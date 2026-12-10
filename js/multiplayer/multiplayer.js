@@ -603,7 +603,7 @@ const qrButton = panel.querySelector('[data-qr]');
 qrButton.onclick = async () => {
   if (!qrBox.hidden) return showQr(false);
   try {
-    const { default: qrcode } = await import('https://esm.sh/qrcode-generator@1.4.4');
+    const { default: qrcode } = await import('qrcode-generator');
     const qr = qrcode(0, 'M');
     qr.addData(inviteUrl());
     qr.make();
@@ -993,7 +993,7 @@ async function start(asHost) {
   starting = true;
   say('接続準備中');
   try {
-    const { Peer } = await import('https://esm.sh/peerjs@1.5.5');
+    const { Peer } = await import('peerjs');
     if (generation !== sessionGeneration) return;
     let retries = 0;
     function createPeer() {

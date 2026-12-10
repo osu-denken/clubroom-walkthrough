@@ -413,7 +413,6 @@ async function handleAvatarFiles(fileList) {
 
 async function loadAvatarFiles(files) {
   const entries = await extractAvatarFiles(files, {
-    fflate: window.fflate,
     onProgress: (ratio, text) => loadingUI.set('extract', ratio, text)
   });
   await loadAvatarEntries(entries);

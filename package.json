@@ -20,6 +20,8 @@
     "@metaroom/p2p": "file:../metaroom-p2p",
     "@pixiv/three-vrm": "^3.1.5",
     "metaroom": "file:../metaroom",
+    "peerjs": "1.5.5",
+    "qrcode-generator": "^1.4.4",
     "three": "^0.168.0"
   }
 }
