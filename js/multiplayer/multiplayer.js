@@ -11,6 +11,7 @@ import {
   cancelFurnitureCarry
 } from '../room/furniture.js';
 import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
+import { acknowledge, CHUNK_SIZE, createChunkReceiver, sendChunks } from '@metaroom/p2p/chunk-transfer.js';
 import { createSequenceFilter } from '@metaroom/p2p/links.js';
 import { createMemberList } from '@metaroom/p2p/members.js';
 import { createChatRelay } from 'metaroom/plugins/chat/chat-relay.js';
@@ -79,7 +80,7 @@ let elapsed = 0,
 // 接続の開始・切断・再接続とホストの中継は @metaroom/p2p の createStarSession が扱う。
 // 位置などの状態は混雑した接続へは送らない
 const session = createStarSession({
-  transport: peerJsTransport(),
+  transport: peerJsTransport({ load: () => import('peerjs') }),
   protocol: PROTOCOL_VERSION,
   idPrefix: 'den-room-',
   decode: decodeState,
@@ -151,33 +152,26 @@ export function initMultiplayer() {
   });
   syncInitialized = true;
 }
-const transfers = new Map(),
-  CHUNK = 16 * 1024,
+const CHUNK = CHUNK_SIZE,
   // アバターの転送は位置などの状態と同じ通信路を通るため、送信待ちを少なく保ち、状態の送信を妨げない
-  AVATAR_WINDOW_CHUNKS = 4,
+  AVATAR_WINDOW_CHUNKS = 8,
   AVATAR_BUFFER_LIMIT = 64 * 1024,
   MAX_RECEIVING_BYTES = LOW_MEMORY_AVATAR_DEVICE ? COMPACT_AVATAR_LIMITS.maxBytes + 16 : 256 * 1024 * 1024;
 let receiveAvatars = true;
 function avatarProgress(message) {
   panel.querySelector('[data-avatar-progress]').textContent = message;
 }
-function refreshTransferTimer(k, t) {
-  clearTimeout(t.timer);
-  t.timer = setTimeout(() => {
-    if (transfers.get(k) === t) {
-      transfers.delete(k);
-      pending.delete(t.id);
-      avatarProgress('アバター受信がタイムアウトした');
-    }
-  }, 60000);
-}
-
+// 受信中のアバター。分割した受信と時間切れは @metaroom/p2p の createChunkReceiver が扱う
+const receiver = createChunkReceiver({
+  chunkSize: CHUNK,
+  maxTotal: MAX_RECEIVING_BYTES,
+  onTimeout: (t) => {
+    pending.delete(t.id);
+    avatarProgress('アバター受信がタイムアウトした');
+  }
+});
 function clearTransfers(id) {
-  for (const [k, t] of transfers)
-    if (t.id === id) {
-      clearTimeout(t.timer);
-      transfers.delete(k);
-    }
+  receiver.clear((t) => t.id === id);
 }
 function transferKey(m) {
   return m.id + ':' + m.hash;
@@ -245,48 +239,22 @@ function cancelUpload(id, hash) {
 async function sendAvatarChunks(to, a, payload, job) {
   const c = nextHop(to);
   if (!c?.open) return;
-  const bytes = new Uint8Array(payload.bytes),
-    base = { id: session.peer.id, to, hash: a.hash };
-  const active = () => c.open && localAvatar === a && avatarUploads.get(to) === job && members.has(to);
-  if (!active()) return;
-  if (
-    !send(c, {
-      ...base,
-      type: 'avatar-begin',
-      size: bytes.length,
-      payloadHash: payload.hash,
-      iv: payload.iv,
-      key: payload.key
-    })
-  )
-    throw Error('転送開始失敗');
-  let lastProgress = 0;
-  for (let offset = 0; offset < bytes.length; offset += CHUNK) {
-    const deadline = performance.now() + 30000;
-    while (active() && offset - job.acked >= CHUNK * AVATAR_WINDOW_CHUNKS) {
-      if (performance.now() > deadline) throw Error('受信確認が30秒間ありません');
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    while (active() && (c.bufferSize > 2 || (c.dataChannel?.bufferedAmount || 0) > AVATAR_BUFFER_LIMIT)) {
-      if (performance.now() > deadline) throw Error('送信バッファが30秒間解放されませんでした');
-      await new Promise((r) => setTimeout(r, 30));
-    }
-    if (!active()) return;
-    const chunk = bytes.slice(offset, offset + CHUNK);
-    if (!send(c, { ...base, type: 'avatar-chunk', offset, bytes: chunk.buffer })) throw Error('チャンク送信失敗');
-    if (offset % (CHUNK * 8) === 0) await new Promise((resolve) => setTimeout(resolve, 0));
-    const now = performance.now();
-    if (now - lastProgress > 250 || offset + chunk.length === bytes.length) {
-      lastProgress = now;
-      avatarProgress('送信中: ' + Math.floor((job.acked / bytes.length) * 100) + '%');
-    }
-  }
-  const deadline = performance.now() + 30000;
-  while (active() && job.acked < bytes.length) {
-    if (performance.now() > deadline) throw Error('最終チャンクの受信確認がありません');
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  if (active()) avatarProgress('全チャンク受信確認済み・モデル展開待ち');
+  const bytes = new Uint8Array(payload.bytes);
+  const done = await sendChunks({
+    connection: c,
+    send,
+    prefix: 'avatar',
+    base: { id: session.peer.id, to, hash: a.hash },
+    begin: { payloadHash: payload.hash, iv: payload.iv, key: payload.key },
+    bytes,
+    job,
+    active: () => c.open && localAvatar === a && avatarUploads.get(to) === job && members.has(to),
+    chunkSize: CHUNK,
+    windowChunks: AVATAR_WINDOW_CHUNKS,
+    bufferLimit: AVATAR_BUFFER_LIMIT,
+    onProgress: (ratio) => avatarProgress('送信中: ' + Math.floor(ratio * 100) + '%')
+  });
+  if (done) avatarProgress('全チャンク受信確認済み・モデル展開待ち');
 }
 // 参加者の一覧（自分を除く）は @metaroom/p2p の createMemberList が扱う
 const members = createMemberList({
@@ -1136,7 +1104,7 @@ async function requestAvatar(id) {
     if (
       pending.get(id) === o.hash &&
       !avatarRefs.has(id) &&
-      !transfers.has(id + ':' + o.hash) &&
+      !receiver.has(id + ':' + o.hash) &&
       !decodingAvatars.has(id)
     ) {
       pending.delete(id);
@@ -1301,13 +1269,7 @@ async function handleAvatar(c, m) {
   }
   if (m.type === 'avatar-chunk-ack') {
     const job = avatarUploads.get(m.id);
-    if (
-      job?.hash === m.hash &&
-      Number.isSafeInteger(m.offset) &&
-      m.offset >= job.acked &&
-      m.offset <= MAX_AVATAR_BYTES + 16
-    )
-      job.acked = m.offset;
+    if (job?.hash === m.hash) acknowledge(job, m.offset, MAX_AVATAR_BYTES + 16);
     return;
   }
   if (m.type === 'avatar-cancel') {
@@ -1347,55 +1309,28 @@ async function handleAvatar(c, m) {
   }
   const k = transferKey(m);
   if (m.type === 'avatar-begin') {
-    if (
-      !receiveAvatars ||
-      !Number.isInteger(m.size) ||
-      m.size < 20 ||
-      m.size > MAX_AVATAR_BYTES + 16 ||
-      transfers.has(k)
-    )
+    if (!receiveAvatars || !Number.isInteger(m.size) || m.size < 20 || m.size > MAX_AVATAR_BYTES + 16 || receiver.has(k))
       return;
-    if ([...transfers.values()].reduce((n, t) => n + t.bytes.length, 0) + m.size > MAX_RECEIVING_BYTES) {
-      pending.delete(m.id);
-      failedAvatars.set(m.id, m.hash);
-      routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
-      avatarProgress('同時受信容量の上限に達した');
-      return;
-    }
     if (!/^[a-f0-9]{64}$/.test(m.payloadHash || '') || m.size > MAX_RECEIVING_BYTES) {
       pending.delete(m.id);
       routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
       avatarProgress('端末の受信容量を超えています');
       return;
     }
-    const t = {
-      id: m.id,
-      payloadHash: m.payloadHash,
-      bytes: new Uint8Array(m.size),
-      offset: 0,
-      iv: m.iv,
-      key: m.key,
-      lastProgress: 0
-    };
-    transfers.set(k, t);
-    refreshTransferTimer(k, t);
+    const meta = { id: m.id, payloadHash: m.payloadHash, iv: m.iv, key: m.key, lastProgress: 0 };
+    if (receiver.begin(k, m.size, meta) === 'full') {
+      pending.delete(m.id);
+      failedAvatars.set(m.id, m.hash);
+      routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
+      avatarProgress('同時受信容量の上限に達した');
+    }
     return;
   }
   if (m.type === 'avatar-chunk') {
-    const t = transfers.get(k);
-    if (ArrayBuffer.isView(m.bytes))
-      m.bytes = m.bytes.buffer.slice(m.bytes.byteOffset, m.bytes.byteOffset + m.bytes.byteLength);
-    if (
-      !t ||
-      !(m.bytes instanceof ArrayBuffer) ||
-      m.offset !== t.offset ||
-      m.bytes.byteLength !== Math.min(CHUNK, t.bytes.length - t.offset)
-    )
-      return;
-    t.bytes.set(new Uint8Array(m.bytes), t.offset);
-    t.offset += m.bytes.byteLength;
-    refreshTransferTimer(k, t);
-    if (t.offset % (CHUNK * 8) === 0 || t.offset === t.bytes.length)
+    const received = receiver.chunk(k, m.offset, m.bytes);
+    if (!received) return;
+    const t = received.transfer;
+    if (received.ack)
       routeAvatar({ type: 'avatar-chunk-ack', id: session.peer.id, to: m.id, hash: m.hash, offset: t.offset });
     const now = performance.now();
     if (now - t.lastProgress > 250 || t.offset === t.bytes.length) {
@@ -1410,9 +1345,7 @@ async function handleAvatar(c, m) {
           ' MiB)'
       );
     }
-    if (t.offset !== t.bytes.length) return;
-    clearTimeout(t.timer);
-    transfers.delete(k);
+    if (!received.done) return;
     const o = offers.get(m.id);
     if (!o) return;
     decodingAvatars.set(m.id, t);
