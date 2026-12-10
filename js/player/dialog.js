@@ -19,6 +19,17 @@ gameDialog.addEventListener('close', () => {
   dialogKind = '';
   setUiModal(false);
 });
+// ダイアログの外（背景）をクリックしたら閉じる。中で押して外で離したときは閉じない
+const outsideDialog = (e) => {
+  const r = gameDialog.getBoundingClientRect();
+  return e.target === gameDialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+};
+let pressedOutside = false;
+gameDialog.addEventListener('pointerdown', (e) => (pressedOutside = outsideDialog(e)));
+gameDialog.addEventListener('click', (e) => {
+  if (pressedOutside && outsideDialog(e)) gameDialog.close();
+  pressedOutside = false;
+});
 gameDialog.append(dialogTitle, dialogContent, dialogActions);
 document.body.appendChild(gameDialog);
 
