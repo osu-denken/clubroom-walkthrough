@@ -15,8 +15,9 @@ import {
   cancelFurnitureCarry
 } from '../room/furniture.js';
 import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
-import { createLinks, createSequenceFilter, reconnectDelay } from '@metaroom/p2p/links.js';
-import { createRoomCode, inviteUrl as roomInviteUrl, normalizeRoomCode, parseInviteHash } from '@metaroom/p2p/room-code.js';
+import { createSequenceFilter } from '@metaroom/p2p/links.js';
+import { createStarSession, peerJsTransport } from '@metaroom/p2p/session.js';
+import { inviteUrl as roomInviteUrl, normalizeRoomCode, parseInviteHash } from '@metaroom/p2p/room-code.js';
 import {
   readSharedItems,
   validateSharedItems,
@@ -85,33 +86,44 @@ import * as THREE from 'three';
 import { scene, camera, playerGroup } from '../core/scene.js';
 
 let sharedDisplay = null;
-let peer,
-  host = false,
-  elapsed = 0,
+let elapsed = 0,
   offerElapsed = 0;
-// 接続の一覧と送信は @metaroom/p2p の createLinks が扱う。位置などの状態は混雑した接続へは送らない
-const linkSet = createLinks({
+// 接続の開始・切断・再接続とホストの中継は @metaroom/p2p の createStarSession が扱う。
+// 位置などの状態は混雑した接続へは送らない
+const session = createStarSession({
+  transport: peerJsTransport(),
+  protocol: PROTOCOL_VERSION,
+  idPrefix: 'den-room-',
+  decode: decodeState,
   encode: (msg) => (msg.type === 'state' ? encodeStateFallback(msg) : msg),
   droppable: (msg) => msg.type === 'state',
-  onError: (error) => console.debug('Multiplayer send failed', error)
+  events: {
+    status: showSessionStatus,
+    open: onLinkOpen,
+    message: onLinkMessage,
+    close: onLinkClose,
+    members: (ids) => updateMembers(ids),
+    call: onScreenCall,
+    leave: resetRoom
+  }
 });
-const links = linkSet.links,
+const links = session.links,
   remotes = new Map();
 export const sharedLocks = new SharedLocks({
   broadcast,
   sendHost: (m) => broadcast(m),
-  isHost: () => host,
-  self: () => (peer?.open ? peer.id : null)
+  isHost: () => session.isHost,
+  self: () => (session.peer?.open ? session.peer.id : null)
 });
 const stateSync = new StateSync({
   broadcast,
   send,
-  isHost: () => host,
+  isHost: () => session.isHost,
   authorize: (key, sender) =>
     key === 'room.8.pc' || key.startsWith('furniture.')
       ? sharedLocks.owner(key) === sender
       : !sharedLocks.owner(key) || sharedLocks.owner(key) === sender,
-  isConnected: () => !!peer?.open && linkSet.anyOpen()
+  isConnected: () => !!session.peer?.open && session.anyOpen()
 });
 const pool = new AvatarPool(),
   avatarRefs = new Map(),
@@ -227,7 +239,7 @@ function transferKey(m) {
   return m.id + ':' + m.hash;
 }
 function nextHop(to) {
-  return host ? links.get(to) : links.values().next().value;
+  return session.isHost ? links.get(to) : links.values().next().value;
 }
 const avatarUploads = new Map(),
   MAX_UPLOADS = 2;
@@ -238,7 +250,7 @@ function drainUploads() {
     if (members.has(id) && localAvatar?.hash === hash)
       startUpload(id, hash, compact).catch((error) => {
         avatarProgress('送信失敗: ' + String(error?.message || error));
-        if (peer?.open) routeAvatar({ type: 'avatar-failed', id: peer.id, to: id, hash });
+        if (session.peer?.open) routeAvatar({ type: 'avatar-failed', id: session.peer.id, to: id, hash });
       });
   }
 }
@@ -255,7 +267,7 @@ async function startUpload(id, hash, compact = false) {
     ) {
       const root = approvedRoot;
       if (!root || root !== currentAvatarRoot) throw Error('アバターが変更されました');
-      routeAvatar({ type: 'avatar-wait', id: peer.id, to: id, hash });
+      routeAvatar({ type: 'avatar-wait', id: session.peer.id, to: id, hash });
       if (!a.compactPromise)
         a.compactPromise = encodeAvatar(
           root,
@@ -290,7 +302,7 @@ async function sendAvatarChunks(to, a, payload, job) {
   const c = nextHop(to);
   if (!c?.open) return;
   const bytes = new Uint8Array(payload.bytes),
-    base = { id: peer.id, to, hash: a.hash };
+    base = { id: session.peer.id, to, hash: a.hash };
   const active = () => c.open && localAvatar === a && avatarUploads.get(to) === job && members.has(to);
   if (!active()) return;
   if (
@@ -367,14 +379,14 @@ function bindCall(c, map) {
   });
 }
 function callScreen(id) {
-  if (!screenStream || outgoing.has(id) || !peer?.open || !members.has(id)) return;
-  const c = peer.call(id, screenStream, { metadata: { kind: 'screen' } });
+  if (!screenStream || outgoing.has(id) || !session.peer?.open || !members.has(id)) return;
+  const c = session.peer.call(id, screenStream, { metadata: { kind: 'screen' } });
   if (c) bindCall(c, outgoing);
 }
 // 参加した直後の一覧では、すでにいる参加者を「参加しました」と知らせない
 let membersKnown = false;
 function updateMembers(ids) {
-  const next = new Set(ids.filter((id) => typeof id === 'string' && id.length <= 80 && id !== peer?.id).slice(0, 7));
+  const next = new Set(ids.filter((id) => typeof id === 'string' && id.length <= 80 && id !== session.peer?.id).slice(0, 7));
   for (const id of members)
     if (!next.has(id)) {
       systemMessage(memberLabel(id) + ' が退出しました');
@@ -393,12 +405,6 @@ function updateMembers(ids) {
   panel.querySelector('[data-count]').textContent = '参加者: ' + (members.size + 1);
   for (const id of members) callScreen(id);
 }
-function publishMembers() {
-  if (!peer?.open) return;
-  const ids = [peer.id, ...linkSet.openIds()];
-  updateMembers(ids);
-  broadcast({ type: 'members', ids });
-}
 export function shareScreen(stream) {
   for (const id of outgoing.keys()) closeMedia(outgoing, id);
   screenStream = stream;
@@ -406,7 +412,7 @@ export function shareScreen(stream) {
 }
 // 共有したときは 'ok'、未接続のときは 'offline'、共有できない URL のときは 'invalid' を返す
 export function shareDisplayUrl(url) {
-  if (!peer?.open) return 'offline';
+  if (!session.peer?.open) return 'offline';
   const safe = safeUrl(url);
   if (!safe) return 'invalid';
   sharedDisplay = safe;
@@ -465,9 +471,9 @@ function rememberName(id, name) {
 }
 // 表示名を全員へ知らせる。参加者はホストへ送り、ホストが送信者の ID を付けて中継する
 function sendProfile() {
-  if (!peer?.open) return;
+  if (!session.peer?.open) return;
   const name = myName();
-  broadcast(host ? { type: 'profile', id: peer.id, name } : { type: 'profile', name });
+  broadcast(session.isHost ? { type: 'profile', id: session.peer.id, name } : { type: 'profile', name });
 }
 nameInput.addEventListener('change', () => {
   saveName(localStorage, nameInput.value);
@@ -478,34 +484,34 @@ nameInput.addEventListener('change', () => {
 window.addEventListener('chat-send', ({ detail }) => {
   const text = cleanText(detail, MAX_TEXT_LENGTH);
   if (!text) return;
-  if (!peer?.open || !links.size) {
+  if (!session.peer?.open || !links.size) {
     systemMessage('ルームに接続していないため、送信できません（マルチのパネルから参加）');
     return;
   }
-  if (!chatLimiter.allow(peer.id)) {
+  if (!chatLimiter.allow(session.peer.id)) {
     systemMessage('送信の間隔が短すぎます');
     return;
   }
   const name = myName();
-  broadcast(host ? { type: 'chat', id: peer.id, name, text } : { type: 'chat', name, text });
+  broadcast(session.isHost ? { type: 'chat', id: session.peer.id, name, text } : { type: 'chat', name, text });
   appendChat(name || '自分', text, true);
   showChatBubble('self', text, selfHead);
 });
 // チャットと表示名のメッセージを処理したら true を返す
 function receiveSocial(c, m) {
   if (m.type !== 'chat' && m.type !== 'profile') return false;
-  const sender = host ? c.peer : m.id;
-  if (typeof sender !== 'string' || sender === peer?.id || (host && !members.has(sender))) return true;
+  const sender = session.isHost ? c.peer : m.id;
+  if (typeof sender !== 'string' || sender === session.peer?.id || (session.isHost && !members.has(sender))) return true;
   if (m.type === 'profile') {
     const name = cleanText(m.name, MAX_NAME_LENGTH);
     rememberName(sender, name);
-    if (host) broadcast({ type: 'profile', id: sender, name }, c.peer);
+    if (session.isHost) broadcast({ type: 'profile', id: sender, name }, c.peer);
     return true;
   }
   const chat = validateChat(m);
-  if (!chat || (host && !chatLimiter.allow(sender))) return true;
+  if (!chat || (session.isHost && !chatLimiter.allow(sender))) return true;
   if (chat.name) rememberName(sender, chat.name);
-  if (host) broadcast({ type: 'chat', id: sender, name: chat.name, text: chat.text }, c.peer);
+  if (session.isHost) broadcast({ type: 'chat', id: sender, name: chat.name, text: chat.text }, c.peer);
   // プラグインはフック chat:receive で発言を書き換えられる。null を返すと表示しない
   const shown = hooks.applyFilters('chat:receive', { name: memberLabel(sender), text: chat.text }, sender);
   if (!shown) return true;
@@ -530,13 +536,11 @@ function openPanel() {
 button.onclick = openPanel;
 panel.addEventListener('close', () => setUiModal(false));
 panel.querySelector('[data-close]').onclick = () => panel.close();
-let starting = false,
-  sessionGeneration = 0;
 function refreshConnectionUi() {
-  const active = starting || !!peer;
+  const active = session.isActive;
   for (const key of ['host', 'join']) panel.querySelector('[data-' + key + ']').disabled = active;
   panel.querySelector('[data-leave]').disabled = !active;
-  const canInvite = host && peer?.open;
+  const canInvite = session.isHost && session.peer?.open;
   panel.querySelector('[data-copy]').disabled = panel.querySelector('[data-qr]').disabled = !canInvite;
   if (!canInvite) showQr(false);
   input.readOnly = active;
@@ -579,7 +583,7 @@ qrButton.onclick = async () => {
   }
 };
 function releaseAvatar(id) {
-  if (pending.has(id) && peer?.open) routeAvatar({ type: 'avatar-cancel', id: peer.id, to: id, hash: pending.get(id) });
+  if (pending.has(id) && session.peer?.open) routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: id, hash: pending.get(id) });
   const upload = avatarUploads.get(id);
   if (upload) cancelUpload(id, upload.hash);
   for (let i = uploadQueue.length - 1; i >= 0; i--) if (uploadQueue[i].id === id) uploadQueue.splice(i, 1);
@@ -602,45 +606,28 @@ function remove(id) {
   r.mesh.material.dispose();
   remotes.delete(id);
 }
-let reconnectTimer = null,
-  reconnectAttempt = 0,
-  joinCode = null;
-function connectToHost(p) {
-  return p.connect(joinCode, { reliable: true, metadata: { protocol: PROTOCOL_VERSION } });
+const SESSION_STATUS = {
+  preparing: () => '接続準備中',
+  hosting: ({ code }) => {
+    input.value = code;
+    return '招待リンクを共有して参加を待つ';
+  },
+  joining: () => 'ルームに接続中',
+  connected: ({ links }) => '接続中: ' + links + ' 接続',
+  reconnecting: () => '再接続待機中',
+  rejoin: () => '再参加が必要です',
+  'need-code': () => '招待コードを入力',
+  error: ({ type }) => '接続エラー: ' + type,
+  'load-failed': () => 'PeerJSの読み込みに失敗',
+  protocol: () => 'バージョンが異なります。ページを更新してください。',
+  idle: () => '未接続'
+};
+function showSessionStatus(kind, detail = {}) {
+  say(SESSION_STATUS[kind]?.(detail) ?? kind);
 }
-function scheduleReconnect() {
-  if (host || !peer || !joinCode || reconnectTimer) return;
-  const p = peer;
-  const delay = reconnectDelay(reconnectAttempt++);
-  say('再接続待機中');
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    if (peer !== p || host) return;
-    if (p.destroyed) {
-      say('再参加が必要です');
-      return;
-    }
-    if (p.disconnected) {
-      try {
-        p.reconnect();
-      } catch {}
-      scheduleReconnect();
-      return;
-    }
-    if (!p.open) {
-      scheduleReconnect();
-      return;
-    }
-    if (!links.size) {
-      try {
-        attach(connectToHost(p));
-      } catch {
-        scheduleReconnect();
-      }
-    }
-  }, delay);
-}
-function leave() {
+const leave = () => session.leave();
+// ルームを離れたときに、参加者ごとの表示と共有中の状態を片付ける
+function resetRoom() {
   membersKnown = false;
   cancelFurnitureCarry();
   if (names.size) {
@@ -650,14 +637,6 @@ function leave() {
   uploadQueue.length = 0;
   avatarUploads.clear();
   receiveAvatars = true;
-  sessionGeneration++;
-  starting = false;
-  clearTimeout(reconnectTimer);
-  reconnectTimer = null;
-  reconnectAttempt = 0;
-  joinCode = null;
-  const old = peer;
-  peer = undefined;
   sharedLocks.reset();
   stateSync.reset();
   sharedDisplay = null;
@@ -670,15 +649,11 @@ function leave() {
   shareScreen(null);
   for (const id of incoming.keys()) closeMedia(incoming, id);
   members.clear();
-  for (const c of links.values()) c.close();
-  links.clear();
-  old?.destroy();
   for (const id of remotes.keys()) remove(id);
   panel.querySelector('[data-count]').textContent = '参加者: 0';
-  say('未接続');
 }
 function send(c, msg) {
-  return linkSet.send(c, msg);
+  return session.send(c, msg);
 }
 // action が codec の上限を超えたときは、重要度の低い項目から省いて送る（位置と姿勢は必ず届ける）
 const OPTIONAL_ACTION_FIELDS = [
@@ -728,7 +703,7 @@ function encodeStateFallback(msg) {
   return encodeState({ ...msg, action: null });
 }
 function broadcast(msg, except) {
-  linkSet.broadcast(msg, except);
+  session.broadcast(msg, except);
 }
 function valid(p) {
   return (
@@ -743,7 +718,7 @@ function valid(p) {
   );
 }
 function receive(id, p, pose, action) {
-  if (!valid(p) || id === peer?.id) return;
+  if (!valid(p) || id === session.peer?.id) return;
   let r = remotes.get(id);
   if (!r) {
     if (remotes.size >= 7) return;
@@ -814,195 +789,84 @@ function receive(id, p, pose, action) {
     r.pose = pose.map((v, i) => (i === 7 ? Math.max(-10000, Math.min(10000, v)) : Math.max(0, Math.min(1, v))));
 }
 let stateSequence = 0;
-function attach(c) {
-  if (links.size >= (host ? 7 : 1) || links.has(c.peer)) {
+// 接続ごとの受信の状態（状態の通し番号と、ホストが受け付けた時刻）
+const linkState = new WeakMap();
+function onLinkOpen(c) {
+  linkState.set(c, { last: 0, sequences: createSequenceFilter() });
+  if (session.isHost) {
+    for (const [id, o] of offers) if (id !== c.peer) send(c, { type: 'avatar-offer', id, ...o });
+    stateSync.initial(c);
+    sharedLocks.initial(c);
+  }
+  stateSync.snapshot();
+  sendProfile();
+  // 後から参加した人にも、ほかの参加者の表示名を知らせる
+  if (session.isHost) for (const [id, name] of names) if (id !== c.peer) send(c, { type: 'profile', id, name });
+  announceAvatar();
+}
+function onLinkMessage(c, m) {
+  if (sharedLocks.receive(c, m) || stateSync.receive(m, c.peer, c)) return;
+  if (m.type?.startsWith?.('avatar-')) {
+    handleAvatar(c, m).catch((error) => console.warn('Avatar transfer failed', error));
+    return;
+  }
+  if (receiveSocial(c, m)) return;
+  if (m.type === 'display') return;
+  const link = linkState.get(c);
+  if (!link) return;
+  if (m.type === 'state') {
+    const sender = session.isHost ? c.peer : m.id;
+    if (typeof sender !== 'string' || (!session.isHost && !members.has(sender)) || !link.sequences.accept(sender, m.seq)) return;
+    const now = performance.now();
+    if (session.isHost && now - link.last < 30) return;
+    link.last = now;
+    if (session.isHost) {
+      if (!valid(m.p) || !members.has(c.peer)) return;
+      receive(c.peer, m.p, m.pose, m.action);
+      broadcast(
+        {
+          type: 'state',
+          seq: m.seq,
+          id: c.peer,
+          p: m.p,
+          pose: remotes.get(c.peer)?.pose,
+          action: remotes.get(c.peer)?.action
+        },
+        c.peer
+      );
+    } else if (typeof m.id === 'string' && members.has(m.id)) receive(m.id, m.p, m.pose, m.action);
+  } else if (!session.isHost && m.type === 'leave' && typeof m.id === 'string') {
+    link.sequences.forget(m.id);
+    remove(m.id);
+  }
+}
+function onLinkClose(c) {
+  sharedLocks.drop(c.peer);
+  closeCall(c.peer);
+  remove(c.peer);
+  if (!session.isHost) {
+    sharedLocks.reset();
+    stateSync.reset();
+  }
+}
+// 画面共有の着信。参加者の一覧が届く前の着信は、少し待ってから受ける
+function onScreenCall(c, p) {
+  if (c.metadata?.kind !== 'screen') {
     c.close();
     return;
   }
-  links.set(c.peer, c);
-  let last = 0;
-  const sequences = createSequenceFilter();
-  const connectTimeout = setTimeout(() => {
-    if (!c.open) c.close();
-  }, 12000);
-  c.on('open', () => {
-    if (links.get(c.peer) !== c) {
+  const accept = () => {
+    if (session.peer !== p || !members.has(c.peer) || incoming.has(c.peer)) {
       c.close();
       return;
     }
-    clearTimeout(connectTimeout);
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-    reconnectAttempt = 0;
-    say('接続中: ' + links.size + ' 接続');
-    if (host) {
-      publishMembers();
-      for (const [id, o] of offers) if (id !== c.peer) send(c, { type: 'avatar-offer', id, ...o });
-      stateSync.initial(c);
-      sharedLocks.initial(c);
-    }
-    stateSync.snapshot();
-    sendProfile();
-    // 後から参加した人にも、ほかの参加者の表示名を知らせる
-    if (host) for (const [id, name] of names) if (id !== c.peer) send(c, { type: 'profile', id, name });
-    announceAvatar();
-  });
-  c.on('data', (m) => {
-    if (links.get(c.peer) !== c) return;
-    if (ArrayBuffer.isView(m)) m = m.buffer.slice(m.byteOffset, m.byteOffset + m.byteLength);
-    if (m instanceof ArrayBuffer) m = decodeState(m);
-    if (!m || typeof m !== 'object') return;
-    if (m.type === 'protocol-error' && !host) {
-      leave();
-      say('バージョンが異なります。ページを更新してください。');
-      return;
-    }
-    if (sharedLocks.receive(c, m) || stateSync.receive(m, c.peer, c)) return;
-    if (m.type?.startsWith?.('avatar-')) {
-      handleAvatar(c, m).catch((error) => console.warn('Avatar transfer failed', error));
-      return;
-    }
-    if (receiveSocial(c, m)) return;
-    if (m.type === 'members' && !host && Array.isArray(m.ids)) {
-      updateMembers(m.ids);
-      return;
-    }
-    if (m.type === 'display') return;
-    if (m.type === 'state') {
-      const sender = host ? c.peer : m.id;
-      if (typeof sender !== 'string' || (!host && !members.has(sender)) || !sequences.accept(sender, m.seq)) return;
-      const now = performance.now();
-      if (host && now - last < 30) return;
-      last = now;
-      if (host) {
-        if (!valid(m.p) || !members.has(c.peer)) return;
-        receive(c.peer, m.p, m.pose, m.action);
-        broadcast(
-          {
-            type: 'state',
-            seq: m.seq,
-            id: c.peer,
-            p: m.p,
-            pose: remotes.get(c.peer)?.pose,
-            action: remotes.get(c.peer)?.action
-          },
-          c.peer
-        );
-      } else if (typeof m.id === 'string' && members.has(m.id)) receive(m.id, m.p, m.pose, m.action);
-    } else if (!host && m.type === 'leave' && typeof m.id === 'string') {
-      sequences.forget(m.id);
-      remove(m.id);
-    }
-  });
-  c.on('close', () => {
-    clearTimeout(connectTimeout);
-    if (links.get(c.peer) !== c) return;
-    links.delete(c.peer);
-    sharedLocks.drop(c.peer);
-    closeCall(c.peer);
-    remove(c.peer);
-    if (host) {
-      broadcast({ type: 'leave', id: c.peer });
-      publishMembers();
-    } else {
-      sharedLocks.reset();
-      stateSync.reset();
-      updateMembers([]);
-      scheduleReconnect();
-    }
-  });
-  c.on('error', () => c.close());
+    bindCall(c, incoming);
+    c.answer();
+  };
+  if (members.has(c.peer)) accept();
+  else setTimeout(accept, 1200);
 }
-async function start(asHost) {
-  if (starting || peer) return;
-  leave();
-  host = asHost;
-  const code = normalizeRoomCode(input.value);
-  if (!host && !code) {
-    say('招待コードを入力');
-    return;
-  }
-  joinCode = host ? null : 'den-room-' + code;
-  const generation = ++sessionGeneration;
-  starting = true;
-  say('接続準備中');
-  try {
-    const { Peer } = await import('peerjs');
-    if (generation !== sessionGeneration) return;
-    let retries = 0;
-    function createPeer() {
-      const roomCode = createRoomCode();
-      const p = asHost ? new Peer('den-room-' + roomCode) : new Peer();
-      peer = p;
-      p.on('open', () => {
-        if (peer !== p) return;
-        starting = false;
-        if (asHost) {
-          input.value = roomCode;
-          say('招待リンクを共有して参加を待つ');
-        } else {
-          say('ルームに接続中');
-          attach(connectToHost(p));
-        }
-      });
-      p.on('call', (c) => {
-        if (peer !== p || c.metadata?.kind !== 'screen') {
-          c.close();
-          return;
-        }
-        const accept = () => {
-          if (peer !== p || !members.has(c.peer) || incoming.has(c.peer)) {
-            c.close();
-            return;
-          }
-          bindCall(c, incoming);
-          c.answer();
-        };
-        if (members.has(c.peer)) accept();
-        else setTimeout(accept, 1200);
-      });
-      p.on('connection', (c) => {
-        if (peer !== p || !asHost) c.close();
-        else if (c.metadata?.protocol !== PROTOCOL_VERSION) {
-          c.on('open', () => {
-            send(c, { type: 'protocol-error', version: PROTOCOL_VERSION });
-            setTimeout(() => c.close(), 500);
-          });
-        } else attach(c);
-      });
-      p.on('disconnected', () => {
-        if (peer !== p) return;
-        if (asHost) {
-          try {
-            p.reconnect();
-          } catch {}
-        } else scheduleReconnect();
-      });
-      p.on('error', (e) => {
-        if (peer !== p) return;
-        if (asHost && e.type === 'unavailable-id' && starting && retries++ < 5) {
-          peer = undefined;
-          p.destroy();
-          createPeer();
-          return;
-        }
-        if (!asHost && !p.destroyed) {
-          for (const c of links.values()) if (!c.open) c.close();
-          scheduleReconnect();
-        } else {
-          leave();
-          say('接続エラー: ' + e.type);
-        }
-      });
-    }
-    createPeer();
-  } catch {
-    if (generation === sessionGeneration) {
-      leave();
-      say('PeerJSの読み込みに失敗');
-    }
-  }
-}
+const start = (asHost) => session.start(asHost, normalizeRoomCode(input.value));
 panel.querySelector('[data-host]').onclick = () => start(true);
 panel.querySelector('[data-join]').onclick = () => start(false);
 panel.querySelector('[data-leave]').onclick = leave;
@@ -1058,7 +922,7 @@ export function updateMultiplayer(dt) {
     approvedRoot = null;
     panel.querySelector('[data-avatar]').value = 'local';
     announceAvatar();
-    if (peer?.open) avatarProgress('アバターが変更されたため共有設定を確認中');
+    if (session.peer?.open) avatarProgress('アバターが変更されたため共有設定を確認中');
   }
   if (!restoreChecked && observedRoot && hasAvatarSource(observedRoot)) {
     restoreChecked = true;
@@ -1137,12 +1001,12 @@ export function updateMultiplayer(dt) {
   offerElapsed += dt;
   if (offerElapsed > 5) {
     offerElapsed = 0;
-    if (peer?.open) announceAvatar();
+    if (session.peer?.open) announceAvatar();
   }
   elapsed += dt;
   if (elapsed < 0.066) return;
   elapsed = 0;
-  if (!peer?.open) return;
+  if (!session.peer?.open) return;
   const { x, y, z } = playerGroup.position;
   const pose = [
     sitState.blend,
@@ -1157,7 +1021,7 @@ export function updateMultiplayer(dt) {
   const state = {
     type: 'state',
     seq: (stateSequence = (stateSequence + 1) >>> 0),
-    id: peer.id,
+    id: session.peer.id,
     p: [x, y, z, playerGroup.rotation.y],
     pose,
     action: {
@@ -1190,7 +1054,7 @@ export function updateMultiplayer(dt) {
 function announceAvatar() {
   broadcast({
     type: 'avatar-offer',
-    id: peer?.id,
+    id: session.peer?.id,
     hash: localAvatar?.hash || null,
     mode: localAvatar?.mode || 'local',
     source: localAvatar?.source || null
@@ -1248,7 +1112,7 @@ function ensureSharePayload() {
     localAvatar ||
     encodingAvatar ||
     encodingAttempt === avatarGeneration ||
-    !peer?.open ||
+    !session.peer?.open ||
     ![...links.values()].some((c) => c.open)
   )
     return;
@@ -1319,7 +1183,7 @@ panel.querySelector('[data-apply]').onclick = async () => {
   }
 };
 function routeAvatar(m, except) {
-  if (host) {
+  if (session.isHost) {
     if (m.to) send(links.get(m.to) || {}, m);
     else broadcast(m, except);
   } else broadcast(m);
@@ -1355,7 +1219,7 @@ async function requestAvatar(id) {
       !decodingAvatars.has(id)
     ) {
       pending.delete(id);
-      if (peer?.open) routeAvatar({ type: 'avatar-cancel', id: peer.id, to: id, hash: o.hash });
+      if (session.peer?.open) routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: id, hash: o.hash });
     }
   }, 180000);
   const root = currentAvatarRoot;
@@ -1385,7 +1249,7 @@ async function requestAvatar(id) {
     });
     return;
   }
-  routeAvatar({ type: 'avatar-request', id: peer.id, to: id, hash: o.hash, compact: LOW_MEMORY_AVATAR_DEVICE });
+  routeAvatar({ type: 'avatar-request', id: session.peer.id, to: id, hash: o.hash, compact: LOW_MEMORY_AVATAR_DEVICE });
 }
 async function installAvatar(id, hash, bytes, poolHash = hash) {
   const ref = await pool.acquire(poolHash, bytes);
@@ -1486,12 +1350,12 @@ function attachAvatarRef(id, hash, ref) {
   pending.delete(id);
 }
 async function handleAvatar(c, m) {
-  if (host) m = { ...m, id: c.peer };
-  if (typeof m.id !== 'string' || m.id.length > 80 || m.id === peer?.id) return;
+  if (session.isHost) m = { ...m, id: c.peer };
+  if (typeof m.id !== 'string' || m.id.length > 80 || m.id === session.peer?.id) return;
   if (m.type === 'avatar-offer') {
     if (!members.has(m.id)) return;
     if (m.hash !== null && (!/^[a-f0-9]{64}$/.test(m.hash) || !['public', 'private'].includes(m.mode))) return;
-    if (host) broadcast(m, c.peer);
+    if (session.isHost) broadcast(m, c.peer);
     if (offers.get(m.id)?.hash === m.hash && offers.get(m.id)?.mode === m.mode) {
       if (m.hash && !avatarRefs.has(m.id) && !pending.has(m.id)) requestAvatar(m.id);
       return;
@@ -1510,8 +1374,8 @@ async function handleAvatar(c, m) {
     return;
   }
   if (typeof m.to !== 'string' || !members.has(m.id)) return;
-  if (m.to !== peer?.id) {
-    if (host && links.has(m.to)) send(links.get(m.to), m);
+  if (m.to !== session.peer?.id) {
+    if (session.isHost && links.has(m.to)) send(links.get(m.to), m);
     return;
   }
   if (m.type === 'avatar-chunk-ack') {
@@ -1533,14 +1397,14 @@ async function handleAvatar(c, m) {
     if (avatarUploads.has(m.id) || uploadQueue.some((j) => j.id === m.id)) return;
     if (avatarUploads.size >= MAX_UPLOADS) {
       uploadQueue.push({ id: m.id, hash: m.hash, compact: m.compact === true });
-      routeAvatar({ type: 'avatar-wait', id: peer.id, to: m.id, hash: m.hash });
+      routeAvatar({ type: 'avatar-wait', id: session.peer.id, to: m.id, hash: m.hash });
       return;
     }
     try {
       await startUpload(m.id, m.hash, m.compact === true);
     } catch (error) {
       avatarProgress('送信失敗: ' + String(error?.message || error));
-      routeAvatar({ type: 'avatar-failed', id: peer.id, to: m.id, hash: m.hash });
+      routeAvatar({ type: 'avatar-failed', id: session.peer.id, to: m.id, hash: m.hash });
     }
     return;
   }
@@ -1573,13 +1437,13 @@ async function handleAvatar(c, m) {
     if ([...transfers.values()].reduce((n, t) => n + t.bytes.length, 0) + m.size > MAX_RECEIVING_BYTES) {
       pending.delete(m.id);
       failedAvatars.set(m.id, m.hash);
-      routeAvatar({ type: 'avatar-cancel', id: peer.id, to: m.id, hash: m.hash });
+      routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
       avatarProgress('同時受信容量の上限に達した');
       return;
     }
     if (!/^[a-f0-9]{64}$/.test(m.payloadHash || '') || m.size > MAX_RECEIVING_BYTES) {
       pending.delete(m.id);
-      routeAvatar({ type: 'avatar-cancel', id: peer.id, to: m.id, hash: m.hash });
+      routeAvatar({ type: 'avatar-cancel', id: session.peer.id, to: m.id, hash: m.hash });
       avatarProgress('端末の受信容量を超えています');
       return;
     }
@@ -1611,7 +1475,7 @@ async function handleAvatar(c, m) {
     t.offset += m.bytes.byteLength;
     refreshTransferTimer(k, t);
     if (t.offset % (CHUNK * 8) === 0 || t.offset === t.bytes.length)
-      routeAvatar({ type: 'avatar-chunk-ack', id: peer.id, to: m.id, hash: m.hash, offset: t.offset });
+      routeAvatar({ type: 'avatar-chunk-ack', id: session.peer.id, to: m.id, hash: m.hash, offset: t.offset });
     const now = performance.now();
     if (now - t.lastProgress > 250 || t.offset === t.bytes.length) {
       t.lastProgress = now;
@@ -1643,9 +1507,9 @@ async function handleAvatar(c, m) {
           Math.round(AVATAR_MEMORY_BUDGET / 1048576) +
           ' MiB）'
       );
-      routeAvatar({ type: 'avatar-ack', id: peer.id, to: m.id, hash: m.hash, ok: avatarRefs.has(m.id) });
+      routeAvatar({ type: 'avatar-ack', id: session.peer.id, to: m.id, hash: m.hash, ok: avatarRefs.has(m.id) });
     } catch (error) {
-      routeAvatar({ type: 'avatar-ack', id: peer.id, to: m.id, hash: m.hash, ok: false });
+      routeAvatar({ type: 'avatar-ack', id: session.peer.id, to: m.id, hash: m.hash, ok: false });
       if (offers.get(m.id) === o) {
         pending.delete(m.id);
         failedAvatars.set(m.id, m.hash);
