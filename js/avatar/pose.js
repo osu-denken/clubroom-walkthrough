@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';
 import { VIEW, showToast, wrapAngle } from '../core/util.js';
 import { camera, playerGroup, scene } from '../core/scene.js';
-import { viewMode } from '../player/camera.js';
+import { camPitch, camYaw, viewMode } from '../player/camera.js';
 import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from '../player/movement.js';
 import { playFootstep } from '../core/audio.js';
 import { currentHipY, sitState } from '../player/sitting.js';
@@ -831,8 +831,17 @@ export function advanceGait(dt, speed) {
   if (after !== before) playFootstep(runBlend, after % 2 === 0 ? -1 : 1);
 }
 
+// マルチプレイで送る顔の向き。1人称では自分の頭を動かさない（カメラが頭の位置にある）ため、
+// 代わりに視線（カメラの向き）から求める。Webカメラで追跡しているときは顔の向きを優先する
 export function getHeadLookState() {
-  return { yaw: headLook.yaw, pitch: headLook.pitch };
+  if (viewMode !== VIEW.FIRST) return { yaw: headLook.yaw, pitch: headLook.pitch };
+  if (!riggedBones?.head || proneBlend > 0) return { yaw: 0, pitch: 0 };
+  const yaw = trackedHeadPose ? trackedHeadPose.yaw : headLookEnabled ? wrapAngle(camYaw - playerGroup.rotation.y) : 0;
+  const pitch = trackedHeadPose ? trackedHeadPose.pitch : headLookEnabled ? camPitch : 0;
+  return {
+    yaw: THREE.MathUtils.clamp(yaw, -HEAD_YAW_MAX, HEAD_YAW_MAX),
+    pitch: THREE.MathUtils.clamp(pitch, -HEAD_PITCH_UP, HEAD_PITCH_DOWN)
+  };
 }
 export function applyAvatarHeadLook(rig, actor, root, yaw, pitch, prone = 0) {
   if (!rig?.head) return;
