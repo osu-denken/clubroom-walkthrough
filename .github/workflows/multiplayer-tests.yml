@@ -29,4 +29,6 @@ jobs:
       - run: |
           npx vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/room-server.log 2>&1 &
           npx --yes wait-on --timeout 60000 http://127.0.0.1:5173/
+          # 初めて開いたときは Vite が依存関係をまとめ直してページを読み込み直すため、一度開いてから確認する
+          node -e "const { chromium } = require('playwright'); (async () => { const b = await chromium.launch(); const p = await b.newPage(); await p.goto('http://127.0.0.1:5173/'); await p.waitForTimeout(15000); await b.close(); })()"
           node tests/browser-smoke.mjs
