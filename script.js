@@ -12,7 +12,7 @@ import {
 import { corridorGroup, adjacentRooms } from './structure/corridor.js';
 import * as roomModule from './structure/room.js';
 import * as corridorModule from './structure/corridor.js';
-import { collectReferencedObjects, mergeStaticMeshes } from './js/core/static-batch.js';
+import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './js/core/chat-overlay.js';
 import './js/room/room-plugins.js';
 import { hooks } from './js/core/plugin-host.js';
