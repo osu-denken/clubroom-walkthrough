@@ -3,11 +3,7 @@ import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from 'metaroom/multiplayer/state-codec.js';
-import { movableFurniture } from '../../structure/room.js';
 import {
-  readFurniture,
-  applyFurniture,
-  validateFurniture,
   getFurnitureCarry,
   validateFurnitureCarry,
   advanceRemoteCarry,
@@ -21,14 +17,10 @@ import { createChatRelay } from 'metaroom/plugins/chat/chat-relay.js';
 import { createStarSession, peerJsTransport } from '@metaroom/p2p/session.js';
 import { inviteUrl as roomInviteUrl, normalizeRoomCode, parseInviteHash } from '@metaroom/p2p/room-code.js';
 import {
-  readSharedItems,
-  validateSharedItems,
-  applySharedItems,
   setUiModal,
   uiModal,
   hideInspect
 } from '../room/interact.js';
-import { pcBuild } from '../room/pc-station.js';
 import { sitState, setSeatOccupiedCheck } from '../player/sitting.js';
 import { movementState, jumpTuck } from '../player/movement.js';
 import {
@@ -48,9 +40,6 @@ import {
   hiddenAvatarParts,
   clothVariantIndices
 } from '../avatar/avatar-loader.js';
-import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
-import { rackDoor } from '../../structure/room.js';
-import { readWhiteboard, applyWhiteboard } from '../player/whiteboard.js';
 import { StateSync } from '@metaroom/p2p/state-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
 import {
@@ -150,32 +139,8 @@ export function initMultiplayer() {
     }
     return false;
   });
-  for (const id of movableFurniture.keys())
-    stateSync.register('furniture.' + id, {
-      read: () => readFurniture(id),
-      apply: (v) => applyFurniture(id, v),
-      validate: (v) => validateFurniture(id, v),
-      equal: (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
-    });
-  stateSync.register('room.8.rack', {
-    read: () => !!rackDoor.userData.open,
-    apply: applyRemoteRack,
-    validate: (v) => typeof v === 'boolean'
-  });
-  // プラグインが context.shared.define で定義した共有状態
+  // 共有状態は、持ち主のモジュールやプラグインが pluginHost.shared.define で定義する
   for (const key of pluginHost.shared.keys()) stateSync.register(key, pluginHost.shared.get(key));
-  for (const n of [7, 8, 9])
-    stateSync.register('room.' + n + '.door', {
-      read: () => readEntranceOpen(n),
-      apply: (v) => applyRemoteEntrance(n, v),
-      validate: (v) => typeof v === 'boolean'
-    });
-  stateSync.register('room.8.whiteboard', {
-    read: readWhiteboard,
-    apply: applyWhiteboard,
-    validate: (value) =>
-      typeof value === 'string' && value.length <= 524288 && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
-  });
   stateSync.register('room.8.display', {
     read: () => sharedDisplay,
     apply: (value) => {
@@ -183,26 +148,6 @@ export function initMultiplayer() {
       if (value) window.dispatchEvent(new CustomEvent('multiplayer-display', { detail: value }));
     },
     validate: (v) => v === null || safeUrl(v) === v
-  });
-  stateSync.register('room.8.items', { read: readSharedItems, apply: applySharedItems, validate: validateSharedItems });
-  stateSync.register('room.8.pc', {
-    read: () => pcBuild.readSharedState(),
-    apply: (v) => pcBuild.applySharedState(v),
-    validate: (v) => {
-      try {
-        if (typeof v !== 'string' || v.length > 4096) return false;
-        const s = JSON.parse(v);
-        return (
-          Array.isArray(s.parts) &&
-          s.parts.length <= pcBuild.partIds.length &&
-          new Set(s.parts).size === s.parts.length &&
-          s.parts.every((id) => pcBuild.partIds.includes(id)) &&
-          typeof s.powered === 'boolean'
-        );
-      } catch {
-        return false;
-      }
-    }
   });
   syncInitialized = true;
 }

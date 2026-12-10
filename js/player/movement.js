@@ -176,7 +176,8 @@ host.use(
     playEmote,
     advanceGait,
     playSfx,
-    wrapAngle
+    wrapAngle,
+    shared: { rack: 'room.8.rack', entrances: { 7: 'room.7.door', 8: 'room.8.door', 9: 'room.9.door' } }
   })
 );
 export const {

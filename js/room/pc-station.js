@@ -1,7 +1,7 @@
 import { sharedLocks, flushSharedState } from '../multiplayer/multiplayer.js';
 import { createPcBuild, lang } from 'metaroom/plugins/pc-build';
 import { addLang, t } from '../core/i18n.js';
-import { hooks } from '../core/plugin-host.js';
+import { hooks, host as pluginHost } from '../core/plugin-host.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../core/util.js';
 import { showAchievement } from '../core/achievement.js';
@@ -450,3 +450,24 @@ export async function resetPcBuild() {
   setActionShown(null);
   showToast('PCを分解して、パーツをマットに戻しました');
 }
+
+// 組み立て中の PC を参加者と共有する
+pluginHost.shared.define('room.8.pc', {
+  read: () => pcBuild.readSharedState(),
+  apply: (v) => pcBuild.applySharedState(v),
+  validate: (v) => {
+    try {
+      if (typeof v !== 'string' || v.length > 4096) return false;
+      const s = JSON.parse(v);
+      return (
+        Array.isArray(s.parts) &&
+        s.parts.length <= pcBuild.partIds.length &&
+        new Set(s.parts).size === s.parts.length &&
+        s.parts.every((id) => pcBuild.partIds.includes(id)) &&
+        typeof s.powered === 'boolean'
+      );
+    } catch {
+      return false;
+    }
+  }
+});

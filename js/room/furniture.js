@@ -2,7 +2,7 @@ import { createFurniture, lang } from 'metaroom/plugins/furniture';
 import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../structure/room.js';
 import { addLang, t } from '../core/i18n.js';
 import { colliders, showToast, wrapAngle } from '../core/util.js';
-import { hooks } from '../core/plugin-host.js';
+import { hooks, host as pluginHost } from '../core/plugin-host.js';
 
 // metaroom の furniture プラグインに、部室の家具と機能を渡す
 addLang(lang);
@@ -23,6 +23,15 @@ export const furniture = createFurniture({
     photo: () => import('../player/photo.js')
   }
 });
+
+// 家具の位置を参加者と共有する（キーは furniture.<家具の ID>）
+for (const id of movableFurniture.keys())
+  pluginHost.shared.define('furniture.' + id, {
+    read: () => furniture.readFurniture(id),
+    apply: (v) => furniture.applyFurniture(id, v),
+    validate: (v) => furniture.validateFurniture(id, v),
+    equal: (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
+  });
 
 export const {
   readFurniture,

@@ -268,6 +268,20 @@ export default function doors(options) {
     setup(context) {
       const api = createDoors(options);
       context.register('movement', 'doors', api.controller);
+      // 扉の開閉を参加者と共有する。options.shared で共有のキーを決める（省略すると共有しない）
+      const shared = options.shared;
+      if (shared?.rack)
+        context.shared.define(shared.rack, {
+          read: () => !!options.world.rackDoor.userData.open,
+          apply: api.applyRemoteRack,
+          validate: (v) => typeof v === 'boolean'
+        });
+      for (const [number, key] of Object.entries(shared?.entrances ?? {}))
+        context.shared.define(key, {
+          read: () => api.readEntranceOpen(Number(number)),
+          apply: (v) => api.applyRemoteEntrance(Number(number), v),
+          validate: (v) => typeof v === 'boolean'
+        });
       return api;
     }
   };

@@ -475,6 +475,8 @@ export function validateSharedItems(value) {
     return false;
   }
 }
+// 集めた PC パーツを参加者と共有する
+pluginHost.shared.define('room.8.items', { read: readSharedItems, apply: applySharedItems, validate: validateSharedItems });
 export function applySharedItems(value) {
   const ids = new Set(JSON.parse(value));
   for (const c of COLLECTIBLES) {
