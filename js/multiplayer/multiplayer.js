@@ -1,4 +1,4 @@
-import { getLocalBlinkClock, validateBlinkClock } from '../avatar/avatar-expression.js';
+import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
 import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
@@ -13,7 +13,7 @@ import {
   updateCarriedFurniture,
   cancelFurnitureCarry
 } from '../room/furniture.js';
-import { SharedLocks } from './multiplayer-locks.js';
+import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
 import {
   readSharedItems,
   validateSharedItems,
@@ -45,7 +45,7 @@ import {
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
 import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from '../player/whiteboard.js';
-import { StateSync } from './multiplayer-sync.js';
+import { StateSync } from '@metaroom/p2p/state-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
 import {
   MAX_NAME_LENGTH,
@@ -77,7 +77,7 @@ import {
   COMPACT_AVATAR_LIMITS
 } from './multiplayer-avatar.js';
 import { AvatarController } from '../avatar/avatar-controller.js';
-import { createSharedVrmRig, readSharedPoseRig } from '../avatar/avatar-rig.js';
+import { createSharedVrmRig, readSharedPoseRig } from '@metaroom/avatar/avatar-rig.js';
 import * as THREE from 'three';
 import {
   scene,

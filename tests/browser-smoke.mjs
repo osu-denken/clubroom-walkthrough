@@ -73,7 +73,7 @@ try{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
     const {GLTFExporter}=(await import('/tests/smoke-deps.js')).gltfExporter;
     const {annotateSharedPoseRig}=await import('/js/avatar/avatar-loader.js');
-    const {readSharedPoseRig}=await import('/js/avatar/avatar-rig.js');
+    const {readSharedPoseRig}=(await import('/tests/smoke-deps.js')).avatarRig;
     const {applyAvatarHeadLook}=await import('/js/avatar/pose.js');
     const {avatarHash,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const root=new THREE.Group(),decoy=new THREE.Bone(),head=new THREE.Bone(),hair=new THREE.Bone();
@@ -117,7 +117,7 @@ try{
   assert.equal(rigResult.hairMoved,true);
   assert.ok(rigResult.faceError<1e-5&&rigResult.hairError<1e-5,JSON.stringify(rigResult));
   const archiveResult=await page.evaluate(async()=>{
-    const {readZipEntries,readUnityPackage,archiveProfile}=await import('/js/avatar/avatar-archive.js');
+    const {readZipEntries,readUnityPackage,archiveProfile}=(await import('/tests/smoke-deps.js')).avatarArchive;
     const fflate=window.fflate,enc=new TextEncoder();
     const content=new Uint8Array(1300000);
     let seed=12345;

@@ -1,20 +1,20 @@
-import { readZipEntries, readUnityPackage } from './avatar-archive.js';
+import { readZipEntries, readUnityPackage } from '@metaroom/avatar/avatar-archive.js';
 // アバターの読み込み（VRM / GLB / FBX / MMD / ZIP / UnityPackage）と、表示中のアバターの状態。
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FBXLoader } from '../../vendor/FBXLoader.js'; // シェイプキーの生成を省ける改変版
+import { FBXLoader } from '@metaroom/avatar/vendor/FBXLoader.js'; // シェイプキーの生成を省ける改変版
 import { MMDLoader } from 'three/addons/loaders/MMDLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { avatarContext } from './avatar-context.js';
-import { setupNaturalPoseAndBones } from './avatar-bones.js';
-import { NON_ALBEDO_TEX_RE, findMatInfo, findMatInfoLoose, nameTokens, texStem } from './avatar-material-match.js';
+import { avatarContext } from '@metaroom/avatar/avatar-context.js';
+import { setupNaturalPoseAndBones } from '@metaroom/avatar/avatar-bones.js';
+import { NON_ALBEDO_TEX_RE, findMatInfo, findMatInfoLoose, nameTokens, texStem } from '@metaroom/avatar/avatar-material-match.js';
 import { collectExpressions, isExpressionMorph } from './avatar-expressions.js';
 import { captureSharedRestPose } from './avatar-shared-rig.js';
 
 // 分割したモジュールの公開関数は、これまでどおり avatar-loader.js からも読み込めるようにする
-export { setupNaturalPoseAndBones } from './avatar-bones.js';
+export { setupNaturalPoseAndBones } from '@metaroom/avatar/avatar-bones.js';
 export {
   autoBlinkEnabled,
   availableExpressions,

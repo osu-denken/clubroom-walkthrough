@@ -1,6 +1,6 @@
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import * as THREE from 'three';
-import { avatarContext } from './avatar-context.js';
+import { avatarContext } from '@metaroom/avatar/avatar-context.js';
 
 const debugLog = (...args) => avatarContext.debugLog(...args);
 const showToast = (...args) => avatarContext.showToast(...args);

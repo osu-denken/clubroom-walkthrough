@@ -25,6 +25,14 @@ jobs:
         with:
           repository: kmmz532/metaroom
           path: metaroom
+      - uses: actions/checkout@v4
+        with:
+          repository: kmmz532/metaroom-avatar
+          path: metaroom-avatar
+      - uses: actions/checkout@v4
+        with:
+          repository: kmmz532/metaroom-p2p
+          path: metaroom-p2p
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "sync:metaroom": "node -e \"require('fs').rmSync('node_modules/metaroom',{recursive:true,force:true})\" && npm install",
+    "sync:metaroom": "node -e \"for(const d of ['metaroom','@metaroom/avatar','@metaroom/p2p'])require('fs').rmSync('node_modules/'+d,{recursive:true,force:true})\" && npm install",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint ."
@@ -16,6 +16,8 @@
     "vite": "^6.4.6"
   },
   "dependencies": {
+    "@metaroom/avatar": "file:../metaroom-avatar",
+    "@metaroom/p2p": "file:../metaroom-p2p",
     "@pixiv/three-vrm": "^3.1.5",
     "metaroom": "file:../metaroom",
     "three": "^0.168.0"
