@@ -557,7 +557,7 @@ function nearbyEditableFurniture() {
 export function canEditNearbyFurniture() {
   return Boolean(nearbyEditableFurniture());
 }
-// アクションメニューの「その他 → 家具配置」から、近くの家具の位置と向きを数値で変える
+// アクションメニューの「ツール → 家具配置」から、近くの家具の位置と向きを数値で変える
 export function editNearbyFurniture() {
   const f = nearbyEditableFurniture();
   if (f && !uiModal) editFurniture(f.id);

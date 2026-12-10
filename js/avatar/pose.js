@@ -729,7 +729,7 @@ function applyEmoteAim(rig, emote = emoteState, actor = playerGroup, remote = fa
 }
 
 // 顔の向き: 2人称・3人称とも、カメラの方へ首と頭を回す。
-// アクションメニューの「その他 → 顔の向き連動」で切り替え、既定はオン
+// アクションメニューの「設定 → アバター → 顔の向き連動」で切り替え、既定はオン
 export let headLookEnabled = true;
 let trackedHeadPose = null;
 const HEAD_YAW_MAX = 70 * DEG;

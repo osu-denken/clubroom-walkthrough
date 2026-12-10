@@ -449,8 +449,8 @@ gameDialog.addEventListener('close', () => {
 gameDialog.append(dialogTitle, dialogContent, dialogActions);
 document.body.appendChild(gameDialog);
 
-function openDialog(kind, title, content, confirm) {
-  if (uiModal || radial.open || buildState.phase !== 'none') return;
+export function openDialog(kind, title, content, confirm) {
+  if (uiModal || radial.open || buildState.phase !== 'none') return false;
   dialogKind = kind;
   gameDialog.dataset.kind = kind;
   dialogClose.textContent = confirm ? 'キャンセル' : '閉じる';
@@ -463,6 +463,17 @@ function openDialog(kind, title, content, confirm) {
   hideInspect();
   setUiModal(true);
   gameDialog.showModal();
+  return true;
+}
+// 閉じるときの close イベントは後から届くため、続けて別のダイアログを開けるよう、ここで状態を戻す
+export function closeDialog() {
+  if (!gameDialog.open) return;
+  gameDialog.close();
+  dialogKind = '';
+  setUiModal(false);
+}
+export function onDialogClose(listener) {
+  gameDialog.addEventListener('close', listener, { once: true });
 }
 
 const whiteboardCanvas = whiteboardTex.image;
@@ -704,7 +715,8 @@ export function updateKeyHints() {
   }
   setStandKeyHint(keyLabel(bindings.sit));
 }
-export function openKeySettings() {
+// 設定画面の「キー設定」に置く内容
+export function buildKeySettings() {
   const settings = createElement('div', 'key-settings');
   const selects = new Map();
   const refresh = () => {
@@ -736,7 +748,7 @@ export function openKeySettings() {
     refresh();
   });
   settings.append(reset);
-  openDialog('settings', 'キー設定', settings);
+  return settings;
 }
 
 // キー操作（移動と長押し操作は毎フレーム keys を参照する）

@@ -1,43 +1,28 @@
 import {
   availableAvatarParts,
   availableExpressions,
-  autoBlinkEnabled,
   getActiveExpression,
   setExpression,
-  toggleAvatarPart,
-  toggleAutoBlink
+  toggleAvatarPart
 } from '../avatar/avatar-loader.js';
-import { faceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracking.js';
 import { VIEW, createElement } from '../core/util.js';
 import { renderer } from '../core/scene.js';
+import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';
 import {
-  VIEW_LABELS,
-  browOverlayEnabled,
-  firstPersonHandsEnabled,
-  setViewMode,
-  toggleBrowOverlay,
-  toggleFirstPersonHands,
-  viewMode
-} from './camera.js';
-import {
-  confirmItemReset,
   gameKeyboardLocked,
   helpCard,
   isMovementKey,
-  openKeySettings,
   requestLookLock,
   toggleGameFullscreen,
-  toggleInventory,
-  toggleTouchUi,
-  touchUiVisible
+  toggleInventory
 } from './input.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
-import { DEG, EMOTES, emoteState, headLookEnabled, playEmote, toggleHeadLook } from '../avatar/pose.js';
+import { DEG, EMOTES, emoteState, playEmote } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
-import { canEditNearbyFurniture, editNearbyFurniture, resetCollectibles, uiModal } from '../room/interact.js';
+import { canEditNearbyFurniture, editNearbyFurniture, uiModal } from '../room/interact.js';
 import { monitorOpen } from '../room/monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
-import { resetPcBuild } from '../room/pc-station.js';
+import { openSettings } from './settings.js';
 
 // ==========================================
 // 10. アクションメニュー（[R]: VRChat のような円形メニュー）
@@ -68,7 +53,10 @@ const RADIAL_ROOT = {
     if (availableAvatarParts().length) {
       items.push({ label: 'アバター', icon: 'user-gear', children: avatarItems });
     }
-    items.push({ label: 'その他', icon: 'gear', page: '1 / 2', children: otherItems });
+    items.push(
+      { label: 'ツール', icon: 'toolbox', children: toolItems },
+      { label: '設定', icon: 'gear', run: openSettings, dialog: true }
+    );
     return items;
   }
 };
@@ -130,45 +118,17 @@ function viewItems() {
   ];
 }
 function avatarItems() {
-  const parts = availableAvatarParts();
-  const pageSize = 6;
-  const pageCount = Math.ceil(parts.length / pageSize);
-  return [
-    {
-      label: 'パーツ表示',
-      icon: 'hat-cowboy',
-      page: `1 / ${pageCount}`,
-      children: () => avatarPartPage(0, pageCount, pageSize)
-    }
-  ];
+  return [{ label: 'パーツ表示', icon: 'hat-cowboy', children: avatarPartItems }];
 }
-function avatarPartPage(page, pageCount, pageSize) {
-  const parts = availableAvatarParts();
-  const items = parts.slice(page * pageSize, (page + 1) * pageSize).map((part) => ({
+function avatarPartItems() {
+  return availableAvatarParts().map((part) => ({
     label: part.label,
     icon: part.visible ? 'eye' : 'eye-slash',
     active: part.visible,
     run: () => toggleAvatarPart(part.index)
   }));
-  if (page > 0) {
-    items.push({
-      label: '前のページ',
-      icon: 'chevron-left',
-      page: `${page} / ${pageCount}`,
-      children: () => avatarPartPage(page - 1, pageCount, pageSize)
-    });
-  }
-  if (page + 1 < pageCount) {
-    items.push({
-      label: '次のページ',
-      icon: 'chevron-right',
-      page: `${page + 2} / ${pageCount}`,
-      children: () => avatarPartPage(page + 1, pageCount, pageSize)
-    });
-  }
-  return items;
 }
-function otherItems() {
+function toolItems() {
   return [
     // メニューからはその場の床に座る（椅子には右クリックで座る）
     {
@@ -183,29 +143,43 @@ function otherItems() {
       run: editNearbyFurniture,
       dialog: true
     },
-    { label: 'キー設定', icon: 'keyboard', run: openKeySettings, dialog: true },
     { label: 'インベントリ', icon: 'box', run: toggleInventory, dialog: true },
-    { label: '顔の向き連動', icon: 'face-smile-beam', active: headLookEnabled, run: toggleHeadLook },
-    { label: '一人称の手表示', icon: 'hand', active: firstPersonHandsEnabled, run: toggleFirstPersonHands },
-    { label: '次のページ', icon: 'chevron-right', page: '2 / 2', children: otherPageTwoItems }
-  ];
-}
-function otherPageTwoItems() {
-  return [
-    { label: '透け眉', icon: 'eye', active: browOverlayEnabled, run: toggleBrowOverlay },
-    { label: '自動まばたき', icon: 'eye', active: autoBlinkEnabled, run: toggleAutoBlink },
-    { label: 'Webカメラ追跡', icon: 'camera', active: faceTrackingEnabled, run: toggleFaceTracking },
-    { label: 'タッチ操作ボタン', icon: 'hand-pointer', active: touchUiVisible, run: toggleTouchUi },
     { label: '操作ガイド', icon: 'circle-question', run: () => helpCard.classList.toggle('hidden') },
     {
       label: gameKeyboardLocked ? '全画面を終了' : '全画面（Ctrl対応）',
       icon: gameKeyboardLocked ? 'compress' : 'expand',
       run: toggleGameFullscreen,
       dialog: true
-    },
-    { label: 'アイテムをリセット', icon: 'box-open', run: () => resetCollectibles(confirmItemReset), dialog: true },
-    { label: 'PCを分解する', icon: 'screwdriver-wrench', run: resetPcBuild }
+    }
   ];
+}
+
+// 1ページに置ける項目の数（ページ送りの項目を含む）。数字キー1〜8で選べる
+const RADIAL_PAGE_SIZE = 8;
+// 項目が多い階層は、ページ送りの項目を含めて1ページ8個までに自動で分ける。
+// 最初のページは「次のページ」、最後のページは「前のページ」、途中のページは両方を置く
+function radialPages(count) {
+  const pages = [];
+  for (let start = 0; start < count; ) {
+    const first = pages.length === 0;
+    const rest = count - start;
+    const size = rest <= RADIAL_PAGE_SIZE - (first ? 0 : 1) ? rest : RADIAL_PAGE_SIZE - (first ? 1 : 2);
+    pages.push([start, start + size]);
+    start += size;
+  }
+  return pages;
+}
+function radialPageItems(level) {
+  const all = level.children();
+  const pages = radialPages(all.length);
+  if (pages.length <= 1) return { items: all, page: '' };
+  const index = level.pageIndex || 0;
+  const [start, end] = pages[index];
+  const items = all.slice(start, end);
+  const pageLevel = (i) => ({ label: level.label, children: level.children, pageIndex: i });
+  if (index > 0) items.push({ label: '前のページ', icon: 'chevron-left', page: pageLevel(index - 1) });
+  if (index + 1 < pages.length) items.push({ label: '次のページ', icon: 'chevron-right', page: pageLevel(index + 1) });
+  return { items, page: `${index + 1} / ${pages.length}` };
 }
 
 function radialLevel() {
@@ -215,7 +189,8 @@ function renderRadial() {
   const level = radialLevel();
   radial.cursor = { x: 0, y: 0 };
   radialCursor.style.transform = 'translate(-50%, -50%)';
-  radial.items = level.children();
+  const { items, page } = radialPageItems(level);
+  radial.items = items;
   radial.hover = -1;
   const span = 360 / radial.items.length;
   radialItemsEl.replaceChildren(
@@ -238,8 +213,8 @@ function renderRadial() {
     })
   );
   const backLabel = radial.path.length > 1 ? '戻る' : '閉じる';
-  radialCenter.textContent = level.page ? backLabel + '\n' + level.page : backLabel;
-  radialCenter.title = level.page ? 'その他 ' + level.page : level.label;
+  radialCenter.textContent = page ? backLabel + '\n' + page : backLabel;
+  radialCenter.title = page ? level.label + ' ' + page : level.label;
   setRadialHover(-1);
 }
 function setRadialHover(i) {
@@ -285,8 +260,8 @@ export function radialBack() {
 function chooseRadialItem(i) {
   const item = radial.items[i];
   if (!item || item.disabled) return;
-  if (item.children) {
-    radial.path.push(item);
+  if (item.children || item.page) {
+    radial.path.push(item.page || item);
     renderRadial();
     return;
   }
@@ -340,7 +315,7 @@ window.addEventListener(
       radialBack();
       return;
     }
-    const match = /^Digit([1-9])$/.exec(e.code);
+    const match = /^Digit([1-8])$/.exec(e.code);
     if (!match) return;
     e.stopImmediatePropagation();
     chooseRadialItem(Number(match[1]) - 1);
