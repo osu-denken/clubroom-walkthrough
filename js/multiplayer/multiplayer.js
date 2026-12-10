@@ -1,7 +1,7 @@
 import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
-import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
+import { encodeState, decodeState, PROTOCOL_VERSION } from 'metaroom/multiplayer/state-codec.js';
 import { movableFurniture } from '../../structure/room.js';
 import {
   readFurniture,
@@ -55,7 +55,7 @@ import {
   loadName,
   saveName,
   validateChat
-} from './chat.js';
+} from 'metaroom/plugins/chat/chat-text.js';
 import { showChatMessage } from '../core/chat-overlay.js';
 import { removeChatBubble, showChatBubble } from '../core/chat-bubbles.js';
 import { avatarHeight } from '../avatar/avatar-loader.js';
