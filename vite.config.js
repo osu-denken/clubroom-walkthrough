@@ -19,7 +19,8 @@ const localAliases = Object.entries(LOCAL_PACKAGES)
 
 export default defineConfig({
   base: './',
-  resolve: { alias: localAliases },
+  // 隣のリポジトリにも node_modules があると three が2つ読み込まれるため、このリポジトリのものに揃える
+  resolve: { alias: localAliases, dedupe: ['three', '@pixiv/three-vrm'] },
   server: { fs: { allow: ['..'] } },
   build: { target: 'es2022' },
   plugins: [
