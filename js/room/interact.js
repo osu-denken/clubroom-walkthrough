@@ -1,5 +1,5 @@
 import { movableFurniture } from '../../structure/room.js';
-import { loadPref, savePref } from 'metaroom/prefs.js';
+import { loadPref, savePref } from '../core/prefs.js';
 import {
   editFurniture,
   beginFurnitureCarry,

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const source=await readFile(new URL('../js/multiplayer/multiplayer-codec.js',import.meta.url),'utf8');
+const {encodeState,decodeState,PROTOCOL_VERSION}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const frame={seq:42,id:'peer',p:[-1.234,2.345,3.456,1.25],pose:[0,1,.5,0,1,0,0,123.5],action:{id:'wave',t:.5,hands:{left:[.5,.7,0]}}};
+test('semantic round trip',()=>assert.deepEqual(decodeState(encodeState(frame)),{type:'state',...frame}));
+test('minimal frame',()=>{const b=encodeState({seq:0,p:[0,0,0,0]});assert.equal(b.byteLength,43);assert.equal(decodeState(b).pose,null);});
+test('truncated and wrong version',()=>{const b=encodeState(frame);assert.equal(decodeState(b.slice(0,-1)),null);new Uint8Array(b)[2]=PROTOCOL_VERSION+1;assert.equal(decodeState(b),null);});
+test('invalid input',()=>{assert.equal(encodeState({...frame,p:[NaN,0,0,0]}),null);assert.equal(encodeState({...frame,pose:[2,0,0,0,0,0,0,0]}),null);assert.equal(encodeState({...frame,action:{id:'x'.repeat(1025)}}),null);});

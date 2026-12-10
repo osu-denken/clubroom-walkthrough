@@ -1,7 +1,7 @@
-import { getLocalBlinkClock, validateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
+import { getLocalBlinkClock, validateBlinkClock } from '../avatar/avatar-expression.js';
 import { nextRemoteFootstep, spatialFootstep } from './remote-footsteps.js';
 import { playFootstep } from '../core/audio.js';
-import { encodeState, decodeState, PROTOCOL_VERSION } from 'metaroom/multiplayer/state-codec.js';
+import { encodeState, decodeState, PROTOCOL_VERSION } from './multiplayer-codec.js';
 import { movableFurniture } from '../../structure/room.js';
 import {
   readFurniture,
@@ -13,7 +13,7 @@ import {
   updateCarriedFurniture,
   cancelFurnitureCarry
 } from '../room/furniture.js';
-import { SharedLocks } from '@metaroom/p2p/shared-locks.js';
+import { SharedLocks } from './multiplayer-locks.js';
 import {
   readSharedItems,
   validateSharedItems,
@@ -45,7 +45,7 @@ import {
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
 import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
 import { readWhiteboard, applyWhiteboard } from '../player/whiteboard.js';
-import { StateSync } from '@metaroom/p2p/state-sync.js';
+import { StateSync } from './multiplayer-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
 import {
   MAX_NAME_LENGTH,
@@ -55,7 +55,7 @@ import {
   loadName,
   saveName,
   validateChat
-} from 'metaroom/plugins/chat/chat-text.js';
+} from './chat.js';
 import { showChatMessage } from '../core/chat-overlay.js';
 import { removeChatBubble, showChatBubble } from '../core/chat-bubbles.js';
 import { avatarHeight } from '../avatar/avatar-loader.js';
@@ -77,7 +77,7 @@ import {
   COMPACT_AVATAR_LIMITS
 } from './multiplayer-avatar.js';
 import { AvatarController } from '../avatar/avatar-controller.js';
-import { createSharedVrmRig, readSharedPoseRig } from '@metaroom/avatar/avatar-rig.js';
+import { createSharedVrmRig, readSharedPoseRig } from '../avatar/avatar-rig.js';
 import * as THREE from 'three';
 import {
   scene,

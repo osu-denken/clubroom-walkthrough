@@ -1,4 +1,4 @@
-import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from '@metaroom/avatar/avatar-material.js';
+import { registerMToonExporter, captureMaterialState, restoreSharedMaterialState } from '../avatar/avatar-material.js';
 import { MToonMaterialLoaderPlugin } from '@pixiv/three-vrm';
 import { annotateSharedVrm, avatarPartTargets, clothVariantTargets } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';

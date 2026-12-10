@@ -1,4 +1,4 @@
-import { loadPref, savePref } from 'metaroom/prefs.js';
+import { loadPref, savePref } from './prefs.js';
 const effectLevels = {
   'rack-open': 1,
   'rack-close': 1,
@@ -15,7 +15,7 @@ const footsteps = ['footstep-1', 'footstep-2', 'footstep-3'];
 const recordings = new Map(
   [...Object.keys(effectLevels), ...footsteps].map((name) => [
     name,
-    fetch(new URL(`../../audio/${name}.mp3`, import.meta.url))
+    fetch(new URL('../../audio/' + name + '.mp3', import.meta.url))
       .then((response) => (response.ok ? response.arrayBuffer() : null))
       .catch(() => null)
   ])

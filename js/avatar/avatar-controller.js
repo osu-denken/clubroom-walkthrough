@@ -7,8 +7,8 @@ import {
   updateRemoteHandTargets,
   resolveSharedEmote
 } from './pose.js';
-import { createSharedExpressions, createSharedSprings } from '@metaroom/avatar/avatar-vrm-runtime.js';
-import { createExpressionController, getLocalBlinkClock, extrapolateBlinkClock } from '@metaroom/avatar/avatar-expression.js';
+import { createSharedExpressions, createSharedSprings } from './avatar-vrm-runtime.js';
+import { createExpressionController, getLocalBlinkClock, extrapolateBlinkClock } from './avatar-expression.js';
 import { collectMorphTargets, getLocalExpressionBindings, getLocalExpressionInput } from './avatar-loader.js';
 
 export class AvatarController {

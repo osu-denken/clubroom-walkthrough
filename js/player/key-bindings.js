@@ -1,4 +1,4 @@
-import { loadPref, savePref } from 'metaroom/prefs.js';
+import { loadPref, savePref } from '../core/prefs.js';
 import { setStandKeyHint } from '../room/interact.js';
 
 // ==========================================

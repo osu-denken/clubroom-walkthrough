@@ -8,16 +8,13 @@
 
 ## ローカルでの起動
 
-汎用部分を [metaroom](https://github.com/kmmz532/metaroom) とその部品（[metaroom-avatar](https://github.com/kmmz532/metaroom-avatar)・[metaroom-p2p](https://github.com/kmmz532/metaroom-p2p)）に切り出している途中のため、これらのリポジトリを隣のフォルダー（`../metaroom` など）に置く。ビルドにはViteを使用する。
+ビルドは不要で、静的なファイルとして配信すれば動作する。ES Modulesを使用するため、`file://` ではなくHTTPサーバー経由で開く。
 
 ```sh
-npm install
-npm run dev      # 開発サーバー（../metaroom などの変更もすぐ反映される）
-npm run build    # dist/ に出力する
-npm run preview  # ビルドした dist/ を配信する
+python3 -m http.server 8000
 ```
 
-`npm run dev` で表示されたURLを開く。`node_modules` には metaroom などがコピーで入るため、テストでそれらの変更を反映するには `npm run sync:metaroom` を実行する。URLに `?debug` を付けると、デバッグ表示が有効になる。起動時に、動かない什器のメッシュをマテリアルごとにまとめて描画の負荷を下げている。表示がおかしい場合は、`?nobatch` を付けるとこの処理を無効にできる。
+ブラウザで `http://localhost:8000/` を開く。URLに `?debug` を付けると、デバッグ表示が有効になる。起動時に、動かない什器のメッシュをマテリアルごとにまとめて描画の負荷を下げている。表示がおかしい場合は、`?nobatch` を付けるとこの処理を無効にできる。
 
 ## 操作
 
@@ -136,10 +133,11 @@ npm run preview  # ビルドした dist/ を配信する
 | `js/room/` | 部室の中の操作（調べる・拾う・モニター・PCの組み立て・家具） |
 | `js/multiplayer/` | マルチプレイ（接続・状態の同期・アバターの共有） |
 | `data/` | 調べられる物と隠しアイテムの定義 |
+| `vendor/` | 外部から複製して改変したライブラリ |
 | `sw.js` | Service Worker。スコープをサイト全体にするため、ルートに置く |
 | `monitor-fullscreen.js` | モニター内に表示するサイトが読み込むスクリプト。公開URLが変わらないよう、ルートに置く |
 
-`js/avatar/avatar-loader.js` は、アバターの読み込みとマテリアルの変換を担当する。ボーンの判定・マテリアル名の照合・ZIPの展開などの部品は `@metaroom/avatar`（metaroom-avatar）に、共有状態の同期とロックは `@metaroom/p2p`（metaroom-p2p）に移した。
+`js/avatar/avatar-loader.js` は、アバターの読み込みとマテリアルの変換を担当する。ボーンの判定（`avatar-bones.js`）、表情（`avatar-expressions.js`）、マルチプレイ用のリグ情報（`avatar-shared-rig.js`）、マテリアル名の照合（`avatar-material-match.js`）は別のファイルに分けている。ほかのモジュールからは、これまでどおり `avatar-loader.js` 経由でも読み込める。
 
 ## コードの整形
 
@@ -159,7 +157,7 @@ node --test tests/*.test.mjs   # 単体テスト（同期・コーデック・�
 
 `tests/browser-smoke.mjs` は、Playwrightで部室を実際に起動して確認するテストである。`http://127.0.0.1:8000/` で配信した状態で実行する。CI（`.github/workflows/multiplayer-tests.yml`）では、lint、単体テスト、構文チェック、このテストを実行する。
 
-`data/`（1件1行で手書きするデータ）は整形の対象外とする。HTMLも対象外とする。
+`vendor/`（外部から複製したコード）と `data/`（1件1行で手書きするデータ）は整形の対象外とする。HTMLも対象外とする。
 
 ## PWA
 

@@ -7,13 +7,13 @@ try{
   const errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error(error);});
   page.on('requestfailed',request=>console.error('Request failed:',request.url(),request.failure()?.errorText));
-  await page.goto('http://127.0.0.1:5173/',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto('http://127.0.0.1:8000/',{waitUntil:'domcontentloaded',timeout:60000});
   await page.waitForFunction(()=>document.documentElement.dataset.roomReady==='true'||document.getElementById('room-startup-error'),{},{timeout:60000});
   assert.equal(await page.locator('html').getAttribute('data-room-ready'),'true',await page.locator('#room-startup-error').textContent({timeout:1000}).catch(()=>errors.join('\n')));
   await page.waitForTimeout(1000);
   const materialResult=await page.evaluate(async()=>{
-    const THREE=(await import('/tests/smoke-deps.js')).THREE;
-    const {MToonMaterial}=(await import('/tests/smoke-deps.js')).vrm;
+    const THREE=await import('three');
+    const {MToonMaterial}=await import('@pixiv/three-vrm');
     const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const material=new MToonMaterial({color:new THREE.Color(.7,.6,.5),shadeColorFactor:new THREE.Color(.2,.3,.4),shadingToonyFactor:.65,outlineWidthMode:'worldCoordinates',outlineWidthFactor:.012});
     const root=new THREE.Group(),mesh=new THREE.Mesh(new THREE.BoxGeometry(),material);
@@ -29,7 +29,7 @@ try{
   assert.ok(Math.abs(materialResult.outline-.012)<1e-5);
   assert.ok(materialResult.shade.every((v,i)=>Math.abs(v-[.2,.3,.4][i])<1e-5));
   const sharedMaterialResult=await page.evaluate(async()=>{
-    const THREE=(await import('/tests/smoke-deps.js')).THREE;
+    const THREE=await import('three');
     const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const hidden=new THREE.MeshLambertMaterial({visible:false,color:0x0000ff});
     hidden.name='Hair_Outline';
@@ -52,7 +52,7 @@ try{
   assert.equal(sharedMaterialResult.Hair_Outline.visible,false);
   assert.deepEqual(sharedMaterialResult.Hair,{type:'MeshLambertMaterial',visible:true,side:1,alphaTest:.01,transparent:true,depthWrite:false,order:4});
   const weightsResult=await page.evaluate(async()=>{
-    const THREE=(await import('/tests/smoke-deps.js')).THREE;
+    const THREE=await import('three');
     const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const geometry=new THREE.BoxGeometry();
     geometry.morphTargetsRelative=true;
@@ -70,10 +70,10 @@ try{
   });
   assert.deepEqual(weightsResult,{HairA:{weight:.15,color:[.18,.4,.7],toneMapped:false,culled:false},HairB:{weight:.85,color:[.18,.4,.7],toneMapped:false,culled:false}});
   const rigResult=await page.evaluate(async()=>{
-    const THREE=(await import('/tests/smoke-deps.js')).THREE;
-    const {GLTFExporter}=(await import('/tests/smoke-deps.js')).gltfExporter;
+    const THREE=await import('three');
+    const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
     const {annotateSharedPoseRig}=await import('/js/avatar/avatar-loader.js');
-    const {readSharedPoseRig}=(await import('/tests/smoke-deps.js')).avatarRig;
+    const {readSharedPoseRig}=await import('/js/avatar/avatar-rig.js');
     const {applyAvatarHeadLook}=await import('/js/avatar/pose.js');
     const {avatarHash,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
     const root=new THREE.Group(),decoy=new THREE.Bone(),head=new THREE.Bone(),hair=new THREE.Bone();
@@ -117,7 +117,7 @@ try{
   assert.equal(rigResult.hairMoved,true);
   assert.ok(rigResult.faceError<1e-5&&rigResult.hairError<1e-5,JSON.stringify(rigResult));
   const archiveResult=await page.evaluate(async()=>{
-    const {readZipEntries,readUnityPackage,archiveProfile}=(await import('/tests/smoke-deps.js')).avatarArchive;
+    const {readZipEntries,readUnityPackage,archiveProfile}=await import('/js/avatar/avatar-archive.js');
     const fflate=window.fflate,enc=new TextEncoder();
     const content=new Uint8Array(1300000);
     let seed=12345;

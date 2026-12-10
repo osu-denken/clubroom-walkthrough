@@ -2,29 +2,11 @@ name: Multiplayer tests
 on:
   push:
   pull_request:
-# metaroom とその部品を隣のフォルダーに取得し、手元と同じ構成（file:../metaroom など）で動かす
-defaults:
-  run:
-    working-directory: clubroom-walkthrough
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: clubroom-walkthrough
-      - uses: actions/checkout@v4
-        with:
-          repository: kmmz532/metaroom
-          path: metaroom
-      - uses: actions/checkout@v4
-        with:
-          repository: kmmz532/metaroom-avatar
-          path: metaroom-avatar
-      - uses: actions/checkout@v4
-        with:
-          repository: kmmz532/metaroom-p2p
-          path: metaroom-p2p
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -32,32 +14,15 @@ jobs:
       - run: npm run lint
       - run: node --test tests/*.test.mjs
       - run: git ls-files -z '*.js' | xargs -0 -n 1 node --check
-      - run: npm run build
   browser-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: clubroom-walkthrough
-      - uses: actions/checkout@v4
-        with:
-          repository: kmmz532/metaroom
-          path: metaroom
-      - uses: actions/checkout@v4
-        with:
-          repository: kmmz532/metaroom-avatar
-          path: metaroom-avatar
-      - uses: actions/checkout@v4
-        with:
-          repository: kmmz532/metaroom-p2p
-          path: metaroom-p2p
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm ci
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
       - run: |
-          npx vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/room-server.log 2>&1 &
-          npx --yes wait-on --timeout 60000 http://127.0.0.1:5173/
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/room-server.log 2>&1 &
           node tests/browser-smoke.mjs

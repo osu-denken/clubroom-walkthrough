@@ -1,4 +1,4 @@
-import { loadPref, savePref } from 'metaroom/prefs.js';
+import { loadPref, savePref } from '../core/prefs.js';
 import { cancelFurnitureCarry } from '../room/furniture.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
 import { debugPickAvatar } from '../core/debug.js';
