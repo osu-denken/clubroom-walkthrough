@@ -721,39 +721,96 @@ export function updateKeyHints() {
   }
   setStandKeyHint(keyLabel(bindings.sit));
 }
-// 設定画面の「キー設定」に置く内容
+// 設定画面の「キー設定」での並び。controls にあって、ここにない操作は「その他」に並べる
+const KEY_GROUPS = [
+  ['移動', ['forward', 'backward', 'left', 'right', 'sprint', 'sneak', 'jump']],
+  ['姿勢', ['crouch', 'sit', 'prone']],
+  ['操作', ['menu', 'inventory', 'carry', 'chat', 'help']],
+  ['視点・写真', ['cycleView', 'firstView', 'secondView', 'thirdView', 'photo', 'photoAvatar']]
+];
+// 押されたキーを、割り当てに使う名前へ直す（左右の Ctrl などは区別しない）。使えないキーは null
+function bindableKey(code) {
+  const key = code.replace(/(Left|Right)$/, '');
+  return keyOptions.includes(key) ? key : null;
+}
+// 設定画面の「キー設定」に置く内容。キーの枠を押してから、割り当てるキーを押す
 export function buildKeySettings() {
   const settings = createElement('div', 'key-settings');
-  const selects = new Map();
-  const refresh = () => {
-    for (const [action, select] of selects) select.value = bindings[action];
+  const caps = new Map();
+  let waiting = null; // キーの入力を待っている操作
+  const save = () => {
     updateKeyHints();
     try {
       localStorage.setItem(BINDINGS_KEY, JSON.stringify(bindings));
     } catch {}
   };
-  for (const [action, [, label]] of Object.entries(controls)) {
-    const row = createElement('label', '', { textContent: label });
-    const select = createElement('select');
-    for (const code of keyOptions)
-      select.append(createElement('option', '', { value: code, textContent: keyLabel(code) }));
-    select.value = bindings[action];
-    selects.set(action, select);
-    select.addEventListener('change', () => {
-      const other = Object.keys(bindings).find((key) => key !== action && bindings[key] === select.value);
-      if (other) bindings[other] = bindings[action];
-      bindings[action] = select.value;
-      refresh();
-    });
-    row.append(select);
-    settings.append(row);
+  const render = () => {
+    for (const [action, cap] of caps) {
+      const isWaiting = action === waiting;
+      cap.textContent = isWaiting ? 'キーを押す…' : keyLabel(bindings[action]);
+      cap.classList.toggle('is-waiting', isWaiting);
+      cap.classList.toggle('is-changed', bindings[action] !== DEFAULT_BINDINGS[action]);
+    }
+  };
+  const stopWaiting = () => {
+    waiting = null;
+    window.removeEventListener('keydown', onKey, true);
+    render();
+  };
+  // ダイアログの Esc（閉じる）より先に受け取る
+  function onKey(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape') return stopWaiting();
+    const key = bindableKey(e.code);
+    if (!key) {
+      showToast('このキーは割り当てられません（英数字・Ctrl・Shift・Alt・Space）');
+      return;
+    }
+    // ほかの操作に使っていたキーなら、入れ替える
+    const other = Object.keys(bindings).find((name) => name !== waiting && bindings[name] === key);
+    if (other) {
+      bindings[other] = bindings[waiting];
+      showToast(`「${controls[other][1]}」を ${keyLabel(bindings[other])} に入れ替えました`);
+    }
+    bindings[waiting] = key;
+    save();
+    stopWaiting();
   }
-  const reset = createElement('button', 'btn', { type: 'button', textContent: '初期設定に戻す' });
+  onDialogClose(stopWaiting);
+
+  const grouped = new Set(KEY_GROUPS.flatMap(([, actions]) => actions));
+  const rest = Object.keys(controls).filter((action) => !grouped.has(action));
+  for (const [title, actions] of [...KEY_GROUPS, ['その他', rest]]) {
+    if (!actions.length) continue;
+    settings.append(createElement('h4', 'key-group', { textContent: title }));
+    for (const action of actions) {
+      const row = createElement('div', 'settings-row');
+      const label = createElement('span', 'settings-label', { textContent: controls[action][1] });
+      const cap = createElement('button', 'key-bind', { type: 'button' });
+      cap.setAttribute('aria-label', controls[action][1] + 'のキーを変更');
+      cap.addEventListener('click', () => {
+        if (waiting === action) return stopWaiting();
+        if (!waiting) window.addEventListener('keydown', onKey, true);
+        waiting = action;
+        render();
+      });
+      caps.set(action, cap);
+      row.append(label, cap);
+      settings.append(row);
+    }
+  }
+  const reset = createElement('button', 'btn key-reset', { type: 'button', textContent: '初期設定に戻す' });
   reset.addEventListener('click', () => {
     bindings = { ...DEFAULT_BINDINGS };
-    refresh();
+    save();
+    stopWaiting();
   });
-  settings.append(reset);
+  settings.append(
+    createElement('p', 'settings-note', { textContent: 'キーを押してから、割り当てるキーを押します。Escで取り消し。' }),
+    reset
+  );
+  render();
   return settings;
 }
 
