@@ -8,14 +8,8 @@ import {
 import { VIEW, createElement } from '../core/util.js';
 import { renderer } from '../core/scene.js';
 import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';
-import {
-  gameKeyboardLocked,
-  helpCard,
-  isMovementKey,
-  requestLookLock,
-  toggleGameFullscreen,
-  toggleInventory
-} from './input.js';
+import { gameKeyboardLocked, helpCard, isMovementKey, requestLookLock, toggleGameFullscreen } from './input.js';
+import { toggleInventory } from './inventory.js';
 import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
 import { DEG, EMOTES, emoteState, playEmote } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';

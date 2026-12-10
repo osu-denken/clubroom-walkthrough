@@ -44,7 +44,7 @@ import {
 } from '../avatar/avatar-loader.js';
 import { applyRemoteRack, readEntranceOpen, applyRemoteEntrance } from '../player/movement.js';
 import { rackDoor, readFridgeOpen, setFridgeOpen } from '../../structure/room.js';
-import { readWhiteboard, applyWhiteboard } from '../player/input.js';
+import { readWhiteboard, applyWhiteboard } from '../player/whiteboard.js';
 import { StateSync } from './multiplayer-sync.js';
 import { readSharePreference, writeSharePreference, matchSharePreference } from './avatar-share-preference.js';
 import {

@@ -22,7 +22,7 @@ import './js/core/debug-log.js';
 import './js/core/debug.js';
 import './js/core/scene.js';
 import './js/player/camera.js';
-import { updateKeyHints } from './js/player/input.js';
+import { updateKeyHints } from './js/player/key-bindings.js';
 import './js/player/movement.js';
 import './js/avatar/pose.js';
 import './js/core/audio.js';

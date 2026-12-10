@@ -5,7 +5,7 @@ import { VIEW, createElement, showToast } from '../core/util.js';
 import { camera, playerGroup, renderer, scene } from '../core/scene.js';
 import { camYaw, renderRoom, viewMode } from './camera.js';
 import { hideInspect, setUiModal } from '../room/interact.js';
-import { updateKeyHints } from './input.js';
+import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
 import { monitorOpen, renderWithMonitorTexture } from '../room/monitor.js';
 

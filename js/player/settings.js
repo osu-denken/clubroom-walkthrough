@@ -3,7 +3,7 @@ import { faceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracking
 import { headLookEnabled, toggleHeadLook } from '../avatar/pose.js';
 import { masterVolume, playSfx, setMasterVolume } from '../core/audio.js';
 import { RENDER_QUALITIES, renderQuality, setRenderQuality } from '../core/scene.js';
-import { createElement } from '../core/util.js';
+import { createElement, showToast } from '../core/util.js';
 import { resetCollectibles } from '../room/interact.js';
 import { resetPcBuild } from '../room/pc-station.js';
 import {
@@ -14,20 +14,27 @@ import {
   toggleBrowOverlay,
   toggleFirstPersonHands
 } from './camera.js';
+import { closeDialog, onDialogClose, openDialog } from './dialog.js';
 import {
   TOUCH_UI_MODES,
-  buildKeySettings,
-  closeDialog,
-  confirmItemReset,
   invertLookY,
   lookSensitivity,
-  onDialogClose,
-  openDialog,
   setLookSensitivity,
   setTouchUiMode,
   toggleInvertLookY,
   touchUiMode
 } from './input.js';
+import { confirmItemReset } from './inventory.js';
+import {
+  DEFAULT_BINDINGS,
+  KEY_GROUPS,
+  bindableKey,
+  bindings,
+  controls,
+  keyLabel,
+  resetBindings,
+  setBinding
+} from './key-bindings.js';
 
 // ==========================================
 // 設定画面（アクションメニューの「設定」）。左のサイドバーで項目を選び、右に内容を出す
@@ -182,6 +189,75 @@ function buildSettingRow(item, refreshers) {
   }
   row.append(settingText(item), control);
   return row;
+}
+
+// 「キー設定」の内容。キーの枠を押してから、割り当てるキーを押す
+function buildKeySettings() {
+  const settings = document.createDocumentFragment();
+  const caps = new Map();
+  let waiting = null; // キーの入力を待っている操作
+  const render = () => {
+    for (const [action, cap] of caps) {
+      const isWaiting = action === waiting;
+      cap.textContent = isWaiting ? 'キーを押す…' : keyLabel(bindings[action]);
+      cap.setAttribute('aria-pressed', String(isWaiting));
+      // 初期設定から変えたキーは色を変える
+      cap.toggleAttribute('data-changed', bindings[action] !== DEFAULT_BINDINGS[action]);
+    }
+  };
+  const stopWaiting = () => {
+    waiting = null;
+    window.removeEventListener('keydown', onKey, true);
+    render();
+  };
+  // ダイアログの Esc（閉じる）より先に受け取る
+  function onKey(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape') return stopWaiting();
+    const key = bindableKey(e.code);
+    if (!key) {
+      showToast('このキーは割り当てられません（英数字・Ctrl・Shift・Alt・Space）');
+      return;
+    }
+    const swapped = setBinding(waiting, key);
+    if (swapped) showToast(`「${controls[swapped][1]}」を ${keyLabel(bindings[swapped])} に入れ替えました`);
+    stopWaiting();
+  }
+  onDialogClose(stopWaiting);
+
+  const grouped = new Set(KEY_GROUPS.flatMap(([, actions]) => actions));
+  const rest = Object.keys(controls).filter((action) => !grouped.has(action));
+  for (const [title, actions] of [...KEY_GROUPS, ['その他', rest]]) {
+    if (!actions.length) continue;
+    settings.append(createElement('h4', '', { textContent: title }));
+    for (const action of actions) {
+      const row = createElement('div');
+      const label = createElement('strong', '', { textContent: controls[action][1] });
+      const cap = createElement('button', 'key-bind', { type: 'button' });
+      cap.setAttribute('aria-label', controls[action][1] + 'のキーを変更');
+      cap.addEventListener('click', () => {
+        if (waiting === action) return stopWaiting();
+        if (!waiting) window.addEventListener('keydown', onKey, true);
+        waiting = action;
+        render();
+      });
+      caps.set(action, cap);
+      row.append(label, cap);
+      settings.append(row);
+    }
+  }
+  const reset = createElement('button', 'btn', { type: 'button', textContent: '初期設定に戻す' });
+  reset.addEventListener('click', () => {
+    resetBindings();
+    stopWaiting();
+  });
+  settings.append(
+    createElement('p', '', { textContent: 'キーを押してから、割り当てるキーを押します。Escで取り消し。' }),
+    reset
+  );
+  render();
+  return settings;
 }
 
 function buildDataSettings() {

@@ -11,7 +11,7 @@ import {
   cancelFurnitureCarry
 } from './furniture.js';
 import { adjacentRooms } from '../../structure/corridor.js';
-import { openWhiteboard } from '../player/input.js';
+import { openWhiteboard } from '../player/whiteboard.js';
 import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
 import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
