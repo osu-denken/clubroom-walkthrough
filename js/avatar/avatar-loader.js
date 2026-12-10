@@ -1,4 +1,3 @@
-import { readZipEntries, readUnityPackage } from '@metaroom/avatar/avatar-archive.js';
 // アバターの読み込み（VRM / GLB / FBX / MMD / ZIP / UnityPackage）と、表示中のアバターの状態。
 // 状態は export let で公開し、書き換えはこのモジュール内だけで行う
 import * as THREE from 'three';
@@ -26,7 +25,11 @@ import {
   trackPendingLoads,
   waitForTextures
 } from '@metaroom/avatar/avatar-textures.js';
+import { createAvatarSession } from 'metaroom/avatar/avatar-session.js';
+import { bindFileDrop, bindFileInputs } from 'metaroom/ui/file-drop.js';
+import { extractAvatarFiles } from '@metaroom/avatar/avatar-files.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
+import { createLoadingPanel, createStopwatch as createStopwatchBase, nextFrame } from 'metaroom/ui/loading-panel.js';
 import {
   applyBlendShapeDefaults,
   pruneMorphTargets,
@@ -214,93 +217,16 @@ const textures = createAvatarTextures({
   onError: (url) => debugLog('textureError', { url: url.slice(0, 60) })
 });
 
-// ==========================================
-// 読み込んだアバターの保管（PWA は期限なし、通常ブラウザは最長24時間）
-// ファイル本体は IndexedDB に置き、ブラウザ終了で消えるセッション Cookie を目印にする。
-// 起動時に Cookie がなければブラウザが再起動されたとみなし、保管分を削除する
-// ==========================================
-const AVATAR_DB = 'clubroom-walkthrough';
-const AVATAR_STORE = 'avatar';
-const AVATAR_COOKIE = 'clubroom_avatar_session';
-const AVATAR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-let avatarSessionQueue = Promise.resolve();
-function openAvatarDb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(AVATAR_DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(AVATAR_STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function avatarDbRun(mode, fn) {
-  const db = await openAvatarDb();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(AVATAR_STORE, mode);
-      const req = fn(tx.objectStore(AVATAR_STORE));
-      tx.oncomplete = () => resolve(req ? req.result : undefined);
-      tx.onerror = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const avatarStorageKey = () => (isStandalone() ? 'pwa-current' : 'current');
-const hasSessionCookie = () => document.cookie.split('; ').some((c) => c.startsWith(AVATAR_COOKIE + '='));
-function serializeAvatarPartSettings() {
-  return avatarParts.map(({ key, target }) => ({ key, visible: target.visible }));
-}
-function enqueueAvatarSessionWrite(write) {
-  avatarSessionQueue = avatarSessionQueue.catch(() => {}).then(write);
-  return avatarSessionQueue;
-}
-async function saveAvatarSession(fileEntries) {
-  // 同じ名前・サイズ・GUID のファイルは1つにまとめる
-  const seen = new Set();
-  const entries = fileEntries
-    .filter((f) => {
-      const key = `${f.name}:${f.blob.size}:${f.guid}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .map((f) => ({ path: f.path, name: f.name, guid: f.guid, blob: f.blob }));
-  const parts = serializeAvatarPartSettings();
-  // Expires を付けないセッション Cookie（ブラウザを閉じると消える）
-  if (!isStandalone()) document.cookie = `${AVATAR_COOKIE}=1; path=/; SameSite=Lax`;
-  await enqueueAvatarSessionWrite(() =>
-    avatarDbRun('readwrite', (st) => st.put({ savedAt: Date.now(), entries, parts }, avatarStorageKey()))
-  );
-}
-function persistAvatarPartSettings() {
-  if (!window.indexedDB || (!isStandalone() && !hasSessionCookie())) return Promise.resolve();
-  const parts = serializeAvatarPartSettings();
-  return enqueueAvatarSessionWrite(async () => {
-    const saved = await avatarDbRun('readonly', (st) => st.get(avatarStorageKey()));
-    if (!saved) return;
-    await avatarDbRun('readwrite', (st) => st.put({ ...saved, parts }, avatarStorageKey()));
-  });
-}
-function clearAvatarSession() {
-  if (!isStandalone()) document.cookie = `${AVATAR_COOKIE}=; path=/; max-age=0`;
-  const key = avatarStorageKey();
-  enqueueAvatarSessionWrite(() => avatarDbRun('readwrite', (st) => st.delete(key))).catch(() => {});
-}
+// 読み込んだアバターの保管。保存先の名前は、以前の版で保存したアバターを引き継ぐため変えない
+const avatarSession = createAvatarSession({ dbName: 'clubroom-walkthrough', cookieName: 'clubroom_avatar_session' });
+const serializeAvatarPartSettings = () => avatarParts.map(({ key, target }) => ({ key, visible: target.visible }));
+const persistAvatarPartSettings = () => avatarSession.saveParts(serializeAvatarPartSettings());
+const clearAvatarSession = () => avatarSession.clear();
 export async function restoreAvatarSession() {
   try {
-    if (!window.indexedDB) return;
-    if (!isStandalone() && !hasSessionCookie()) {
-      await avatarDbRun('readwrite', (st) => st.delete(avatarStorageKey()));
-      return;
-    }
-    const saved = await avatarDbRun('readonly', (st) => st.get(avatarStorageKey()));
-    if (!saved || !saved.entries || (!isStandalone() && Date.now() - saved.savedAt > AVATAR_MAX_AGE_MS)) {
-      clearAvatarSession();
-      return;
-    }
-    if (isLoadingAvatar) return;
-    pendingAvatarPartSettings = Array.isArray(saved.parts) ? saved.parts : [];
+    const saved = await avatarSession.load();
+    if (!saved || isLoadingAvatar) return;
+    pendingAvatarPartSettings = saved.parts;
     isLoadingAvatar = true;
     loadingUI.show();
     loadingUI.set('images', 0, '前回のアバターを復元しています');
@@ -317,93 +243,19 @@ export async function restoreAvatarSession() {
   }
 }
 
-// ==========================================
-// 読み込み進捗の表示（重い処理の合間に描画を挟み、固まって見えないようにする）
-// ==========================================
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-
-// デバッグ表示用のストップウォッチ。lap() で直前からの経過時間を区間名つきで記録し、
-// end() でまとめてデバッグログに出す（?debug のときだけ表示される）
-function createStopwatch(label) {
-  const start = performance.now();
-  let last = start;
-  const laps = {};
-  return {
-    lap(name) {
-      const now = performance.now();
-      laps[name] = (laps[name] || 0) + Math.round(now - last);
-      last = now;
-    },
-    end(extra = {}) {
-      debugLog('timing', { [label]: { ...laps, 合計: Math.round(performance.now() - start), ...extra } });
-    }
-  };
-}
-const loadingUI = (() => {
-  // 見た目は style.css の .loading-* で定義する
-  const div = (className) => Object.assign(document.createElement('div'), { className });
-  const el = div('loading-panel center-x');
-  const label = div('');
-  const detail = div('loading-detail');
-  const track = div('loading-track');
-  const bar = div('loading-bar');
-  // 処理中であることを示す流れる帯。transform のアニメーションはメインスレッドが
-  // 解析で止まっている間も動き続けるため、固まっていないことが分かる
-  const shimmer = div('loading-shimmer');
-  shimmer.animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(250%)' }], {
-    duration: 1100,
-    iterations: Infinity
-  });
-  track.append(bar, shimmer);
-  el.append(label, detail, track);
-  document.body.appendChild(el);
-  // 工程ごとの全体に占める割合
-  const STAGES = { extract: [0, 0.3], images: [0.3, 0.6], parse: [0.6, 0.8], setup: [0.8, 0.9], upload: [0.9, 1] };
-  const NAMES = {
+const createStopwatch = (label) => createStopwatchBase(label, (data) => debugLog('timing', data));
+const loadingUI = createLoadingPanel({
+  stages: { extract: [0, 0.3], images: [0.3, 0.6], parse: [0.6, 0.8], setup: [0.8, 0.9], upload: [0.9, 1] },
+  names: {
     extract: 'ファイルを展開しています',
     images: 'テクスチャを準備しています',
     parse: 'モデルを解析しています',
     setup: 'マテリアルとボーンを設定しています',
     upload: 'GPU へ転送しています'
-  };
-  // 工程ごとの所要時間（ミリ秒）。読み込みが終わったらデバッグログに出す
-  let timings = {};
-  let currentStage = null;
-  let stageStart = 0;
-  const finishStage = () => {
-    if (currentStage) timings[currentStage] = (timings[currentStage] || 0) + Math.round(performance.now() - stageStart);
-  };
-  return {
-    show() {
-      el.style.display = 'block';
-      bar.style.width = '0';
-      timings = {};
-      currentStage = null;
-    },
-    hide() {
-      el.style.display = 'none';
-      finishStage();
-      currentStage = null;
-      debugLog('timing', { ...timings, total: Object.values(timings).reduce((x, y) => x + y, 0) });
-    },
-    set(stage, ratio = 0, text = '') {
-      if (stage !== currentStage) {
-        finishStage();
-        currentStage = stage;
-        stageStart = performance.now();
-      }
-      const [a, b] = STAGES[stage];
-      label.textContent = `${NAMES[stage]}（${Math.round((a + (b - a) * Math.min(1, ratio)) * 100)}%）`;
-      detail.textContent = text;
-      bar.style.width = `${(a + (b - a) * Math.min(1, ratio)) * 100}%`;
-    }
-  };
-})();
+  },
+  log: (data) => debugLog('timing', data)
+});
 let isLoadingAvatar = false;
-
-// アバター表示に使うファイル（モデル・材質・画像）
-// .prefab・.anim・FBX の .meta は、Unity 側のシェイプキーの既定値（表情パーツの表示・非表示）を読むために使う
-const RELEVANT_FILE_RE = /\.(vrm|glb|gltf|bin|pmx|pmd|fbx|mat|png|jpe?g|bmp|webp|tga|sph|spa|prefab|anim|fbx\.meta)$/i;
 
 // UnityPackage (tar.gz) 展開
 // data は ArrayBuffer か Uint8Array（ZIP 内の .unitypackage はコピーせずにそのまま受け取る）
@@ -559,58 +411,12 @@ async function handleAvatarFiles(fileList) {
   }
 }
 
-// ZIP からアバターに使うファイル（モデル・材質・画像・.unitypackage）だけを取り出す。
-// fflate の非同期版はワーカーで並列に解凍するため、JSZip より速く、画面も固まらない
-
 async function loadAvatarFiles(files) {
-  const fileEntries = [];
-  for (let fi = 0; fi < files.length; fi++) {
-    const f = files[fi];
-    const lower = f.name.toLowerCase();
-    const progress = (done, total, name = f.name) =>
-      loadingUI.set(
-        'extract',
-        (fi + (total ? done / total : 0)) / files.length,
-        name + ' (' + (done / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MiB)'
-      );
-    const readPackage = (blob, name) =>
-      readUnityPackage(
-        blob,
-        (path) => RELEVANT_FILE_RE.test(path),
-        window.fflate,
-        (done, total) => progress(done, total, name)
-      );
-    progress(0, f.size);
-    if (lower.endsWith('.zip')) {
-      await readZipEntries(
-        f,
-        (name) => !name.endsWith('/') && (/\.unitypackage$/i.test(name) || RELEVANT_FILE_RE.test(name)),
-        async (relPath, blob) => {
-          const path = relPath.replace(/\\/g, '/'),
-            name = path.split('/').pop();
-          if (/\.unitypackage$/i.test(name)) {
-            fileEntries.push(...(await readPackage(blob, name)));
-          } else {
-            fileEntries.push({ path, name, guid: '', blob });
-          }
-        },
-        window.fflate,
-        (index, count, name, done, total) => {
-          loadingUI.set(
-            'extract',
-            (fi + (index + (total && index < count ? done / total : 0)) / Math.max(1, count)) / files.length,
-            name + ' (' + (done / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MiB)'
-          );
-        }
-      );
-    } else if (lower.endsWith('.unitypackage')) {
-      fileEntries.push(...(await readPackage(f, f.name)));
-    } else if (RELEVANT_FILE_RE.test(f.name)) {
-      const p = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
-      fileEntries.push({ path: p, name: f.name, guid: '', blob: f });
-    }
-  }
-  await loadAvatarEntries(fileEntries);
+  const entries = await extractAvatarFiles(files, {
+    fflate: window.fflate,
+    onProgress: (ratio, text) => loadingUI.set('extract', ratio, text)
+  });
+  await loadAvatarEntries(entries);
 }
 
 // 展開済みのファイル一覧からアバターを組み立てる（保管したアバターの復元でも使う）
@@ -857,41 +663,14 @@ async function loadAvatarEntries(fileEntries, restoring = false) {
   if (mountCount !== mountBefore) avatarSources.set(currentAvatarRoot, { entries: fileEntries });
   // 表示できたアバターだけを保管する（復元時は保管済みのため不要）
   if (!restoring && mountCount !== mountBefore) {
-    saveAvatarSession(fileEntries).catch((e) => console.warn('アバターの保管に失敗しました', e));
+    avatarSession
+      .save(fileEntries, serializeAvatarPartSettings())
+      .catch((e) => console.warn('アバターの保管に失敗しました', e));
   }
 }
 
-document.getElementById('avatar-file-input').addEventListener('change', (e) => {
-  handleAvatarFiles(e.target.files);
-  e.target.value = '';
-});
-document.getElementById('avatar-folder-input').addEventListener('change', (e) => {
-  handleAvatarFiles(e.target.files);
-  e.target.value = '';
-});
-
-// ドラッグ＆ドロップ
-const dropOverlay = document.getElementById('drop-overlay');
-let dragCounter = 0;
-window.addEventListener('dragenter', (e) => {
-  e.preventDefault();
-  dragCounter++;
-  dropOverlay.classList.remove('hidden');
-});
-window.addEventListener('dragleave', (e) => {
-  e.preventDefault();
-  dragCounter--;
-  if (dragCounter <= 0) {
-    dragCounter = 0;
-    dropOverlay.classList.add('hidden');
-  }
-});
-window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dragCounter = 0;
-  dropOverlay.classList.add('hidden');
-  if (e.dataTransfer && e.dataTransfer.files) {
-    handleAvatarFiles(e.dataTransfer.files);
-  }
-});
+bindFileInputs(
+  [document.getElementById('avatar-file-input'), document.getElementById('avatar-folder-input')],
+  handleAvatarFiles
+);
+bindFileDrop({ overlay: document.getElementById('drop-overlay'), onFiles: handleAvatarFiles });
