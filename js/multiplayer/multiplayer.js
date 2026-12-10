@@ -25,7 +25,7 @@ import {
 } from '../room/interact.js';
 import { pcBuild } from '../room/pc-station.js';
 import { sitState, setSeatOccupiedCheck } from '../player/sitting.js';
-import { crouchBlend, deepCrouchBlend, proneBlend, jumpTuck } from '../player/movement.js';
+import { movementState, jumpTuck } from '../player/movement.js';
 import {
   walkBlend,
   runBlend,
@@ -80,11 +80,7 @@ import {
 import { AvatarController } from '../avatar/avatar-controller.js';
 import { createSharedVrmRig, readSharedPoseRig } from '@metaroom/avatar/avatar-rig.js';
 import * as THREE from 'three';
-import {
-  scene,
-  camera,
-  playerGroup,
-} from '../core/scene.js';
+import { scene, camera, playerGroup } from '../core/scene.js';
 
 let sharedDisplay = null;
 let peer,
@@ -1177,9 +1173,15 @@ export function updateMultiplayer(dt) {
   elapsed = 0;
   if (!peer?.open) return;
   const { x, y, z } = playerGroup.position;
-  const pose = [sitState.blend, crouchBlend, deepCrouchBlend, proneBlend, walkBlend, runBlend, sprintBlend].map((v) =>
-    Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0
-  );
+  const pose = [
+    sitState.blend,
+    movementState.crouchBlend,
+    movementState.deepCrouchBlend,
+    movementState.proneBlend,
+    walkBlend,
+    runBlend,
+    sprintBlend
+  ].map((v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0));
   pose.push(Number.isFinite(walkCycle) ? walkCycle % (2 * Math.PI) : 0);
   const state = {
     type: 'state',

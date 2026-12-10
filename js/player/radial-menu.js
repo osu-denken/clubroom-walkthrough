@@ -12,7 +12,7 @@ import { renderer } from '../core/scene.js';
 import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';
 import { gameKeyboardLocked, helpCard, isMovementKey, requestLookLock, toggleGameFullscreen } from './input.js';
 import { toggleInventory } from './inventory.js';
-import { SPEED_LEVELS, setSpeedLevel, speedLevel } from './movement.js';
+import { movementState, SPEED_LEVELS, setSpeedLevel } from './movement.js';
 import { DEG, emoteRegistry, emoteState, playEmote } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
 import { canEditNearbyFurniture, editNearbyFurniture, uiModal } from '../room/interact.js';
@@ -102,7 +102,7 @@ function speedItems() {
   return SPEED_LEVELS.map((level, i) => ({
     label: level.label,
     icon: SPEED_ICONS[i],
-    active: speedLevel === i,
+    active: movementState.speedLevel === i,
     run: () => setSpeedLevel(i)
   }));
 }

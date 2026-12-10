@@ -2,7 +2,7 @@ import { loadPref, savePref } from 'metaroom/prefs.js';
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../../structure/layout.js';
-import { isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance, proneBlend } from './movement.js';
+import { movementState, isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance } from './movement.js';
 import { currentHipY } from './sitting.js';
 import {
   firstPersonActionFocus,
@@ -284,7 +284,7 @@ export function updateCamera(dt) {
   if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST && !monitorOpen;
   // しゃがんで腰を落とした分だけ、目の高さも下げる
   const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y - proneFloorLift) : 0;
-  const proneAmt = THREE.MathUtils.smoothstep(proneBlend, 0, 1);
+  const proneAmt = THREE.MathUtils.smoothstep(movementState.proneBlend, 0, 1);
   const eyeY = THREE.MathUtils.lerp(avatarHeight * 0.9 + crouchDrop, 0.26, proneAmt) + proneFloorLift;
   const headForward = viewMode === VIEW.FIRST ? (avatarHeight * 0.9 - currentHipY()) * proneAmt : 0;
   // 写真モードでは 設定したキーで上下にカメラを動かせる（床から天井の手前まで）

@@ -15,7 +15,7 @@ import { playSfx } from '../core/audio.js';
 import { addLang } from '../core/i18n.js';
 import { host } from '../core/plugin-host.js';
 import { distToPlayer, playerGroup } from '../core/scene.js';
-import { crouchBlend, getAdjacentRoomNumber, isInCorridor, isInEmptyRoom, isProne, jump } from '../player/movement.js';
+import { movementState, getAdjacentRoomNumber, isInCorridor, isInEmptyRoom, isProne, jump } from '../player/movement.js';
 import { sitState } from '../player/sitting.js';
 import { isFurnitureIdCarried } from './furniture.js';
 
@@ -36,7 +36,7 @@ host.use(
     doors: fridgeDoors,
     target: fridgeTarget,
     canUse: () => !sitState.active && !jump.active && playerGroup.position.y <= 0,
-    part: () => (crouchBlend > 0.45 ? 'lower' : 'upper'),
+    part: () => (movementState.crouchBlend > 0.45 ? 'lower' : 'upper'),
     playSfx,
     sharedKey: 'room.8.fridge'
   })

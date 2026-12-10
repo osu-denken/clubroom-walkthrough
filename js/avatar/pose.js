@@ -8,7 +8,7 @@ import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, rigged
 import { VIEW, showToast, wrapAngle } from '../core/util.js';
 import { camera, playerGroup, scene } from '../core/scene.js';
 import { camPitch, camYaw, viewMode } from '../player/camera.js';
-import { crouchBlend, deepCrouchBlend, jumpTuck, proneBlend } from '../player/movement.js';
+import { movementState, jumpTuck } from '../player/movement.js';
 import { playFootstep } from '../core/audio.js';
 import { currentHipY, sitState } from '../player/sitting.js';
 import { inspecting } from '../room/interact.js';
@@ -107,9 +107,9 @@ export function getLocalPoseContext() {
     actor: playerGroup,
     rig: riggedBones || (!currentVrm ? defaultAvatarParts : null),
     emote: emoteState,
-    crouch: crouchBlend,
-    deep: deepCrouchBlend,
-    prone: proneBlend,
+    crouch: movementState.crouchBlend,
+    deep: movementState.deepCrouchBlend,
+    prone: movementState.proneBlend,
     tuck: jumpTuck(),
     floor: !!sitState.seat?.floor,
     hipY: currentHipY(),
@@ -283,7 +283,7 @@ function getFloorSamples(root) {
 
 export function keepProneAboveFloor() {
   proneFloorLift = 0;
-  if (!proneBlend || !currentAvatarRoot) return;
+  if (!movementState.proneBlend || !currentAvatarRoot) return;
 
   // スキンと VRM のボーンが今の姿勢を反映したあとで、床に近い点を測る
   playerGroup.updateMatrixWorld(true);
@@ -463,7 +463,7 @@ export function updateEmote(dt) {
   emoteState.t += dt;
   const { duration, face, blendTime = 0.25 } = emoteState.def;
   // face があれば、その位置の方へ体を向ける（座っているときと、歩いているときは向かない）
-  if (face && !sitState.active && proneBlend === 0 && walkBlend < 0.1) {
+  if (face && !sitState.active && movementState.proneBlend === 0 && walkBlend < 0.1) {
     const yaw = Math.atan2(face.x - playerGroup.position.x, face.z - playerGroup.position.z);
     playerGroup.rotation.y += wrapAngle(yaw - playerGroup.rotation.y) * Math.min(1, dt * 10);
   }
@@ -705,7 +705,7 @@ export function getLocalHeadLookTarget() {
   // 1人称ではカメラが頭の位置にあるため動かさない。座る・エモート中も体の向きに合わせる
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）。なければカメラの方を見る
   const target =
-    viewMode === VIEW.FIRST || proneBlend > 0
+    viewMode === VIEW.FIRST || movementState.proneBlend > 0
       ? null
       : inspecting
         ? headTmp.target.set(inspecting.x, INSPECT_LOOK_Y, inspecting.wz)
@@ -714,7 +714,8 @@ export function getLocalHeadLookTarget() {
           : null;
   let yaw = 0;
   let pitch = 0;
-  const useTrackedPose = trackedHeadPose && viewMode !== VIEW.FIRST && proneBlend <= 0 && !inspecting && !emoteState.id;
+  const useTrackedPose =
+    trackedHeadPose && viewMode !== VIEW.FIRST && movementState.proneBlend <= 0 && !inspecting && !emoteState.id;
   if (useTrackedPose) {
     yaw = THREE.MathUtils.clamp(trackedHeadPose.yaw, -HEAD_YAW_MAX, HEAD_YAW_MAX);
     pitch = THREE.MathUtils.clamp(trackedHeadPose.pitch, -HEAD_PITCH_UP, HEAD_PITCH_DOWN);
@@ -779,7 +780,7 @@ export function advanceGait(dt, speed) {
 // 代わりに視線（カメラの向き）から求める。Webカメラで追跡しているときは顔の向きを優先する
 export function getHeadLookState() {
   if (viewMode !== VIEW.FIRST) return { yaw: headLook.yaw, pitch: headLook.pitch };
-  if (!riggedBones?.head || proneBlend > 0) return { yaw: 0, pitch: 0 };
+  if (!riggedBones?.head || movementState.proneBlend > 0) return { yaw: 0, pitch: 0 };
   const yaw = trackedHeadPose ? trackedHeadPose.yaw : headLookEnabled ? wrapAngle(camYaw - playerGroup.rotation.y) : 0;
   const pitch = trackedHeadPose ? trackedHeadPose.pitch : headLookEnabled ? camPitch : 0;
   return {
@@ -861,7 +862,7 @@ export function pickupEmote(params = {}) {
         actor = context?.actor || playerGroup;
       if (position && !context && viewMode === VIEW.FIRST)
         return { rightTarget: foregroundHandTarget(target, 'right').lerp(position, 1 - pull), rightPalm };
-      if (position && (context ? context.prone > 0.01 : proneBlend > 0.01)) {
+      if (position && (context ? context.prone > 0.01 : movementState.proneBlend > 0.01)) {
         if (!rig?.rightHand) return { rightTarget: position, rightPalm };
         return { rightTarget: rig.rightHand.getWorldPosition(target).lerp(position, 1 - pull), rightPalm };
       }
