@@ -15,7 +15,11 @@ const LOCAL_PACKAGES = { metaroom: 'metaroom', '@metaroom/avatar': 'metaroom-ava
 const localAliases = Object.entries(LOCAL_PACKAGES)
   .map(([name, repo]) => [name, fileURLToPath(new URL(`../${repo}/src/`, import.meta.url))])
   .filter(([, dir]) => existsSync(dir))
-  .map(([name, dir]) => ({ find: new RegExp(`^${name}/(.*)$`), replacement: dir + '$1' }));
+  .flatMap(([name, dir]) => [
+    // metaroom/plugins/<id> は package.json の exports と同じく <id>/index.js を指す
+    { find: new RegExp(`^${name}/plugins/([^/]+)$`), replacement: dir + 'plugins/$1/index.js' },
+    { find: new RegExp(`^${name}/(.*)$`), replacement: dir + '$1' }
+  ]);
 
 export default defineConfig({
   base: './',

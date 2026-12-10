@@ -57,7 +57,7 @@ import {
   validateChat
 } from 'metaroom/plugins/chat/chat-text.js';
 import { showChatMessage } from '../core/chat-overlay.js';
-import { removeChatBubble, showChatBubble } from '../core/chat-bubbles.js';
+import { removeChatBubble, showChatBubble } from '../core/chat-overlay.js';
 import { avatarHeight } from '../avatar/avatar-loader.js';
 import {
   currentAvatarRoot,
