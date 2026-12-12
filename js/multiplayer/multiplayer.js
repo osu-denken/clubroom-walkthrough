@@ -93,7 +93,13 @@ pluginHost.use(
     isSharedEmote,
     // 家具を持つ姿勢などを反映するため、部室の AvatarController を使う
     createController: (ref) =>
-      new AvatarController({ root: ref.root, actor: ref.actor || ref.root, rig: ref.rig, height: ref.height, humanoid: ref.humanoid }),
+      new AvatarController({
+        root: ref.root,
+        actor: ref.actor || ref.root,
+        rig: ref.rig,
+        height: ref.height,
+        humanoid: ref.humanoid
+      }),
     playFootstep,
     chat: { show: showChatMessage, bubble: showChatBubble, removeBubble: removeChatBubble },
     ui: {

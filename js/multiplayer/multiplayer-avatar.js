@@ -1,8 +1,5 @@
 // アバターの共有（@metaroom/avatar の avatar-share.js）に、表示中のアバターの情報を渡す
-import {
-  borrowLocalAvatar as borrow,
-  encodeAvatar as encode
-} from '@metaroom/avatar/avatar-share.js';
+import { borrowLocalAvatar as borrow, encodeAvatar as encode } from '@metaroom/avatar/avatar-share.js';
 import { annotateSharedVrm, avatarPartTargets, clothVariantTargets } from '../avatar/avatar-loader.js';
 
 export {

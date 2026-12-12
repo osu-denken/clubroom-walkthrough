@@ -20,6 +20,8 @@ import { host } from '../../js/core/plugin-host.js';
 import furniture from '../../plugins/furniture/index.js';
 import inspect from '../../plugins/inspect/index.js';
 import room8 from './index.js';
+import corridor from '../corridor/index.js';
+import { corridorGroup } from '../corridor/structure.js';
 import { monitorScreens } from '../../plugins/furniture/types.js';
 export { monitorScreens };
 export { whiteboardTex } from '../../plugins/furniture/textures.js';
@@ -328,6 +330,8 @@ function mergeStaticMeshes(container, skip) {
 host.use(furniture());
 host.use(inspect());
 objects.loadRoom(room8);
+// 廊下の物は廊下のグループに置く（廊下ごと表示を切り替えるため）
+objects.loadRoom(corridor, { parent: corridorGroup });
 const placed = (id) => objects.get(id);
 export const rackDoor = placed('server-rack').userData.door;
 export const rackHandle = placed('server-rack').userData.handle;

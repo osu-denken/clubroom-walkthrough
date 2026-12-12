@@ -2,7 +2,7 @@ import { createMovement } from 'metaroom';
 import * as THREE from 'three';
 import portal from 'metaroom/plugins/portal';
 import doors, { lang as doorsLang } from '../../plugins/doors/index.js';
-import { adjacentRooms } from '../../rooms/corridor/structure.js';
+import { adjacentRooms } from '../../rooms/common/adjacent-rooms.js';
 import {
   corrNorthZ,
   corrSouthZ,

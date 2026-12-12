@@ -3,7 +3,10 @@
 import { createAvatarLoader } from 'metaroom/avatar/avatar-loader.js';
 import { bindFileDrop, bindFileInputs } from 'metaroom/ui/file-drop.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
-import { setAutoBlinkEnabled, toggleAutoBlink as toggleAutoBlinkState } from '@metaroom/avatar/avatar-expression-state.js';
+import {
+  setAutoBlinkEnabled,
+  toggleAutoBlink as toggleAutoBlinkState
+} from '@metaroom/avatar/avatar-expression-state.js';
 import { t } from '../core/i18n.js';
 
 export { setupNaturalPoseAndBones } from '@metaroom/avatar/avatar-bones.js';
@@ -72,8 +75,9 @@ export function initAvatarLoader({ scene, camera, renderer, playerGroup, debugLo
 
 btnResetAvatar.addEventListener('click', () => loader.reset());
 btnCycleClothTex.addEventListener('click', () => loader.cycleClothTexture());
-bindFileInputs([document.getElementById('avatar-file-input'), document.getElementById('avatar-folder-input')], (files) =>
-  loader.loadFiles(files)
+bindFileInputs(
+  [document.getElementById('avatar-file-input'), document.getElementById('avatar-folder-input')],
+  (files) => loader.loadFiles(files)
 );
 bindFileDrop({ overlay: document.getElementById('drop-overlay'), onFiles: (files) => loader.loadFiles(files) });
 

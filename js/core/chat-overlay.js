@@ -8,8 +8,8 @@ import { pluginConfig } from './plugin-config.js';
 addLang(lang);
 host.use(
   chat({
-  config: pluginConfig('chat'),
-  t,
+    config: pluginConfig('chat'),
+    t,
     toolbar: document.querySelector('.toolbar')
   })
 );

@@ -3,9 +3,12 @@ import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
-import { corridorGroup, adjacentRooms } from './rooms/corridor/structure.js';
+import { corridorGroup } from './rooms/corridor/structure.js';
+import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
 import * as roomModule from './rooms/room8/structure.js';
 import * as corridorModule from './rooms/corridor/structure.js';
+import * as room7Module from './rooms/room7/structure.js';
+import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './js/core/chat-overlay.js';
 import './js/room/room-plugins.js';
@@ -158,7 +161,7 @@ for (const group of staticGroups) {
 }
 // 什器のメッシュを同じマテリアルごとにまとめ、描画呼び出しを減らす（?nobatch で無効にできる）
 if (!new URLSearchParams(location.search).has('nobatch')) {
-  mergeStaticMeshes(staticGroups, collectReferencedObjects([roomModule, corridorModule]));
+  mergeStaticMeshes(staticGroups, collectReferencedObjects([roomModule, corridorModule, room7Module, room9Module]));
 }
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る

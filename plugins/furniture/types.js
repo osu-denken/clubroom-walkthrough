@@ -340,7 +340,36 @@ function bookshelf() {
   return g;
 }
 
+// 廊下の壁の部屋の名札。params: { number, name }
+function roomPlate({ number, name }) {
+  const tex = makeCanvasTexture(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(6, 6, w - 12, 48);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('部室 ' + number, w / 2, 38);
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(12, 62, w - 24, 52);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(name, w / 2, 96);
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE.MeshBasicMaterial({ map: tex }));
+}
+
+// 壁に付いた閉じた扉（開け閉めしない）
+function wallDoor() {
+  const g = new THREE.Group();
+  addBox(1.42, 2.1, 0.04, 0xe2e8f0, 0, 1.05, 0, g);
+  return g;
+}
+
 export const FURNITURE_TYPES = {
+  'room-plate': { create: roomPlate },
+  'wall-door': { create: wallDoor },
   drawers: { create: drawers },
   'blue-container': {
     create: blueContainer,

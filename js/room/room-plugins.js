@@ -1,7 +1,7 @@
 import fan, { lang as fanLang } from '../../plugins/fan/index.js';
 import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
 import lights, { lang as lightsLang } from '../../plugins/lights/index.js';
-import { adjacentRooms } from '../../rooms/corridor/structure.js';
+import { adjacentRooms } from '../../rooms/common/adjacent-rooms.js';
 import {
   fanRotor,
   fridgeDoors,
@@ -15,7 +15,14 @@ import { playSfx } from '../core/audio.js';
 import { addLang } from '../core/i18n.js';
 import { host } from '../core/plugin-host.js';
 import { distToPlayer, playerGroup } from '../core/scene.js';
-import { movementState, getAdjacentRoomNumber, isInCorridor, isInEmptyRoom, isProne, jump } from '../player/movement.js';
+import {
+  movementState,
+  getAdjacentRoomNumber,
+  isInCorridor,
+  isInEmptyRoom,
+  isProne,
+  jump
+} from '../player/movement.js';
 import { sitState } from '../player/sitting.js';
 import { isFurnitureIdCarried } from './furniture.js';
 

@@ -12,7 +12,8 @@ import {
   firstPersonHands,
   proneFloorLift
 } from '../avatar/pose.js';
-import { corridorSurfaces, adjacentRooms } from '../../rooms/corridor/structure.js';
+import { corridorSurfaces } from '../../rooms/corridor/structure.js';
+import { adjacentRooms } from '../../rooms/common/adjacent-rooms.js';
 import {
   roomSurfaces,
   entranceGroup,

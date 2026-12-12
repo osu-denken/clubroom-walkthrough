@@ -17,7 +17,10 @@ const loaded = Promise.all([
 ]).then(([multiplayer, sitting, scene, movement, interaction, photo]) =>
   Object.assign(mods, { multiplayer, sitting, scene, movement, interaction, photo })
 );
-const ready = (fn) => (...args) => loaded.then(() => fn(...args));
+const ready =
+  (fn) =>
+  (...args) =>
+    loaded.then(() => fn(...args));
 
 addLang(lang);
 pluginHost.use(
@@ -68,14 +71,21 @@ export const furniture = pluginHost.plugins.get('object-move');
 
 // 持ち運んでいる家具をマルチプレイで送り、ほかの参加者が持っている家具を表示する
 pluginHost.hooks.filter('multiplayer:action', (action) => ({ ...action, carry: furniture.getCarry() }));
-pluginHost.hooks.filter('multiplayer:receive-action', (action, raw) => ({ ...action, carry: furniture.validateCarry(raw.carry) }));
+pluginHost.hooks.filter('multiplayer:receive-action', (action, raw) => ({
+  ...action,
+  carry: furniture.validateCarry(raw.carry)
+}));
 pluginHost.hooks.on('multiplayer:remotes', (remotes, dt) => {
   const carried = [];
   const now = performance.now();
   for (const remote of remotes) {
     const carry = remote.action?.carry;
     // 送り主がその家具のロックを持っている間だけ表示する
-    if (!carry || now - remote.actionAt > 1500 || mods.multiplayer?.sharedLocks.owner('furniture.' + carry.id) !== remote.id) {
+    if (
+      !carry ||
+      now - remote.actionAt > 1500 ||
+      mods.multiplayer?.sharedLocks.owner('furniture.' + carry.id) !== remote.id
+    ) {
       remote.overrides.carry = null;
       continue;
     }

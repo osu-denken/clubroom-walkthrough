@@ -16,7 +16,9 @@ export class AvatarController extends BaseController {
       resolveEmote: resolveSharedEmote,
       // 家具を持つ姿勢などの部室の状態を反映するため、pose.js の applyBodyPose を使う
       applyPose: applyBodyPose,
-      local: local ? { context: getLocalPoseContext, lookTarget: getLocalHeadLookTarget, look: getLocalHeadLookState() } : null
+      local: local
+        ? { context: getLocalPoseContext, lookTarget: getLocalHeadLookTarget, look: getLocalHeadLookState() }
+        : null
     });
   }
 }

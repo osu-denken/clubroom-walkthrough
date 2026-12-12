@@ -122,6 +122,7 @@ npm run preview  # ビルドした dist/ を配信する
 部室に置く物と隠しアイテムは、`rooms/room8/` のJSONファイルで定義する。座標は部屋のローカル座標（メートル）で指定する。
 
 - `rooms/room8/objects.json`: 置いた物。`type` は物の種類（`office-chair`・`pipe-chair`、見た目のない目印の `marker` など）、`position` は `[x, z]`、`rotation` は向き（度）を表す。座席（`seat`）・持ち運び（`movable`）・調べられる物（`inspect`）などの性質を付ける。`inspect` の `title` と `text` は説明カードに表示する。`command` を付けると、説明の代わりにその操作を実行する。
+- `rooms/corridor/objects.json`: 廊下の壁の名札と扉。
 - `rooms/room8/items.json`: 隠しアイテム。`id` は収集状況の保存に使用するため、追加後は変更しない。`y` は置く高さ、`size` は箱の幅・高さ・奥行きを表す。
 
 ## ファイル構成
@@ -129,7 +130,7 @@ npm run preview  # ビルドした dist/ を配信する
 | パス | 内容 |
 | --- | --- |
 | `index.html`・`script.js` | ページと起動処理（メインループ） |
-| `rooms/` | 部屋ごとの形状と置いた物（`room8/` が部室、`corridor/` が廊下と隣の部屋、`common/` が共通の寸法と部品） |
+| `rooms/` | 部屋ごとの形状と置いた物（`room8/` が部室、`corridor/` が廊下、`room7/`・`room9/` が隣の部屋、`common/` が共通の寸法と部品） |
 | `plugins/` | 部室の機能（ドア・照明・扇風機・冷蔵庫・家具・調べる物・PCの組み立て・ホワイトボード） |
 | `js/core/` | 描画の土台（シーン・音・共通関数・設定の保存・PWA・デバッグ表示） |
 | `js/player/` | 操作・移動・視点・着席・写真モード・メニュー・設定・ダイアログ |
