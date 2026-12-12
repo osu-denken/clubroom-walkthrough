@@ -1,5 +1,5 @@
 // ゲームコントローラーと VR（metaroom の gamepad・vr プラグイン）。ボタンで呼ぶ操作を command に登録する
-import gamepad from 'metaroom/plugins/gamepad';
+import gamepad, { lang as gamepadLang } from 'metaroom/plugins/gamepad';
 import vr, { lang as vrLang } from 'metaroom/plugins/vr';
 import { camera, playerGroup, renderer, scene } from '../core/scene.js';
 import { showToast } from '../core/util.js';
@@ -21,6 +21,7 @@ for (const [id, run] of Object.entries(COMMANDS)) host.registries.register('comm
 
 const blocked = () => uiModal || isDialogOpen();
 addLang(vrLang);
+addLang(gamepadLang);
 const pad = host.use(
   gamepad({
     canPress: (id) => !blocked() || id === 'back' || id === 'settings',
