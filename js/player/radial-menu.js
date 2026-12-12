@@ -6,8 +6,9 @@ import {
   toggleAvatarPart
 } from '../avatar/avatar-loader.js';
 import { createRadialMenu } from 'metaroom/ui/radial-menu.js';
+import { menuRoot } from 'metaroom/ui/menu-tree.js';
 import { t } from '../core/i18n.js';
-import { hooks } from '../core/plugin-host.js';
+import { hooks, host } from '../core/plugin-host.js';
 import { VIEW } from '../core/util.js';
 import { renderer } from '../core/scene.js';
 import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';
@@ -26,31 +27,29 @@ import { openSettings } from './settings.js';
 // マウスを動かした方向の項目が選ばれ、クリックで決定する。数字キーでも選べる。
 // 中央（または右クリック・Esc・Backspace）で1つ前の階層へ戻り、最上位では閉じる
 // ==========================================
-// 階層ごとの項目。children は開くたびに作る（アバターや状態で中身が変わるため）
-const RADIAL_ROOT = {
-  label: 'メニュー',
-  children: () => {
-    const items = [];
-    // 表情はモデルに表情（ブレンドシェイプ）があるときだけ出す。標準アバターにはない
-    if (availableExpressions().length) {
-      items.push({ label: '表情', icon: 'face-smile', children: expressionItems });
-    }
-    items.push(
-      { label: t('emotes.menu'), icon: 'hand', children: emoteItems },
-      { label: '速度', icon: 'person-running', children: speedItems },
-      { label: '視点', icon: 'video', children: viewItems }
-    );
-    if (availableAvatarParts().length) {
-      items.push({ label: 'アバター', icon: 'user-gear', children: avatarItems });
-    }
-    items.push(
-      { label: 'ツール', icon: 'toolbox', children: toolItems },
-      { label: '設定', icon: 'gear', run: openSettings, dialog: true }
-    );
-    // プラグインはフック menu:items で項目を追加・変更できる
-    return hooks.applyFilters('menu:items', items);
-  }
-};
+// 階層ごとの項目は metaroom の host.menu に登録する（root が最上位）。children は開くたびに作る
+host.menu.add('root', () => [
+  // 表情はモデルに表情（ブレンドシェイプ）があるときだけ出す。標準アバターにはない
+  {
+    label: '表情',
+    icon: 'face-smile',
+    order: 10,
+    visible: () => availableExpressions().length > 0,
+    children: expressionItems
+  },
+  { label: t('emotes.menu'), icon: 'hand', order: 20, children: emoteItems },
+  { label: '速度', icon: 'person-running', order: 30, children: speedItems },
+  { label: '視点', icon: 'video', order: 40, children: viewItems },
+  {
+    label: 'アバター',
+    icon: 'user-gear',
+    order: 50,
+    visible: () => availableAvatarParts().length > 0,
+    children: avatarItems
+  },
+  { label: 'ツール', icon: 'toolbox', order: 60, menu: 'tools', children: toolItems },
+  { label: '設定', icon: 'gear', order: 90, run: openSettings, dialog: true }
+]);
 // メニューのアイコン（Font Awesome の名前から fa- を除いたもの）
 const EXPRESSION_ICONS = {
   joy: 'face-laugh-beam',
@@ -146,7 +145,8 @@ function toolItems() {
 
 // 表示と操作は metaroom の createRadialMenu が行う。ここでは部室の項目と開ける条件を渡す
 const menu = createRadialMenu({
-  root: RADIAL_ROOT,
+  // プラグインは host.menu.add か、フック menu:items で項目を追加・変更できる
+  root: menuRoot(host.menu, { label: 'メニュー', hooks }),
   canOpen: () => !uiModal && !photoMode && !monitorOpen,
   // 開いている間はポインターロックを外す（Esc でロック解除ではなくメニューの「戻る」になるように）
   onOpen() {

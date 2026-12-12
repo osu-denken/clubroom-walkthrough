@@ -3,7 +3,7 @@ import { isFaceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracki
 import { headLookEnabled, toggleHeadLook } from '../avatar/pose.js';
 import { masterVolume, playSfx, setMasterVolume } from '../core/audio.js';
 import { RENDER_QUALITIES, renderQuality, setRenderQuality } from '../core/scene.js';
-import { buildControlsEditor, buildSettingRow, createSettings } from 'metaroom';
+import { buildControlsEditor, buildSettingRow, createSettings, settingSections } from 'metaroom';
 import { t } from '../core/i18n.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { showToast } from '../core/util.js';
@@ -40,6 +40,7 @@ import { controls } from './key-bindings.js';
 const sections = () => [
   {
     id: 'controls',
+    order: 10,
     label: '操作',
     icon: 'computer-mouse',
     items: [
@@ -65,6 +66,7 @@ const sections = () => [
   },
   {
     id: 'display',
+    order: 20,
     label: '表示',
     icon: 'display',
     items: [
@@ -91,6 +93,7 @@ const sections = () => [
   },
   {
     id: 'sound',
+    order: 30,
     label: 'サウンド',
     icon: 'volume-high',
     items: [
@@ -110,6 +113,7 @@ const sections = () => [
   },
   {
     id: 'avatar',
+    order: 40,
     label: 'アバター',
     icon: 'user',
     items: [
@@ -124,8 +128,8 @@ const sections = () => [
       }
     ]
   },
-  { id: 'keys', label: 'キー設定', icon: 'keyboard', build: buildKeySettings },
-  { id: 'data', label: 'データ', icon: 'database', build: buildDataSettings }
+  { id: 'keys', order: 45, label: 'キー設定', icon: 'keyboard', build: buildKeySettings },
+  { id: 'data', order: 100, label: 'データ', icon: 'database', build: buildDataSettings }
 ];
 // 「キー設定」の内容（metaroom の keybind レジストリに登録した操作）
 function buildKeySettings() {
@@ -155,11 +159,14 @@ function buildDataSettings() {
   return panel;
 }
 
-// プラグインが settings.addSection で加えた節は、データの前に並べる
+// 部室の節は metaroom の host.settings に登録し、プラグインの節（既定の order 50）と合わせて order の順に並べる。
+// 互いに読み込み合うモジュールがあるため、初めて開くときに登録する
+let registered = false;
 const settings = createSettings({
   sections: () => {
-    const list = sections();
-    return [...list.slice(0, -1), ...pluginHost.settings.list(), list.at(-1)];
+    if (!registered) for (const section of sections()) pluginHost.settings.add(section);
+    registered = true;
+    return settingSections(pluginHost.settings);
   },
   openDialog: (...args) => openDialog(...args),
   onDialogClose: (fn) => onDialogClose(fn),
