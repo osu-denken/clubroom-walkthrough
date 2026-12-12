@@ -1,14 +1,7 @@
 import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
-import {
-  entranceDoor,
-  entranceGroup,
-  rackDoor,
-  roomGroup,
-  fanRotor,
-  fridgeDoors
-} from './structure/room.js';
+import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './structure/room.js';
 import { corridorGroup, adjacentRooms } from './structure/corridor.js';
 import * as roomModule from './structure/room.js';
 import * as corridorModule from './structure/corridor.js';
@@ -33,7 +26,7 @@ import './js/player/photo.js';
 import './js/player/radial-menu.js';
 import './js/room/pc-station.js';
 import { setupDebugPanel } from './js/core/debug.js';
-import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
+import { camera, playerGroup, renderer, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
 import { host as pluginHost } from './js/core/plugin-host.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/player/camera.js';
 import {
@@ -67,6 +60,8 @@ import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/room/moni
 import { setFrameDt } from './js/player/photo.js';
 import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './js/room/pc-station.js';
 
+import { updateGamepad } from './js/player/gamepad.js';
+import { isVrPresenting, updateVr } from './js/player/vr.js';
 import { getLocalAvatarController } from './js/avatar/avatar-controller.js';
 
 // ==========================================
@@ -76,9 +71,10 @@ export const clock = new THREE.Clock();
 
 let avatarFrameError = null;
 function animate() {
-  requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   setFrameDt(dt);
+  updateGamepad(dt);
+  updateVr();
 
   updateDoors(dt);
   updateCrouchJump(dt);
@@ -111,7 +107,7 @@ function animate() {
   }
 
   updateMultiplayer(dt);
-  updateCamera(dt);
+  if (!isVrPresenting()) updateCamera(dt);
   if (firstPersonSwing && !avatarFrameError) {
     try {
       applyFirstPersonSwing();
@@ -172,5 +168,5 @@ initMultiplayer();
 initCollectibles();
 updateKeyHints();
 setupDebugPanel();
-animate();
+renderer.setAnimationLoop(animate);
 restoreAvatarSession();

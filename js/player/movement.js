@@ -33,6 +33,7 @@ import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } fro
 import { uiModal } from '../room/interact.js';
 import { buildState } from '../room/pc-station.js';
 import { camYaw, viewMode } from './camera.js';
+import { padVec } from './gamepad.js';
 import {
   bindingHeld,
   joyVec,
@@ -155,6 +156,9 @@ export function readMoveInput() {
     forward -= joyVec.y;
     right += joyVec.x;
   }
+  // ゲームコントローラーと VR のスティック
+  forward -= padVec.y;
+  right += padVec.x;
   // 写真モードでは通常、アバターを置いたままカメラだけを動かす（設定したキーを押しながら、またはボタンで本人を動かす）
   if (photoMode && !photoMovesAvatar && !bindingHeld('photoAvatar')) {
     movePhotoCamera(forward, right);
