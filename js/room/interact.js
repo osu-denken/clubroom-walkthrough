@@ -1,4 +1,4 @@
-import { movableFurniture } from '../../structure/room.js';
+import { movableFurniture } from '../../rooms/room8/structure.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { createActionFinder, keyCapIcon, mouseRightIcon, renderActionPrompt } from 'metaroom';
 import {
@@ -14,10 +14,10 @@ import {
 } from './furniture.js';
 // ホワイトボード（調べる物の command whiteboard.open を登録する）
 import '../player/whiteboard.js';
-import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
+import COLLECTIBLE_DATA from '../../rooms/room8/items.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
-import { seats } from '../../structure/room.js';
+import { seats } from '../../rooms/room8/structure.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
 import { showAchievement } from '../core/achievement.js';
@@ -41,7 +41,7 @@ const btnSitSub = document.getElementById('btn-sit-sub');
 
 // 調べられる物（座標は部屋のローカル座標で、家具と同じだけ奥へずらす）
 
-// 隠しアイテム。データは data/collectibles.json（y は置く高さ、size は箱の幅・高さ・奥行き）
+// 隠しアイテム。データは rooms/room8/items.json（y は置く高さ、size は箱の幅・高さ・奥行き）
 const COLLECTIBLES = [];
 const missingPcParts = new Set();
 // 通常の隠しアイテムの記録を引き継ぎ、PCパーツの回収はプレイごとに管理する。

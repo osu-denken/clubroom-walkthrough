@@ -1,4 +1,4 @@
-import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../structure/room.js';
+import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../rooms/room8/structure.js';
 import * as THREE from 'three';
 import { createToast } from 'metaroom/ui/toast.js';
 

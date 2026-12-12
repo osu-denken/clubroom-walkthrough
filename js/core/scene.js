@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createRenderQuality } from 'metaroom/render-quality.js';
-import { entranceGroup, roomGroup, ROOM_Z_OFFSET } from '../../structure/room.js';
-import { corridorGroup, adjacentRooms } from '../../structure/corridor.js';
+import { entranceGroup, roomGroup, ROOM_Z_OFFSET } from '../../rooms/room8/structure.js';
+import { corridorGroup, adjacentRooms } from '../../rooms/corridor/structure.js';
 import { initAvatarLoader } from '../avatar/avatar-loader.js';
 import { DEBUG, showToast } from './util.js';
 import { debugLog } from './debug-log.js';

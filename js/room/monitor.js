@@ -4,7 +4,7 @@ import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/m
 import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
 import { pluginConfig } from '../core/plugin-config.js';
 import { host as pluginHost } from '../core/plugin-host.js';
-import { monitorScreens } from '../../structure/room.js';
+import { monitorScreens } from '../../rooms/room8/structure.js';
 import { currentAvatarRoot } from '../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../core/util.js';
 import { camera, roomArea } from '../core/scene.js';

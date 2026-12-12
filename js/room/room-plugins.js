@@ -1,7 +1,7 @@
 import fan, { lang as fanLang } from '../../plugins/fan/index.js';
 import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
 import lights, { lang as lightsLang } from '../../plugins/lights/index.js';
-import { adjacentRooms } from '../../structure/corridor.js';
+import { adjacentRooms } from '../../rooms/corridor/structure.js';
 import {
   fanRotor,
   fridgeDoors,
@@ -10,7 +10,7 @@ import {
   roomLightBarMat,
   roomLightSwitch,
   roomLightSwitchMat
-} from '../../structure/room.js';
+} from '../../rooms/room8/structure.js';
 import { playSfx } from '../core/audio.js';
 import { addLang } from '../core/i18n.js';
 import { host } from '../core/plugin-host.js';

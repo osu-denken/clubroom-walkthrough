@@ -17,8 +17,8 @@ import {
   doorSeamX,
   doorPivotZ,
   CORRIDOR_WALL_THICKNESS
-} from './layout.js';
-import { addBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
+} from '../common/layout.js';
+import { addBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from '../common/geometry.js';
 
 export const corridorGroup = new THREE.Group();
 

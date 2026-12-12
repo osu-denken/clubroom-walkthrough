@@ -3,7 +3,7 @@ import { loadPref, savePref } from 'metaroom/prefs.js';
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { createViewCamera } from 'metaroom/player/view-camera.js';
-import { corrSouthZ, halfCorrL } from '../../structure/layout.js';
+import { corrSouthZ, halfCorrL } from '../../rooms/common/layout.js';
 import { movementState, isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance } from './movement.js';
 import { currentHipY } from './sitting.js';
 import {
@@ -12,7 +12,7 @@ import {
   firstPersonHands,
   proneFloorLift
 } from '../avatar/pose.js';
-import { corridorSurfaces, adjacentRooms } from '../../structure/corridor.js';
+import { corridorSurfaces, adjacentRooms } from '../../rooms/corridor/structure.js';
 import {
   roomSurfaces,
   entranceGroup,
@@ -23,7 +23,7 @@ import {
   halfD,
   worldMinZ,
   worldMaxZ
-} from '../../structure/room.js';
+} from '../../rooms/room8/structure.js';
 import { renderAvatarArms } from '../avatar/first-person.js';
 import { VIEW, showToast } from '../core/util.js';
 import { camera, playerGroup, renderer } from '../core/scene.js';

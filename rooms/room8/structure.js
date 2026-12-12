@@ -14,13 +14,13 @@ import {
   doorPivotZ,
   doorSeamX,
   CORRIDOR_WALL_THICKNESS
-} from './layout.js';
+} from '../common/layout.js';
 import { createObjects } from 'metaroom';
-import { host } from '../js/core/plugin-host.js';
-import furniture from '../plugins/furniture/index.js';
-import inspect from '../plugins/inspect/index.js';
-import room8 from '../rooms/room8/index.js';
-import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
+import { host } from '../../js/core/plugin-host.js';
+import furniture from '../../plugins/furniture/index.js';
+import inspect from '../../plugins/inspect/index.js';
+import room8 from './index.js';
+import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from '../common/geometry.js';
 
 // ==========================================
 // 1. プロシージャルテクスチャ生成ユーティリティ
@@ -224,7 +224,7 @@ export const whiteboardTex = makeCanvasTexture(256, 340, (ctx, w, h) => {
 // ==========================================
 // 2. 部室の建築
 // ==========================================
-export { ROOM_H, halfW, halfD } from './layout.js';
+export { ROOM_H, halfW, halfD } from '../common/layout.js';
 export const ROOM_Z_OFFSET = 0;
 export const FURNITURE_SHIFT_Z = 0;
 export const worldMinZ = -halfD;

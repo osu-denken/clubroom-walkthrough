@@ -2,7 +2,7 @@ import { createMovement } from 'metaroom';
 import * as THREE from 'three';
 import portal from 'metaroom/plugins/portal';
 import doors, { lang as doorsLang } from '../../plugins/doors/index.js';
-import { adjacentRooms } from '../../structure/corridor.js';
+import { adjacentRooms } from '../../rooms/corridor/structure.js';
 import {
   corrNorthZ,
   corrSouthZ,
@@ -11,7 +11,7 @@ import {
   doorPivotZ,
   doorSeamX,
   halfCorrL
-} from '../../structure/layout.js';
+} from '../../rooms/common/layout.js';
 import {
   entranceDoor,
   entranceHandle,
@@ -21,7 +21,7 @@ import {
   ROOM_H,
   worldMaxZ,
   worldMinZ
-} from '../../structure/room.js';
+} from '../../rooms/room8/structure.js';
 import { avatarHeight } from '../avatar/avatar-loader.js';
 import { advanceGait, playEmote } from '../avatar/pose.js';
 import { playFootstep, playSfx } from '../core/audio.js';

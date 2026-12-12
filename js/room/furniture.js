@@ -1,5 +1,5 @@
 import objectMove, { lang } from 'metaroom/plugins/object-move';
-import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../structure/room.js';
+import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../rooms/room8/structure.js';
 import { addLang } from '../core/i18n.js';
 import { colliders, showToast, wrapAngle } from '../core/util.js';
 import { host as pluginHost } from '../core/plugin-host.js';

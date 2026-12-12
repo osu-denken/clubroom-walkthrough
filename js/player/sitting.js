@@ -1,7 +1,7 @@
 // 部室の椅子と床に座る動作。処理は metaroom の createSitting が行い、ここでは部室の椅子・扉・PCの作業などの条件を渡す
 import { createSitState, createSitting } from 'metaroom/player/sitting.js';
 import { hooks } from '../core/plugin-host.js';
-import { seats } from '../../structure/room.js';
+import { seats } from '../../rooms/room8/structure.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
 import { t } from '../core/i18n.js';
 import { showToast } from '../core/util.js';

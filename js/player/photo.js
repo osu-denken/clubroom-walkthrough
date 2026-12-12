@@ -1,8 +1,8 @@
 // 写真モード（[P]: UI を隠して撮影し、PNG で保存）。処理は metaroom の createPhotoMode が行い、
 // ここでは部室の描画（モニターの画面を含む）と、カメラを動かせる範囲（部室か廊下か）を渡す
 import { PHOTO_LIFT_SPEED, createPhotoMode } from 'metaroom/player/photo.js';
-import { corrNorthZ, corrSouthZ, halfCorrL } from '../../structure/layout.js';
-import { halfW, worldMinZ, worldMaxZ } from '../../structure/room.js';
+import { corrNorthZ, corrSouthZ, halfCorrL } from '../../rooms/common/layout.js';
+import { halfW, worldMinZ, worldMaxZ } from '../../rooms/room8/structure.js';
 import { t } from '../core/i18n.js';
 import { VIEW, showToast } from '../core/util.js';
 import { camera, playerGroup, renderer, scene } from '../core/scene.js';

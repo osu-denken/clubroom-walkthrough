@@ -155,7 +155,7 @@ try{
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});
   const fridgeResult = await page.evaluate(async () => {
-    const { fridgeDoors } = await import('/structure/room.js');
+    const { fridgeDoors } = await import('/rooms/room8/structure.js');
     const { host } = await import('/js/core/plugin-host.js');
     const { isOpen: readFridgeOpen, setOpen: setFridgeOpen, update: updateFridge } = host.plugins.get('fridge');
     setFridgeOpen('upper', true);
@@ -174,7 +174,7 @@ try{
   });
   assert.deepEqual(fridgeResult, { moving: true, upperOnly: true, lowerOnly: true, dynamic: true });
   const carryResult=await page.evaluate(async()=>{
-    const { movableFurniture }=await import('/structure/room.js');
+    const { movableFurniture }=await import('/rooms/room8/structure.js');
     const { playerGroup }=await import('/js/core/scene.js');
     const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture, sampleFurnitureCarry, advanceRemoteCarry }=await import('/js/room/furniture.js');
     const f=[...movableFurniture.values()].find(f=>f.seat),before=readFurniture(f.id);

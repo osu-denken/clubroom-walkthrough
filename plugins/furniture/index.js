@@ -1,6 +1,6 @@
 // 部室の家具の種類（見た目の作り方と、既定の性質）。配置は rooms/ で行う
 import * as THREE from 'three';
-import { addBox } from '../../structure/geometry.js';
+import { addBox } from '../../rooms/common/geometry.js';
 
 // キャスター付きのオフィスチェア。params: { backColor, jacket }（jacket で背もたれにジャケットを掛ける）
 function officeChair({ backColor = 0x1e293b, jacket = false }) {

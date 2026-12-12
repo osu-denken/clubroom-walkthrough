@@ -1,6 +1,6 @@
 import { lang as paintLang } from 'metaroom/plugins/paint';
 import whiteboard, { lang } from '../../plugins/whiteboard/index.js';
-import { whiteboardTex } from '../../structure/room.js';
+import { whiteboardTex } from '../../rooms/room8/structure.js';
 import { addLang, t } from '../core/i18n.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { showToast } from '../core/util.js';
