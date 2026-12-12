@@ -1,6 +1,7 @@
 // マルチプレイ。処理は metaroom の multiplayer プラグインが行い、ここでは部室のアバター・姿勢・画面を渡す
 import { getLocalBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import multiplayer, { lang } from 'metaroom/plugins/multiplayer';
+import { safeUrl } from 'metaroom/plugins/screen';
 import {
   annotateSharedVrm,
   avatarHeight,
@@ -121,16 +122,6 @@ export function initMultiplayer() {}
 
 // モニターで開いている URL を参加者と共有する（共有されたら、モニターに開くか確かめる）
 let sharedDisplay = null;
-function safeUrl(value) {
-  try {
-    if (typeof value !== 'string' || value.length > 2048) return null;
-    const u = new URL(value);
-    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) return null;
-    return u.href;
-  } catch {
-    return null;
-  }
-}
 pluginHost.shared.define('room.8.display', {
   read: () => sharedDisplay,
   apply: (value) => {

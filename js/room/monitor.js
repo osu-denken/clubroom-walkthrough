@@ -1,6 +1,7 @@
 import { shareScreen, shareDisplayUrl, memberLabel } from '../multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
+import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
 import { pluginConfig } from '../core/plugin-config.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { monitorScreens } from '../../structure/room.js';
@@ -567,48 +568,6 @@ function hideLiveScreen() {
   // 離れている間に画面外で隠した状態を、モニターを開くときに持ち越さない
   screenFrame.classList.remove('is-live', 'is-offscreen');
 }
-// 要素の4隅（左上・右上・右下・左下）を画面上の4点へ写す射影変換を、CSS の matrix3d で表す
-function quadTransform(w, h, p) {
-  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
-  const dx3 = x0 - x1 + x2 - x3;
-  const dy3 = y0 - y1 + y2 - y3;
-  let g = 0;
-  let k = 0;
-  if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9) {
-    const dx1 = x1 - x2;
-    const dx2 = x3 - x2;
-    const dy1 = y1 - y2;
-    const dy2 = y3 - y2;
-    const det = dx1 * dy2 - dx2 * dy1;
-    g = (dx3 * dy2 - dx2 * dy3) / det;
-    k = (dx1 * dy3 - dx3 * dy1) / det;
-  }
-  const a = (x1 - x0 + g * x1) / w;
-  const b = (x3 - x0 + k * x3) / h;
-  const d = (y1 - y0 + g * y1) / w;
-  const e = (y3 - y0 + k * y3) / h;
-  return `matrix3d(${a},${d},0,${g / w},${b},${e},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
-}
-const liveTmp = {
-  q: new THREE.Quaternion(),
-  center: new THREE.Vector3(),
-  v: new THREE.Vector3(),
-  viewPos: new THREE.Vector3(),
-  view: new THREE.Vector3(),
-  pts: [
-    [0, 0],
-    [0, 0],
-    [0, 0],
-    [0, 0]
-  ]
-};
-// 左上・右上・右下・左下
-const LIVE_CORNERS = [
-  [-1, 1],
-  [1, 1],
-  [1, -1],
-  [-1, -1]
-];
 export function projectLiveScreen(viewCamera = camera) {
   const scr = live.screen;
   if (!scr) return;
@@ -616,28 +575,10 @@ export function projectLiveScreen(viewCamera = camera) {
     screenFrame.classList.add('is-offscreen');
     return;
   }
-  const [sw, sh] = live.size;
-  scr.getWorldPosition(liveTmp.center);
-  scr.getWorldQuaternion(liveTmp.q);
-  // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない
-  liveTmp.v.set(0, 0, 1).applyQuaternion(liveTmp.q);
-  const facing = liveTmp.view.copy(viewCamera.position).sub(liveTmp.center).dot(liveTmp.v) > 0;
-  const { pts } = liveTmp;
-  for (let i = 0; i < 4; i++) {
-    const [cx, cy] = LIVE_CORNERS[i];
-    const v = liveTmp.v
-      .set((cx * sw) / 2, (cy * sh) / 2, 0)
-      .applyQuaternion(liveTmp.q)
-      .add(liveTmp.center);
-    if (liveTmp.viewPos.copy(v).applyMatrix4(viewCamera.matrixWorldInverse).z > -viewCamera.near) {
-      screenFrame.classList.add('is-offscreen');
-      return;
-    }
-    v.project(viewCamera);
-    pts[i][0] = ((v.x + 1) / 2) * window.innerWidth;
-    pts[i][1] = ((1 - v.y) / 2) * window.innerHeight;
-  }
-  screenFrame.classList.toggle('is-offscreen', !facing);
+  // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない（metaroom の screen プラグインの射影）
+  const pts = projectQuad(scr, live.size, viewCamera);
+  screenFrame.classList.toggle('is-offscreen', !pts);
+  if (!pts) return;
   // offsetWidth を読むと毎フレームレイアウトが再計算されるため、保持している解像度を使用する
   screenFrame.style.transform = quadTransform(SCREEN_PX_W, screenPxH, pts);
 }
