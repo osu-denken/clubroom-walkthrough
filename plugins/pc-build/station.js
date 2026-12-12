@@ -1,17 +1,18 @@
-import { sharedLocks, flushSharedState } from '../multiplayer/multiplayer.js';
-import { createPcBuild, lang } from '../../plugins/pc-build/index.js';
+import { sharedLocks, flushSharedState } from '../../js/multiplayer/multiplayer.js';
+import { createPcBuild, lang } from './index.js';
 import { addLang, t } from '../../app.js';
 import { hooks, host as pluginHost } from '../../app.js';
 import * as THREE from 'three';
-import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../core/util.js';
-import { showAchievement } from '../core/achievement.js';
-import { playerGroup, roomArea } from '../core/scene.js';
-import { WALK_SPEED } from '../player/movement.js';
-import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js';
-import { viewMode } from '../player/camera.js';
-import { playSfx } from '../core/audio.js';
-import { sitOnFloor, sitState, standUp } from '../player/sitting.js';
-import { hasPcPart, setActionShown, setUiModal, uiModal } from './interact.js';
+import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../../js/core/util.js';
+import { showAchievement } from '../../js/core/achievement.js';
+import { playerGroup, roomArea } from '../../js/core/scene.js';
+import { WALK_SPEED } from '../../js/player/movement.js';
+import { advanceGait, foregroundHandTarget, playEmote } from '../../js/avatar/pose.js';
+import { viewMode } from '../../js/player/camera.js';
+import { playSfx } from '../../js/core/audio.js';
+import { sitOnFloor, sitState, standUp } from '../../js/player/sitting.js';
+import { setActionShown, setUiModal, uiModal } from '../../js/room/interact.js';
+import { hasPcPart } from '../collect/collect.js';
 import { clock } from '../../script.js';
 
 // ==========================================

@@ -25,9 +25,9 @@ import {
   monitorFullscreen,
   monitorOpen,
   setMonitorFullscreen
-} from '../room/monitor.js';
+} from '../../plugins/monitor/monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
-import { buildState, handlePcSelectionKey, pcSelectionOpen } from '../room/pc-station.js';
+import { buildState, handlePcSelectionKey, pcSelectionOpen } from '../../plugins/pc-build/station.js';
 import { startSwing } from '../avatar/pose.js';
 import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial-menu.js';
 import { openChat } from '../core/chat-overlay.js';

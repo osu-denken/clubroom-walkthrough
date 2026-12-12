@@ -29,7 +29,7 @@ import { camPitch, camYaw, viewMode } from '../player/camera.js';
 import { movementState, jumpTuck } from '../player/movement.js';
 import { playFootstep } from '../core/audio.js';
 import { currentHipY, sitState } from '../player/sitting.js';
-import { inspecting } from '../room/interact.js';
+import { inspecting } from '../../plugins/inspect/card.js';
 import { getFurnitureCarry, sampleFurnitureCarry } from '../room/furniture.js';
 
 // 姿勢の計算は metaroom の avatar/pose.js が行う。ここでは部室の状態（視点・座る・家具を持つなど）を渡す

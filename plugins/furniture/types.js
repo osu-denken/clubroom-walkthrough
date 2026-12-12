@@ -12,7 +12,7 @@ import {
   woodTex
 } from './textures.js';
 
-// モニターの画面。js/room/monitor.js が画面共有を映すときに使う
+// モニターの画面。plugins/monitor/monitor.js が画面共有を映すときに使う
 export const monitorScreens = [];
 const SCREENS = { code: codeScreenTex, wallpaper: wallpaperTex, legacyCode: legacyCodeScreenTex, kode: kodeScreenTex };
 const steelMat = new THREE.MeshLambertMaterial({ color: 0x9aa3af });

@@ -10,7 +10,7 @@ import { camYaw, renderRoom, viewMode } from './camera.js';
 import { hideInspect, setUiModal } from '../room/interact.js';
 import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
-import { monitorOpen, renderWithMonitorTexture } from '../room/monitor.js';
+import { monitorOpen, renderWithMonitorTexture } from '../../plugins/monitor/monitor.js';
 
 export { PHOTO_LIFT_SPEED };
 export let photoMode = false;

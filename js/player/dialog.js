@@ -1,6 +1,6 @@
 import { dialog, hooks } from '../../app.js';
 import { hideInspect, setUiModal, uiModal } from '../room/interact.js';
-import { buildState } from '../room/pc-station.js';
+import { buildState } from '../../plugins/pc-build/station.js';
 import { releaseKeys } from './input.js';
 import { radial } from './radial-menu.js';
 

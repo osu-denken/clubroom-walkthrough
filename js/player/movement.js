@@ -31,7 +31,7 @@ import { playerGroup } from '../core/scene.js';
 import { colliders, showToast, VIEW, wrapAngle } from '../core/util.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../room/furniture.js';
 import { uiModal } from '../room/interact.js';
-import { buildState } from '../room/pc-station.js';
+import { buildState } from '../../plugins/pc-build/station.js';
 import { camYaw, viewMode } from './camera.js';
 import {
   bindingHeld,

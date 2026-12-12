@@ -25,10 +25,10 @@ import './js/avatar/pose.js';
 import './js/core/audio.js';
 import './js/player/sitting.js';
 import './js/room/interact.js';
-import './js/room/monitor.js';
+import './plugins/monitor/monitor.js';
 import './js/player/photo.js';
 import './js/player/radial-menu.js';
-import './js/room/pc-station.js';
+import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './js/core/debug.js';
 import { camera, playerGroup, renderer, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
 import { host as pluginHost } from './app.js';
@@ -59,10 +59,10 @@ import {
   walkCycle
 } from './js/avatar/pose.js';
 import { sitState, updateSitting } from './js/player/sitting.js';
-import { initCollectibles, updateCollectibles, updatePickups } from './js/room/interact.js';
-import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/room/monitor.js';
+import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
+import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
 import { setFrameDt } from './js/player/photo.js';
-import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './js/room/pc-station.js';
+import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './plugins/pc-build/station.js';
 
 import { isVrPresenting } from './js/player/gamepad.js';
 import { getLocalAvatarController } from './js/avatar/avatar-controller.js';

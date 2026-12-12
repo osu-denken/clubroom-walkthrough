@@ -29,7 +29,7 @@ import { renderAvatarArms } from '../avatar/first-person.js';
 import { VIEW, showToast } from '../core/util.js';
 import { camera, playerGroup, renderer } from '../core/scene.js';
 import { bindingHeld } from './input.js';
-import { monitorOpen, updateMonitorCamera } from '../room/monitor.js';
+import { monitorOpen, updateMonitorCamera } from '../../plugins/monitor/monitor.js';
 import { liftPhotoCamera, photoMode, photoShift, photoState } from './photo.js';
 
 // ==========================================

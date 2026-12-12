@@ -7,8 +7,8 @@ import { buildControlsEditor, buildSettingRow } from 'metaroom';
 import { t } from '../../app.js';
 import { app, host as pluginHost } from '../../app.js';
 import { showToast } from '../core/util.js';
-import { resetCollectibles } from '../room/interact.js';
-import { resetPcBuild } from '../room/pc-station.js';
+import { resetCollectibles } from '../../plugins/collect/collect.js';
+import { resetPcBuild } from '../../plugins/pc-build/station.js';
 import {
   browOverlayEnabled,
   firstPersonFov,

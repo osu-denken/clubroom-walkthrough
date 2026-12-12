@@ -10,7 +10,7 @@ import { WALK_SPEED, isInCorridor, isProne, isUsingDoor, jump, leaveProne, resol
 import { advanceGait } from '../avatar/pose.js';
 import { uiModal, updateInteraction } from '../room/interact.js';
 import { photoMode } from './photo.js';
-import { buildState } from '../room/pc-station.js';
+import { buildState } from '../../plugins/pc-build/station.js';
 
 export const sitState = createSitState();
 export function currentHipY() {

@@ -1,5 +1,5 @@
 import { createElement } from '../core/util.js';
-import { inventoryEntries } from '../room/interact.js';
+import { inventoryEntries } from '../../plugins/collect/collect.js';
 import { closeDialog, dialogIcon, isDialogOpen, openDialog } from './dialog.js';
 
 // ==========================================

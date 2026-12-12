@@ -18,7 +18,7 @@ import { movementState, SPEED_LEVELS, setSpeedLevel } from './movement.js';
 import { emoteRegistry, emoteState, playEmote } from '../avatar/pose.js';
 import { sitOnFloor, sitState, standUp } from './sitting.js';
 import { canEditNearbyFurniture, editNearbyFurniture, uiModal } from '../room/interact.js';
-import { monitorOpen } from '../room/monitor.js';
+import { monitorOpen } from '../../plugins/monitor/monitor.js';
 import { photoMode, togglePhotoMode } from './photo.js';
 import { openSettings } from './settings.js';
 
