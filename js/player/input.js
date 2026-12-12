@@ -150,18 +150,10 @@ window.addEventListener(
   },
   true
 );
-const topBar = document.getElementById('top-bar');
+// 上部のバーの表示は js/core/frame.js（metaroom の createFrame）が行う
 window.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse') {
-    const showTopBar = document.pointerLockElement !== canvas && (e.clientY <= 56 || topBar.matches(':hover'));
-    document.body.classList.toggle('top-bar-visible', showTopBar);
-  }
   if (radial.open) moveRadialCursor(e);
 });
-window.addEventListener('pointerout', (e) => {
-  if (e.pointerType === 'mouse' && !e.relatedTarget) document.body.classList.remove('top-bar-visible');
-});
-window.addEventListener('blur', () => document.body.classList.remove('top-bar-visible'));
 
 // 2本指ピンチでズーム
 const pinch = createPinchZoom(canvas, applyZoom, { onEnd: () => look.cancel() });
@@ -189,9 +181,6 @@ export function showTouchCrouch(active) {
 
 // 操作ガイドトグル
 export const helpCard = document.getElementById('help-card');
-document.getElementById('btn-toggle-help').addEventListener('click', () => {
-  helpCard.classList.toggle('hidden');
-});
 
 // キー操作（移動と長押し操作は毎フレーム keys を参照する）
 // Esc は、いちばん手前に開いているものを1つだけ閉じる

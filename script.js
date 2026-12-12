@@ -1,3 +1,4 @@
+import './js/core/frame.js';
 import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
