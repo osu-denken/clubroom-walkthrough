@@ -1,4 +1,4 @@
-import { backRackBounds, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../rooms/room8/structure.js';
+import { objects, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../rooms/room8/structure.js';
 import * as THREE from 'three';
 import { createToast } from 'metaroom/ui/toast.js';
 
@@ -20,26 +20,8 @@ export const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;
 export const DEBUG = new URLSearchParams(location.search).has('debug') || location.hash === '#debug';
 // 視点モード。視点ボタンと [V] で 1人称 → 2人称 → 3人称 → 1人称 の順に切り替える
 export const VIEW = { FIRST: 1, SECOND: 2, THIRD: 3 };
-// 部室内の大型什器の設置範囲
-export const colliders = [
-  { minX: -1.76, maxX: -1.34, minZ: 3.66, maxZ: 4.14 }, // 小物入れ
-  { minX: -1.89, maxX: -1.15, minZ: 1.24, maxZ: 2.76, topY: 0.7375 }, // 手前PCデスク
-  { minX: -1.9, maxX: -1.14, minZ: -1.24, maxZ: 0.54, topY: 0.7375 }, // 奥PCデスク
-  { minX: -1.855, maxX: -1.305, minZ: 0.575, maxZ: 1.205, topY: 0.454 }, // ネットワーク台
-  { minX: -1.83, maxX: -1.41, minZ: -1.76, maxZ: -1.28, topY: 0.455 }, // プリンター台
-  { minX: -1.86, maxX: -0.85, minZ: -2.795, maxZ: -2.045 }, // サーバーラック
-  { minX: 1.19, maxX: 1.85, minZ: 1.18, maxZ: 2.72, topY: 0.7275 }, // 白テーブル
-  { minX: 1.32, maxX: 1.8, minZ: 2.87, maxZ: 3.83 }, // 入口のスチールラック
-  { minX: 1.3, maxX: 1.86, minZ: -0.04, maxZ: 0.48 }, // 冷蔵庫
-  { minX: 1.34, maxX: 1.86, minZ: -1.39, maxZ: -0.37 }, // 機材ラック
-  { minX: 1.44, maxX: 1.84, minZ: -2.88, maxZ: -1.96 }, // 本棚
-  {
-    minX: backRackBounds.min.x,
-    maxX: backRackBounds.max.x,
-    minZ: backRackBounds.min.z,
-    maxZ: backRackBounds.max.z
-  } // 窓際のスチールラック
-];
+// 部室内の大型什器の設置範囲（objects.json で collider を付けた物）
+export const colliders = objects.colliders;
 // 椅子の座標は家具のずらし込みが済んだ部屋のローカル座標のため、部屋の位置だけを足す
 seats.forEach((seat) => {
   seat.wz = seat.z + ROOM_Z_OFFSET;

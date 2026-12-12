@@ -1,6 +1,7 @@
 // 部室の家具の種類（見た目の作り方と、既定の性質）。配置は rooms/ で行う
 import * as THREE from 'three';
 import { addBox } from '../../rooms/common/geometry.js';
+import { FURNITURE_TYPES } from './types.js';
 
 // キャスター付きのオフィスチェア。params: { backColor, jacket }（jacket で背もたれにジャケットを掛ける）
 function officeChair({ backColor = 0x1e293b, jacket = false }) {
@@ -54,6 +55,8 @@ export default function furniture() {
         // 机に入り込まないよう、座る人の背中側（通路側）から近づく
         traits: { seat: { height: 0.4575, face: 180, approach: 0 }, movable: chairMovable }
       });
+      // 机・棚・冷蔵庫などの什器（types.js）
+      for (const [name, type] of Object.entries(FURNITURE_TYPES)) context.register('object-type', name, type);
     }
   };
 }
