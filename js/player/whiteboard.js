@@ -1,8 +1,8 @@
 import { lang as paintLang } from 'metaroom/plugins/paint';
 import whiteboard, { lang } from '../../plugins/whiteboard/index.js';
 import { whiteboardTex } from '../../rooms/room8/structure.js';
-import { addLang, t } from '../core/i18n.js';
-import { host as pluginHost } from '../core/plugin-host.js';
+import { addLang, t } from '../../app.js';
+import { host as pluginHost } from '../../app.js';
 import { showToast } from '../core/util.js';
 import { onDialogClose, openDialog } from './dialog.js';
 

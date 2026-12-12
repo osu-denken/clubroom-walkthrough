@@ -1,6 +1,4 @@
-import { createDialog } from 'metaroom';
-import { t } from '../core/i18n.js';
-import { hooks } from '../core/plugin-host.js';
+import { dialog, hooks } from '../../app.js';
 import { hideInspect, setUiModal, uiModal } from '../room/interact.js';
 import { buildState } from '../room/pc-station.js';
 import { releaseKeys } from './input.js';
@@ -17,4 +15,5 @@ hooks.on('dialog:open', () => {
 });
 hooks.on('dialog:close', () => setUiModal(false));
 
-export const { isDialogOpen, openDialog, closeDialog, onDialogClose, dialogIcon } = createDialog({ t, hooks });
+// ダイアログは createMetaroom（app.js）が作る
+export const { isDialogOpen, openDialog, closeDialog, onDialogClose, dialogIcon } = dialog;

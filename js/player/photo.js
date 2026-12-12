@@ -3,7 +3,7 @@
 import { PHOTO_LIFT_SPEED, createPhotoMode } from 'metaroom/player/photo.js';
 import { corrNorthZ, corrSouthZ, halfCorrL } from '../../rooms/common/layout.js';
 import { halfW, worldMinZ, worldMaxZ } from '../../rooms/room8/structure.js';
-import { t } from '../core/i18n.js';
+import { t } from '../../app.js';
 import { VIEW, showToast } from '../core/util.js';
 import { camera, playerGroup, renderer, scene } from '../core/scene.js';
 import { camYaw, renderRoom, viewMode } from './camera.js';

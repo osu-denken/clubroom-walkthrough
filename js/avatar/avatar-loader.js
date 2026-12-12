@@ -7,7 +7,7 @@ import {
   setAutoBlinkEnabled,
   toggleAutoBlink as toggleAutoBlinkState
 } from '@metaroom/avatar/avatar-expression-state.js';
-import { t } from '../core/i18n.js';
+import { t } from '../../app.js';
 
 export { setupNaturalPoseAndBones } from '@metaroom/avatar/avatar-bones.js';
 export {

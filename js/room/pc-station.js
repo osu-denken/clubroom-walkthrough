@@ -1,7 +1,7 @@
 import { sharedLocks, flushSharedState } from '../multiplayer/multiplayer.js';
 import { createPcBuild, lang } from '../../plugins/pc-build/index.js';
-import { addLang, t } from '../core/i18n.js';
-import { hooks, host as pluginHost } from '../core/plugin-host.js';
+import { addLang, t } from '../../app.js';
+import { hooks, host as pluginHost } from '../../app.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../core/util.js';
 import { showAchievement } from '../core/achievement.js';

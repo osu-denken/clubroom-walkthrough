@@ -7,8 +7,8 @@ import {
 } from '../avatar/avatar-loader.js';
 import { createRadialMenu } from 'metaroom/ui/radial-menu.js';
 import { menuRoot } from 'metaroom/ui/menu-tree.js';
-import { t } from '../core/i18n.js';
-import { hooks, host } from '../core/plugin-host.js';
+import { t } from '../../app.js';
+import { hooks, host } from '../../app.js';
 import { VIEW } from '../core/util.js';
 import { renderer } from '../core/scene.js';
 import { VIEW_LABELS, setViewMode, viewMode } from './camera.js';

@@ -12,8 +12,8 @@ import {
   roomLightSwitchMat
 } from '../../rooms/room8/structure.js';
 import { playSfx } from '../core/audio.js';
-import { addLang } from '../core/i18n.js';
-import { host } from '../core/plugin-host.js';
+import { addLang } from '../../app.js';
+import { host } from '../../app.js';
 import { distToPlayer, playerGroup } from '../core/scene.js';
 import {
   movementState,

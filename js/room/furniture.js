@@ -1,8 +1,8 @@
 import objectMove, { lang } from 'metaroom/plugins/object-move';
 import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../rooms/room8/structure.js';
-import { addLang } from '../core/i18n.js';
+import { addLang } from '../../app.js';
 import { colliders, showToast, wrapAngle } from '../core/util.js';
-import { host as pluginHost } from '../core/plugin-host.js';
+import { host as pluginHost } from '../../app.js';
 
 // metaroom の object-move プラグインに、部室の家具と機能を渡す。
 // 次の機能は家具の処理と互いに import し合うため、読み込みが終わってから使う

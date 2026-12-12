@@ -16,7 +16,7 @@ import {
   CORRIDOR_WALL_THICKNESS
 } from '../common/layout.js';
 import { createObjects } from 'metaroom';
-import { host } from '../../js/core/plugin-host.js';
+import { host } from '../../app.js';
 import furniture from '../../plugins/furniture/index.js';
 import inspect from '../../plugins/inspect/index.js';
 import room8 from './index.js';

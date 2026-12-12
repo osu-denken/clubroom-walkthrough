@@ -1,4 +1,4 @@
-import './js/core/frame.js';
+import './app.js';
 import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
@@ -12,7 +12,7 @@ import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './js/core/chat-overlay.js';
 import './js/room/room-plugins.js';
-import { hooks } from './js/core/plugin-host.js';
+import { hooks } from './app.js';
 import './js/core/util.js';
 import './js/core/achievement.js';
 import './js/core/debug-log.js';
@@ -31,7 +31,7 @@ import './js/player/radial-menu.js';
 import './js/room/pc-station.js';
 import { setupDebugPanel } from './js/core/debug.js';
 import { camera, playerGroup, renderer, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
-import { host as pluginHost } from './js/core/plugin-host.js';
+import { host as pluginHost } from './app.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/player/camera.js';
 import {
   isInCorridor,

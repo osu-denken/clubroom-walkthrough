@@ -3,9 +3,9 @@ import { isFaceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracki
 import { headLookEnabled, toggleHeadLook } from '../avatar/pose.js';
 import { masterVolume, playSfx, setMasterVolume } from '../core/audio.js';
 import { RENDER_QUALITIES, renderQuality, setRenderQuality } from '../core/scene.js';
-import { buildControlsEditor, buildSettingRow, createSettings, settingSections } from 'metaroom';
-import { t } from '../core/i18n.js';
-import { host as pluginHost } from '../core/plugin-host.js';
+import { buildControlsEditor, buildSettingRow } from 'metaroom';
+import { t } from '../../app.js';
+import { app, host as pluginHost } from '../../app.js';
 import { showToast } from '../core/util.js';
 import { resetCollectibles } from '../room/interact.js';
 import { resetPcBuild } from '../room/pc-station.js';
@@ -17,7 +17,7 @@ import {
   toggleBrowOverlay,
   toggleFirstPersonHands
 } from './camera.js';
-import { closeDialog, onDialogClose, openDialog } from './dialog.js';
+import { closeDialog, onDialogClose } from './dialog.js';
 import {
   TOUCH_UI_MODES,
   invertLookY,
@@ -162,16 +162,8 @@ function buildDataSettings() {
 // 部室の節は metaroom の host.settings に登録し、プラグインの節（既定の order 50）と合わせて order の順に並べる。
 // 互いに読み込み合うモジュールがあるため、初めて開くときに登録する
 let registered = false;
-const settings = createSettings({
-  sections: () => {
-    if (!registered) for (const section of sections()) pluginHost.settings.add(section);
-    registered = true;
-    return settingSections(pluginHost.settings);
-  },
-  openDialog: (...args) => openDialog(...args),
-  onDialogClose: (fn) => onDialogClose(fn),
-  t
-});
 export function openSettings() {
-  settings.open();
+  if (!registered) for (const section of sections()) pluginHost.settings.add(section);
+  registered = true;
+  app.settings.open();
 }

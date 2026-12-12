@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { createRenderQuality } from 'metaroom/render-quality.js';
 import { entranceGroup, roomGroup, ROOM_Z_OFFSET } from '../../rooms/room8/structure.js';
 import { corridorGroup } from '../../rooms/corridor/structure.js';
 import { adjacentRooms } from '../../rooms/common/adjacent-rooms.js';
@@ -10,19 +9,13 @@ import { debugLog } from './debug-log.js';
 // ==========================================
 // 1. シーン・レンダラー・ライティング
 // ==========================================
-const container = document.getElementById('canvas-container');
-export const scene = new THREE.Scene();
+// シーン・カメラ・レンダラーは createMetaroom（app.js）が作る
+export { scene, camera, renderer } from '../../app.js';
+import { app, camera, scene, renderer } from '../../app.js';
 scene.background = new THREE.Color(0xe2e8f0);
-
-// 近距離まで寄っても欠けないよう near を小さくし、far は部屋の大きさに合わせて精度を確保する
-export const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.02, 30);
-
-// alpha: モニターの画面の部分だけ透明にして、後ろに置いたページ（iframe）を見せるため
-export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.setSize(window.innerWidth, window.innerHeight);
 // 画質：描画の解像度（metaroom の createRenderQuality）
 export const RENDER_QUALITIES = { low: '省電力', standard: '標準', high: '高画質' };
-const quality = createRenderQuality(renderer);
+const quality = app.quality;
 export let renderQuality = quality.state.quality;
 export function setRenderQuality(value) {
   quality.set(value);
@@ -32,7 +25,6 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 // 影を落とすオブジェクトがないため、シャドウマップの描画は行わない
 renderer.shadowMap.enabled = false;
-container.appendChild(renderer.domElement);
 
 // 蛍光灯の付いた部室らしい均一で明るいライティング（天井も暗くならない設定）
 const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);

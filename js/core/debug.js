@@ -2,7 +2,7 @@
 import { currentAvatarRoot, riggedBones } from '../avatar/avatar-loader.js';
 import { createDebugPanel, debugButton, pickObject } from 'metaroom/debug.js';
 import { DEBUG, showToast } from './util.js';
-import { t } from './i18n.js';
+import { t } from '../../app.js';
 import { getDebugLog } from './debug-log.js';
 import { camera } from './scene.js';
 import { debugPose, emoteRegistry, playEmote, updateDebugSkeleton } from '../avatar/pose.js';

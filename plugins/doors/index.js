@@ -109,7 +109,13 @@ export function createDoors(
     };
   }
   const portals = [
-    passage({ id: 'room8', areas: ['room8', 'corridor'], door: entranceDoor, handle: entranceHandle, name: 'doors.entrance' }),
+    passage({
+      id: 'room8',
+      areas: ['room8', 'corridor'],
+      door: entranceDoor,
+      handle: entranceHandle,
+      name: 'doors.entrance'
+    }),
     ...[7, 9].map((n) =>
       passage({
         id: `room${n}`,

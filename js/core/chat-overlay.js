@@ -1,6 +1,5 @@
 import chat, { lang } from 'metaroom/plugins/chat';
-import { host } from './plugin-host.js';
-import { addLang, t } from './i18n.js';
+import { addLang, host, t } from '../../app.js';
 import { pluginConfig } from './plugin-config.js';
 
 // metaroom の chat プラグインを、部室の画面に組み込む

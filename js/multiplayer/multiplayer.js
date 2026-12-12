@@ -29,9 +29,9 @@ import {
 } from '../avatar/pose.js';
 import { playFootstep } from '../core/audio.js';
 import { removeChatBubble, showChatBubble, showChatMessage } from '../core/chat-overlay.js';
-import { addLang, t } from '../core/i18n.js';
+import { addLang, t } from '../../app.js';
 import { pluginConfig } from '../core/plugin-config.js';
-import { host as pluginHost } from '../core/plugin-host.js';
+import { host as pluginHost } from '../../app.js';
 import { camera, playerGroup, scene } from '../core/scene.js';
 import { jumpTuck, movementState } from '../player/movement.js';
 import { setSeatOccupiedCheck, sitState } from '../player/sitting.js';

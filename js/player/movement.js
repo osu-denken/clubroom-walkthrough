@@ -25,8 +25,8 @@ import {
 import { avatarHeight } from '../avatar/avatar-loader.js';
 import { advanceGait, playEmote } from '../avatar/pose.js';
 import { playFootstep, playSfx } from '../core/audio.js';
-import { addLang, t } from '../core/i18n.js';
-import { hooks, host } from '../core/plugin-host.js';
+import { addLang, t } from '../../app.js';
+import { hooks, host } from '../../app.js';
 import { playerGroup } from '../core/scene.js';
 import { colliders, showToast, VIEW, wrapAngle } from '../core/util.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../room/furniture.js';

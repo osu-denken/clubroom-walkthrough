@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
 import { pluginConfig } from '../core/plugin-config.js';
-import { host as pluginHost } from '../core/plugin-host.js';
+import { host as pluginHost } from '../../app.js';
 import { monitorScreens } from '../../rooms/room8/structure.js';
 import { currentAvatarRoot } from '../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../core/util.js';

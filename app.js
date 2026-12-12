@@ -1,13 +1,21 @@
-// 画面の枠（metaroom の createFrame）。ほかのモジュールが要素を探す前に作るため、script.js の最初に読み込む
-import { createFrame } from 'metaroom/ui/frame.js';
+// 部室のアプリの土台（metaroom の createMetaroom）。言語・プラグインのホスト・描画・画面の枠・通知・ダイアログ・キー操作を作る。
+// ほかのモジュールが画面の要素を探す前に作るため、script.js の最初に読み込む
+import { createMetaroom } from 'metaroom';
+import { loadPref, savePref } from 'metaroom/prefs.js';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
-export const frame = createFrame({
+export const app = createMetaroom({
   title: '電研部室',
   help: template('help-content'),
   // ポインターロック中（視点の操作中）は上部のバーを出さない
-  autoHide: () => !document.pointerLockElement
+  autoHide: () => !document.pointerLockElement,
+  // キーの割り当ては、これまでと同じ key-bindings に保存する
+  keys: {
+    load: () => loadPref('key-bindings', {}, (v) => v !== null && !Array.isArray(v)),
+    save: (value) => savePref('key-bindings', value)
+  }
 });
+export const { t, addLang, translator, host, hooks, frame, scene, camera, renderer, showToast, dialog, controls } = app;
 frame.toolbar.append(template('toolbar-items'));
 frame.addButton({
   area: 'toolbarEnd',

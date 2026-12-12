@@ -18,7 +18,7 @@ import COLLECTIBLE_DATA from '../../rooms/room8/items.json' with { type: 'json' 
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
 import { seats } from '../../rooms/room8/structure.js';
-import { host as pluginHost } from '../core/plugin-host.js';
+import { host as pluginHost } from '../../app.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
 import { showAchievement } from '../core/achievement.js';
 import { distToPlayer, playerGroup, roomArea } from '../core/scene.js';

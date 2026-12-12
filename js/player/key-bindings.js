@@ -1,7 +1,6 @@
-import { createControls, updateKeyHints as updateHints } from 'metaroom';
+import { updateKeyHints as updateHints } from 'metaroom';
 import { keyLabel } from 'metaroom/input/key-bindings.js';
-import { loadPref, savePref } from 'metaroom/prefs.js';
-import { host } from '../core/plugin-host.js';
+import { controls, hooks, host } from '../../app.js';
 import { setStandKeyHint } from '../room/interact.js';
 
 // ==========================================
@@ -42,13 +41,9 @@ for (const [group, items] of Object.entries(KEYBINDS)) {
 }
 
 export { bindableKey, keyLabel, matchesBinding } from 'metaroom/input/key-bindings.js';
-export const controls = createControls({
-  registries: host.registries,
-  hooks: host.hooks,
-  load: () => loadPref('key-bindings', {}, (v) => v !== null && !Array.isArray(v)),
-  save: (value) => savePref('key-bindings', value),
-  onChange: () => updateKeyHints()
-});
+// 割り当ての保存は createMetaroom（app.js）の controls が行う
+export { controls };
+hooks.on('keys:change', () => updateKeyHints());
 // 同じオブジェクトを書き換えるため、読み込んだ側は常に最新の割り当てを読める
 export const bindings = controls.bindings;
 export const bindingLabel = (id) => keyLabel(bindings[id]);

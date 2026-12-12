@@ -18,8 +18,8 @@ import {
   updateAvatarHeadLook,
   updateRemoteHandTargets
 } from 'metaroom/avatar/pose.js';
-import { addLang } from '../core/i18n.js';
-import { host } from '../core/plugin-host.js';
+import { addLang } from '../../app.js';
+import { host } from '../../app.js';
 import { pluginConfig } from '../core/plugin-config.js';
 import * as THREE from 'three';
 import { avatarHeight, defaultAvatarParts, currentAvatarRoot, currentVrm, riggedBones } from './avatar-loader.js';

@@ -1,6 +1,6 @@
 import { objects, seats, ROOM_Z_OFFSET, FURNITURE_SHIFT_Z } from '../../rooms/room8/structure.js';
 import * as THREE from 'three';
-import { createToast } from 'metaroom/ui/toast.js';
+import { app } from '../../app.js';
 
 // ==========================================
 // 共通ユーティリティ
@@ -10,9 +10,8 @@ export function createElement(tag, className = '', props = {}) {
   return Object.assign(document.createElement(tag), { className, ...props });
 }
 
-const toast = createToast(document.getElementById('toast-box'));
 export function showToast(message, duration) {
-  toast(message, duration);
+  app.showToast(message, duration);
 }
 
 export const toWorldZ = (localZ) => localZ + FURNITURE_SHIFT_Z + ROOM_Z_OFFSET;

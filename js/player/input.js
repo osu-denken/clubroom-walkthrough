@@ -1,5 +1,5 @@
 import { createJoystick, createKeyboardInput, createPinchZoom } from 'metaroom';
-import { host } from '../core/plugin-host.js';
+import { host } from '../../app.js';
 import { createKeyboardLock, createLookInput, createTouchUi } from 'metaroom/input/look.js';
 import { cancelFurnitureCarry } from '../room/furniture.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';

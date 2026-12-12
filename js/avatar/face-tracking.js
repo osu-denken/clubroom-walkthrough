@@ -3,7 +3,7 @@ import { createFaceTracking } from 'metaroom/avatar/face-tracking.js';
 import { setFaceTrackingWeights } from './avatar-loader.js';
 import { setTrackedHandPose, setTrackedHeadPose } from './pose.js';
 import { viewMode } from '../player/camera.js';
-import { t } from '../core/i18n.js';
+import { t } from '../../app.js';
 import { VIEW, showToast } from '../core/util.js';
 
 const tracking = createFaceTracking({
