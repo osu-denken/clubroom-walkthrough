@@ -2,7 +2,6 @@ import { updateBrowOverlays as updateBrows } from 'metaroom/avatar/brow-overlay.
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
-import { createViewCamera } from 'metaroom/player/view-camera.js';
 import { corrSouthZ, halfCorrL } from '../../rooms/common/layout.js';
 import { movementState, isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance } from './movement.js';
 import { currentHipY } from './sitting.js';
@@ -27,7 +26,7 @@ import {
 } from '../../rooms/room8/structure.js';
 import { renderAvatarArms } from '../avatar/first-person.js';
 import { VIEW, showToast } from '../core/util.js';
-import { camera, playerGroup, renderer } from '../core/scene.js';
+import { camera, player, playerGroup, renderer } from '../core/scene.js';
 import { bindingHeld } from './input.js';
 import { monitorOpen, updateMonitorCamera } from '../../plugins/monitor/monitor.js';
 import { liftPhotoCamera, photoMode, photoShift, photoState } from './photo.js';
@@ -35,11 +34,7 @@ import { liftPhotoCamera, photoMode, photoShift, photoState } from './photo.js';
 // ==========================================
 // 3. 視点・カメラ（1人称・2人称・3人称）
 // ==========================================
-// リサイズ対応
-window.addEventListener('resize', () => {
-  updateCameraFov();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+// 画面の大きさの変更（視野角とレンダラーの大きさ）は createPlayer と createMetaroom が扱う
 // 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
 export let browOverlayEnabled = loadPref('brow-overlay', false);
 export function toggleBrowOverlay() {
@@ -63,7 +58,7 @@ export function updateBrowOverlays() {
   });
 }
 // 視点の切り替え・視野角・ズーム・カメラの位置は metaroom の createViewCamera が行う
-const view = createViewCamera({ camera, actor: playerGroup, ceiling: ROOM_H });
+const view = player.view;
 export let viewMode = view.state.mode;
 export let camYaw = view.state.yaw; // 部屋の奥(-Z)を見る初期向き
 export let camPitch = view.state.pitch;
@@ -84,9 +79,6 @@ export function setCamPitch(v) {
 }
 export const firstPersonFov = view.firstPersonFov;
 export const setFirstPersonFov = view.setFirstPersonFov;
-function updateCameraFov() {
-  view.updateFov();
-}
 
 export const VIEW_LABELS = { [VIEW.FIRST]: '1人称', [VIEW.SECOND]: '2人称', [VIEW.THIRD]: '3人称' };
 const btnView = document.getElementById('btn-view');
@@ -104,7 +96,7 @@ btnView.addEventListener('click', cycleViewMode);
 export function applyZoom(factor) {
   view.zoom(factor);
 }
-renderer.domElement.addEventListener('wheel', (e) => applyZoom(Math.exp(e.deltaY * 0.0012)), { passive: true });
+// ホイールでのズームは createPlayer が扱う
 
 // カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
 const CAM_OUTSIDE_MARGIN = 1.6;

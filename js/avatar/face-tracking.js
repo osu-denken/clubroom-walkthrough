@@ -1,18 +1,7 @@
-// Webカメラの顔・手の追跡。処理は metaroom の createFaceTracking が行う
-import { createFaceTracking } from 'metaroom/avatar/face-tracking.js';
-import { setFaceTrackingWeights } from './avatar-loader.js';
+// Webカメラの顔・手の追跡。処理は createPlayer（metaroom の createFaceTracking）が行い、ここでは部室のポーズへ渡す
+import { player, playerRules } from '../core/scene.js';
 import { setTrackedHandPose, setTrackedHeadPose } from './pose.js';
-import { viewMode } from '../player/camera.js';
-import { t } from '../../app.js';
-import { VIEW, showToast } from '../core/util.js';
 
-const tracking = createFaceTracking({
-  t,
-  showToast,
-  onExpressions: setFaceTrackingWeights,
-  onHeadPose: setTrackedHeadPose,
-  onHands: setTrackedHandPose,
-  mirrored: () => viewMode === VIEW.THIRD
-});
-export const isFaceTrackingEnabled = tracking.enabled;
-export const toggleFaceTracking = tracking.toggle;
+Object.assign(playerRules, { onHeadPose: setTrackedHeadPose, onHands: setTrackedHandPose });
+export const isFaceTrackingEnabled = player.faceTracking.enabled;
+export const toggleFaceTracking = player.faceTracking.toggle;

@@ -1,13 +1,11 @@
 // 部室のアバター。読み込みと状態は metaroom の createAvatarLoader が行い、ここでは上部のバーのボタンとつなぐ。
 // 表示中のアバターの状態は、これまでどおり export let で公開する（読み込むたびに更新する）
-import { createAvatarLoader } from 'metaroom/avatar/avatar-loader.js';
 import { bindFileDrop, bindFileInputs } from 'metaroom/ui/file-drop.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import {
   setAutoBlinkEnabled,
   toggleAutoBlink as toggleAutoBlinkState
 } from '@metaroom/avatar/avatar-expression-state.js';
-import { t } from '../../app.js';
 
 export { setupNaturalPoseAndBones } from '@metaroom/avatar/avatar-bones.js';
 export {
@@ -50,27 +48,16 @@ const avatarNameLabel = document.getElementById('avatar-name-label');
 const btnResetAvatar = document.getElementById('btn-reset-avatar');
 const btnCycleClothTex = document.getElementById('btn-cycle-cloth-tex');
 
-// script.js から受け取る共有オブジェクトで、読み込みの部品を作る
-export function initAvatarLoader({ scene, camera, renderer, playerGroup, debugLog, DEBUG, showToast }) {
-  loader = createAvatarLoader({
-    scene,
-    camera,
-    renderer,
-    parent: playerGroup,
-    t,
-    showToast,
-    debugLog,
-    debug: DEBUG,
-    // 保存先の名前は、以前の版で保存したアバターを引き継ぐため変えない
-    session: { dbName: 'clubroom-walkthrough', cookieName: 'clubroom_avatar_session' },
-    onChange({ name, isDefault, hasClothVariants }) {
-      sync();
-      avatarNameLabel.textContent = name;
-      btnResetAvatar.classList.toggle('hidden', isDefault);
-      btnCycleClothTex.classList.toggle('hidden', !hasClothVariants);
-    }
-  });
+// アバターの読み込みは createPlayer（js/core/scene.js）が作る。読み込むたびに onAvatarChange を呼ぶ
+export function initAvatarLoader(avatarLoader) {
+  loader = avatarLoader;
   sync();
+}
+export function onAvatarChange({ name, isDefault, hasClothVariants }) {
+  sync();
+  avatarNameLabel.textContent = name;
+  btnResetAvatar.classList.toggle('hidden', isDefault);
+  btnCycleClothTex.classList.toggle('hidden', !hasClothVariants);
 }
 
 btnResetAvatar.addEventListener('click', () => loader.reset());

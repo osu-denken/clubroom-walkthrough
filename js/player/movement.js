@@ -1,4 +1,3 @@
-import { createMovement } from 'metaroom';
 import * as THREE from 'three';
 import portal from 'metaroom/plugins/portal';
 import doors, { lang as doorsLang } from '../../plugins/doors/index.js';
@@ -18,17 +17,15 @@ import {
   halfW,
   rackDoor,
   rackHandle,
-  ROOM_H,
   worldMaxZ,
   worldMinZ
 } from '../../rooms/room8/structure.js';
-import { avatarHeight } from '../avatar/avatar-loader.js';
 import { advanceGait, playEmote } from '../avatar/pose.js';
 import { playFootstep, playSfx } from '../core/audio.js';
-import { addLang, t } from '../../app.js';
+import { addLang, } from '../../app.js';
 import { hooks, host } from '../../app.js';
-import { playerGroup } from '../core/scene.js';
-import { colliders, showToast, VIEW, wrapAngle } from '../core/util.js';
+import { player, playerGroup, playerRules } from '../core/scene.js';
+import { colliders, VIEW, wrapAngle } from '../core/util.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../room/furniture.js';
 import { uiModal } from '../room/interact.js';
 import { buildState } from '../../plugins/pc-build/station.js';
@@ -37,15 +34,11 @@ import {
   bindingHeld,
   joyVec,
   movementKeyHeld,
-  setSprintHeld,
   showTouchCrouch,
   showTouchProne,
-  sneakKeyHeld,
-  isSprintHeld,
-  sprintKeyHeld
 } from './input.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
-import { sitState, standUp } from './sitting.js';
+import { sitState, } from './sitting.js';
 
 // ==========================================
 // 5. 移動・当たり判定（metaroom の createMovement に、部室の形と入力を渡す）
@@ -60,49 +53,31 @@ hooks.filter('player:speed', (speed) => (getFurnitureCarry() ? Math.min(speed, C
   priority: 100
 });
 
-const movement = createMovement({
-  player: playerGroup,
-  radius: PLAYER_RADIUS,
-  world: {
-    // 廊下・空き部屋・部室のそれぞれの範囲。家具の当たり判定は部室の中だけで使う
-    clampToArea(pos, r) {
-      if (isInCorridor()) {
-        pos.x = THREE.MathUtils.clamp(pos.x, -halfCorrL + r, halfCorrL - r);
-        pos.z = THREE.MathUtils.clamp(pos.z, corrNorthZ + r, corrSouthZ - r);
-        return false;
-      }
-      const center = isInEmptyRoom() ? getAdjacentRoomX() : 0;
-      pos.x = THREE.MathUtils.clamp(pos.x, center - halfW + r, center + halfW - r);
-      pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
-      return !isInEmptyRoom();
-    },
-    colliders: () => [...colliders, ...portableFurnitureColliders()],
-    supports: () => (isInCorridor() || isInEmptyRoom() ? [] : colliders),
-    ceiling: ROOM_H
+const movement = player.movement;
+// 廊下・空き部屋・部室のそれぞれの範囲。家具の当たり判定は部室の中だけで使う
+playerRules.world = {
+  clampToArea(pos, r) {
+    if (isInCorridor()) {
+      pos.x = THREE.MathUtils.clamp(pos.x, -halfCorrL + r, halfCorrL - r);
+      pos.z = THREE.MathUtils.clamp(pos.z, corrNorthZ + r, corrSouthZ - r);
+      return false;
+    }
+    const center = isInEmptyRoom() ? getAdjacentRoomX() : 0;
+    pos.x = THREE.MathUtils.clamp(pos.x, center - halfW + r, center + halfW - r);
+    pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
+    return !isInEmptyRoom();
   },
-  avatarHeight: () => avatarHeight,
-  view: {
-    firstPerson: () => viewMode === VIEW.FIRST,
-    secondPerson: () => viewMode === VIEW.SECOND,
-    yaw: () => camYaw
-  },
-  input: {
-    sprintHeld: () => isSprintHeld() || sprintKeyHeld(),
-    setSprintHeld,
-    sneakHeld: sneakKeyHeld,
-    showCrouch: showTouchCrouch,
-    showProne: showTouchProne
-  },
-  sitting: { state: sitState, standUp },
+  colliders: () => [...colliders, ...portableFurnitureColliders()],
+  supports: () => (isInCorridor() || isInEmptyRoom() ? [] : colliders)
+};
+Object.assign(playerRules, {
+  showCrouch: showTouchCrouch,
+  showProne: showTouchProne,
   canChangePosture: () => !isUsingDoor() && !photoMode && !uiModal && buildState.phase === 'none',
   canLieDown: () => !(uiModal && !photoMode) && !isUsingDoor() && buildState.phase === 'none',
   canStandFromProne: () => !photoMode,
   advanceGait,
-  playFootstep,
-  showToast,
-  t,
-  hooks,
-  controllers: movementControllers
+  playFootstep
 });
 
 // 姿勢の量（crouchBlend・deepCrouchBlend・proneBlend）と、選んでいる速さ（speedLevel）

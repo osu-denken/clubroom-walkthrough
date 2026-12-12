@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { entranceGroup, roomGroup, ROOM_Z_OFFSET } from '../../rooms/room8/structure.js';
+import { createPlayer } from 'metaroom';
+import { entranceGroup, roomGroup, ROOM_H, ROOM_Z_OFFSET, seats } from '../../rooms/room8/structure.js';
 import { corridorGroup } from '../../rooms/corridor/structure.js';
 import { adjacentRooms } from '../../rooms/common/adjacent-rooms.js';
-import { initAvatarLoader } from '../avatar/avatar-loader.js';
-import { DEBUG, showToast } from './util.js';
+import { initAvatarLoader, onAvatarChange } from '../avatar/avatar-loader.js';
+import { DEBUG } from './util.js';
 import { debugLog } from './debug-log.js';
 
 // ==========================================
@@ -11,7 +12,7 @@ import { debugLog } from './debug-log.js';
 // ==========================================
 // シーン・カメラ・レンダラーは createMetaroom（app.js）が作る
 export { scene, camera, renderer } from '../../app.js';
-import { app, camera, scene, renderer } from '../../app.js';
+import { app, scene, renderer } from '../../app.js';
 scene.background = new THREE.Color(0xe2e8f0);
 // 画質：描画の解像度（metaroom の createRenderQuality）
 export const RENDER_QUALITIES = { low: '省電力', standard: '標準', high: '高画質' };
@@ -56,12 +57,108 @@ scene.add(roomArea, entranceGroup, corridorGroup);
 // ==========================================
 // 2. プレイヤー（標準アバター＆VRM/MMD/FBX対応）
 // ==========================================
-export const playerGroup = new THREE.Group();
-playerGroup.position.set(0.0, 0, 3.0 + ROOM_Z_OFFSET);
+// プレイヤーは metaroom の createPlayer が作る（アバター・移動・座る・視点・視点入力・写真・Webカメラ追跡）。
+// 部室の条件（扉・PCの作業・モニターなど）は、後から読み込まれるモジュールが playerRules に設定する。
+// ここで直接読み込むと循環して初期化前の値を参照するため、関数を通して呼ぶ
+export const playerRules = {
+  world: { clampToArea: () => true, colliders: () => [], supports: () => [] },
+  canChangePosture: () => true,
+  canLieDown: () => true,
+  canStandFromProne: () => true,
+  canSit: () => true,
+  canStand: () => true,
+  isSeatOccupied: () => false,
+  advanceGait: () => {},
+  playFootstep: () => {},
+  showCrouch: () => {},
+  showProne: () => {},
+  lookBlocked: () => false,
+  isPinching: () => false,
+  onAltClick: null,
+  onLookClick: () => {},
+  onLockChange: () => {},
+  canPress: () => true,
+  sprintTapActions: () => ['forward', 'backward', 'left', 'right'],
+  preventDefault: () => false,
+  photo: {
+    render: () => {},
+    bounds: () => ({ minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity }),
+    canStart: () => true,
+    onChange: () => {}
+  },
+  onHeadPose: () => {},
+  onHands: () => {}
+};
+const rules = playerRules;
+export const player = createPlayer(app, {
+  spawn: [0, 0, 3.0 + ROOM_Z_OFFSET],
+  radius: 0.26,
+  ceiling: ROOM_H,
+  commands: false,
+  settings: false,
+  world: {
+    clampToArea: (pos, r) => rules.world.clampToArea(pos, r),
+    colliders: () => rules.world.colliders(),
+    supports: () => rules.world.supports()
+  },
+  seats: () => seats,
+  avatar: {
+    debugLog,
+    debug: DEBUG,
+    // 保存先の名前は、以前の版で保存したアバターを引き継ぐため変えない
+    session: { dbName: 'clubroom-walkthrough', cookieName: 'clubroom_avatar_session' },
+    onChange: (info) => onAvatarChange(info)
+  },
+  movement: {
+    input: { showCrouch: (on) => rules.showCrouch(on), showProne: (on) => rules.showProne(on) },
+    canChangePosture: () => rules.canChangePosture(),
+    canLieDown: () => rules.canLieDown(),
+    canStandFromProne: () => rules.canStandFromProne(),
+    advanceGait: (dt, speed) => rules.advanceGait(dt, speed),
+    playFootstep: (...args) => rules.playFootstep(...args)
+  },
+  sitting: {
+    walkSpeed: () => player.movement.WALK_SPEED * 0.7,
+    movement: {
+      jumping: () => player.movement.jump.active,
+      isProne: () => player.movement.isProne(),
+      leaveProne: () => player.movement.leaveProne(),
+      resolveCollisions: (pos) => player.movement.resolveCollisions(pos),
+      advanceGait: (dt, speed) => rules.advanceGait(dt, speed)
+    },
+    canSit: (seat) => rules.canSit(seat),
+    canStand: () => rules.canStand(),
+    isSeatOccupied: (seat) => rules.isSeatOccupied(seat)
+  },
+  look: {
+    blocked: () => rules.lookBlocked(),
+    isPinching: () => rules.isPinching(),
+    onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null,
+    onClick: (e) => rules.onLookClick(e),
+    onLockChange: (locked) => rules.onLockChange(locked)
+  },
+  keyboard: {
+    canPress: (e) => rules.canPress(e),
+    sprintTapActions: () => rules.sprintTapActions(),
+    preventDefault: (e) => rules.preventDefault(e)
+  },
+  photo: {
+    render: () => rules.photo.render(),
+    bounds: () => rules.photo.bounds(),
+    filePrefix: 'clubroom',
+    keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`,
+    canStart: () => rules.photo.canStart(),
+    onChange: (state) => rules.photo.onChange(state)
+  },
+  faceTracking: {
+    onHeadPose: (pose) => rules.onHeadPose(pose),
+    onHands: (hands) => rules.onHands(hands)
+  }
+});
+export const playerGroup = player.group;
 playerGroup.rotation.y = Math.PI; // 部屋の奥(-Z)向きでスタート
-scene.add(playerGroup);
 // x と wz（ワールド座標の Z）を持つ物と、プレイヤーとの水平距離
 export const distToPlayer = (target) =>
   Math.hypot(target.x - playerGroup.position.x, target.wz - playerGroup.position.z);
 
-initAvatarLoader({ scene, camera, renderer, playerGroup, debugLog, DEBUG, showToast });
+initAvatarLoader(player.avatar);

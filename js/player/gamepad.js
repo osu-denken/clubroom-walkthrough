@@ -6,7 +6,7 @@ import { camera, playerGroup, renderer, scene } from '../core/scene.js';
 import { showToast } from '../core/util.js';
 import { addLang } from '../../app.js';
 import { hooks, host } from '../../app.js';
-import { camPitch, camYaw, setCamPitch, setCamYaw } from './camera.js';
+import { camYaw, } from './camera.js';
 import { setSprintHeld } from './input.js';
 import { runAction, uiModal } from '../room/interact.js';
 import { radial } from './radial-menu.js';
@@ -45,10 +45,7 @@ export const isVrPresenting = host.plugins.get('vr').isPresenting;
 hooks.on('gamepad:connect', ({ connected }) =>
   showToast(connected ? 'コントローラーを接続しました' : 'コントローラーを切断しました')
 );
-hooks.on('look:rotate', ({ dx, dy }) => {
-  setCamYaw(camYaw - dx);
-  setCamPitch(camPitch - dy);
-});
+// 視点の回転（フック look:rotate）は createPlayer が扱う
 // 左スティックの押し込みで走る
 let sprinting = false;
 hooks.on('frame', () => {

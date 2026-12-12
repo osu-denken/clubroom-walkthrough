@@ -1,12 +1,10 @@
 // 写真モード（[P]: UI を隠して撮影し、PNG で保存）。処理は metaroom の createPhotoMode が行い、
 // ここでは部室の描画（モニターの画面を含む）と、カメラを動かせる範囲（部室か廊下か）を渡す
-import { PHOTO_LIFT_SPEED, createPhotoMode } from 'metaroom/player/photo.js';
+import { PHOTO_LIFT_SPEED } from 'metaroom/player/photo.js';
 import { corrNorthZ, corrSouthZ, halfCorrL } from '../../rooms/common/layout.js';
 import { halfW, worldMinZ, worldMaxZ } from '../../rooms/room8/structure.js';
-import { t } from '../../app.js';
-import { VIEW, showToast } from '../core/util.js';
-import { camera, playerGroup, renderer, scene } from '../core/scene.js';
-import { camYaw, renderRoom, viewMode } from './camera.js';
+import { camera, player, playerRules, scene } from '../core/scene.js';
+import { renderRoom, } from './camera.js';
 import { hideInspect, setUiModal } from '../room/interact.js';
 import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
@@ -20,21 +18,14 @@ export function setFrameDt(v) {
   return (frameDt = v);
 }
 
-const photo = createPhotoMode({
-  t,
-  showToast,
-  canvas: renderer.domElement,
+const photo = player.photo;
+playerRules.photo = {
   render: () => renderWithMonitorTexture(() => renderRoom(scene, camera)),
-  actor: playerGroup,
-  yaw: () => camYaw,
-  mirrored: () => viewMode === VIEW.SECOND,
   // 撮影位置の基準点を、アバターがいる区画の内側にとどめる
   bounds: () =>
     isInCorridor()
       ? { minX: -halfCorrL, maxX: halfCorrL, minZ: corrNorthZ, maxZ: corrSouthZ }
       : { minX: -halfW, maxX: halfW, minZ: worldMinZ, maxZ: worldMaxZ },
-  filePrefix: 'clubroom',
-  keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`,
   canStart: () => !monitorOpen,
   onChange(state) {
     const started = state.active && !photoMode;
@@ -44,7 +35,7 @@ const photo = createPhotoMode({
     updateKeyHints();
     if (started) hideInspect();
   }
-});
+};
 // 写真モードでカメラを上下・水平に動かした量（m）
 export const photoState = photo.state;
 export const photoShift = photo.state.shift;

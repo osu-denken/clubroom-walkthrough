@@ -1,17 +1,13 @@
-import { createJoystick, createKeyboardInput, createPinchZoom } from 'metaroom';
+import { createPinchZoom } from 'metaroom';
 import { host } from '../../app.js';
-import { createKeyboardLock, createLookInput, createTouchUi } from 'metaroom/input/look.js';
+import { createKeyboardLock } from 'metaroom/input/look.js';
 import { cancelFurnitureCarry } from '../room/furniture.js';
-import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
+import { VIEW, createElement, showToast } from '../core/util.js';
 import { debugPickAvatar } from '../core/debug.js';
-import { renderer } from '../core/scene.js';
+import { player, playerRules, renderer } from '../core/scene.js';
 import {
   applyZoom,
-  camPitch,
-  camYaw,
   cycleViewMode,
-  setCamPitch,
-  setCamYaw,
   setViewMode,
   toggleBrowOverlay,
   viewMode
@@ -40,8 +36,8 @@ import { bindings, controls, matchesBinding } from './key-bindings.js';
 // ==========================================
 // 押下中のキーと二度押しの走行は metaroom の createKeyboardInput が扱う。
 // 1人称は前（W・↑）だけ、2人称・3人称は体が進む向きへ回るため、どの方向のキーでも走れる
-const keyboard = createKeyboardInput({
-  bindings,
+const keyboard = player.keyboard;
+Object.assign(playerRules, {
   canPress: () => !pcSelectionOpen && !(uiModal && !photoMode),
   sprintTapActions: () => (viewMode === VIEW.FIRST ? ['forward'] : ['forward', 'backward', 'left', 'right']),
   preventDefault: (e) => !photoMode && matchesBinding(e.code, bindings.sprint)
@@ -89,16 +85,12 @@ document.addEventListener('fullscreenchange', () => (gameKeyboardLocked = keyboa
 // 視点の操作（metaroom の createLookInput）と、タッチ用の操作の表示（createTouchUi）
 const canvas = renderer.domElement;
 const lookBlocked = () => monitorOpen || pcSelectionOpen || radial.open;
-const look = createLookInput({
-  canvas,
-  rotate: (dx, dy) => {
-    setCamYaw(camYaw - dx);
-    setCamPitch(camPitch + dy);
-  },
-  blocked: lookBlocked,
+const look = player.look;
+Object.assign(playerRules, {
+  lookBlocked,
   isPinching: () => pinch.isPinching(),
-  onAltClick: DEBUG ? debugPickAvatar : null,
-  onClick: () => {
+  onAltClick: debugPickAvatar,
+  onLookClick: () => {
     if (!uiModal && !isProne() && !isUsingDoor() && buildState.phase === 'none') startSwing();
   },
   onLockChange: (locked) => {
@@ -117,7 +109,7 @@ export function toggleInvertLookY() {
   look.toggleInvertY();
   invertLookY = look.state.invertY;
 }
-const touchUi = createTouchUi();
+const touchUi = player.touchUi;
 export const TOUCH_UI_MODES = { auto: '自動', on: '常に表示', off: '表示しない' };
 export let touchUiMode = touchUi.state.mode;
 export function setTouchUiMode(mode) {
@@ -159,10 +151,7 @@ window.addEventListener('pointermove', (e) => {
 const pinch = createPinchZoom(canvas, applyZoom, { onEnd: () => look.cancel() });
 
 // バーチャルスティック（スマホ・タブレット用）
-export const joyVec = createJoystick(
-  document.getElementById('joystick-base'),
-  document.getElementById('joystick-knob')
-).vector;
+export const joyVec = player.joystick.vector;
 
 document.getElementById('btn-touch-jump').addEventListener('click', startJump);
 document.getElementById('btn-touch-sit').addEventListener('click', toggleSitKey);
