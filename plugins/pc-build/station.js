@@ -13,7 +13,7 @@ import { playSfx } from '../../js/core/audio.js';
 import { sitOnFloor, sitState, standUp } from '../../js/player/sitting.js';
 import { setActionShown, setUiModal, uiModal } from '../../js/room/interact.js';
 import { hasPcPart } from '../collect/collect.js';
-import { clock } from '../../script.js';
+import { app } from '../../app.js';
 
 // ==========================================
 // 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる）
@@ -420,7 +420,7 @@ export function updateBuild(dt, wantsToMove) {
     return true;
   }
   if (buildState.phase === 'work') workElapsed += dt;
-  const result = pcBuild.update(dt, clock.elapsedTime);
+  const result = pcBuild.update(dt, app.timer.getElapsed());
   if (result) {
     buildState.job = null;
     restoreWorkPosture();

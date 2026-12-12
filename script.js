@@ -12,7 +12,7 @@ import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './js/core/chat-overlay.js';
 import './js/room/room-plugins.js';
-import { hooks } from './app.js';
+import { app, hooks } from './app.js';
 import './js/core/util.js';
 import './js/core/achievement.js';
 import './js/core/debug-log.js';
@@ -30,7 +30,7 @@ import './js/player/photo.js';
 import './js/player/radial-menu.js';
 import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './js/core/debug.js';
-import { camera, playerGroup, renderer, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
+import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
 import { host as pluginHost } from './app.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/player/camera.js';
 import {
@@ -70,18 +70,18 @@ import { getLocalAvatarController } from './js/avatar/avatar-controller.js';
 // ==========================================
 // 12. メインループ
 // ==========================================
-export const clock = new THREE.Clock();
+const { timer } = app;
 
 let avatarFrameError = null;
-function animate() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+let playerVisible = true;
+function update(dt) {
   setFrameDt(dt);
 
   updateDoors(dt);
   updateCrouchJump(dt);
   const isMoving = updatePlayerMovement(dt, readMoveInput());
   const walkingToSeat = updateSitting(dt, isMoving);
-  updateCollectibles(clock.elapsedTime);
+  updateCollectibles(timer.getElapsed());
   updatePickups(dt);
   const walkingToPc = updateBuild(dt, isMoving);
 
@@ -133,15 +133,23 @@ function animate() {
   updateWallCutaway(renderCamera.position);
   updateBrowOverlays();
   updatePcAssemblyOutline();
-  const playerVisible = playerGroup.visible;
+  playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
   renderRoom(scene, renderCamera);
-  hooks.emit('frame', dt, renderCamera);
-  if (document.documentElement.dataset.roomReady !== 'true') document.documentElement.dataset.roomReady = 'true';
-  playerGroup.visible = playerVisible;
-  if (monitorOpen) placeScreenFrame();
-  else projectLiveScreen(renderCamera);
+  return { camera: renderCamera, rendered: true };
 }
+
+// 描画と frame フックの後に行う処理（ほかの frame の処理より後に呼ぶ）
+hooks.on(
+  'frame',
+  (dt, renderCamera) => {
+    if (document.documentElement.dataset.roomReady !== 'true') document.documentElement.dataset.roomReady = 'true';
+    playerGroup.visible = playerVisible;
+    if (monitorOpen) placeScreenFrame();
+    else projectLiveScreen(renderCamera);
+  },
+  { priority: 1000 }
+);
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める
 const adjacentRoomEntries = Object.entries(adjacentRooms);
@@ -169,5 +177,5 @@ initMultiplayer();
 initCollectibles();
 updateKeyHints();
 setupDebugPanel();
-renderer.setAnimationLoop(animate);
+app.start(update);
 restoreAvatarSession();
