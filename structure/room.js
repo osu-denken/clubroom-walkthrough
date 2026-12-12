@@ -15,6 +15,10 @@ import {
   doorSeamX,
   CORRIDOR_WALL_THICKNESS
 } from './layout.js';
+import { createObjects } from 'metaroom';
+import { host } from '../js/core/plugin-host.js';
+import furniture from '../plugins/furniture/index.js';
+import room8 from '../rooms/room8/index.js';
 import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
 
 // ==========================================
@@ -399,23 +403,10 @@ addBox(0.07, 0.11, 0.02, 0xffffff, doorCenterX + doorWidth / 2 + 0.56, 1.18, hal
 
 // 共通の椅子・白い水色座面パイプ椅子ヘルパー
 export const monitorScreens = [];
-export const seats = [];
-export const movableFurniture = new Map();
-function registerChair(group, seat, label) {
-  const id = 'chair-' + [...movableFurniture.values()].filter((f) => f.seat).length;
-  movableFurniture.set(id, {
-    id,
-    group,
-    seat,
-    target: seat,
-    label,
-    radius: 0.34,
-    gripHeight: 0.44,
-    gripWidth: 0.21,
-    lift: 0.32,
-    initial: [group.position.x, group.position.z, group.rotation.y]
-  });
-}
+// 置いた物（rooms/room8/objects.json）。座席と持ち運べる物は、metaroom が物の性質から作る
+export const objects = createObjects(host, { parent: roomGroup });
+export const seats = objects.seats;
+export const movableFurniture = objects.movable;
 function registerPortable(id, group, label, { radius, gripHeight, gripWidth, lift }) {
   const target = { x: group.position.x, z: group.position.z, wz: group.position.z + ROOM_Z_OFFSET };
   movableFurniture.set(id, {
@@ -432,57 +423,7 @@ function registerPortable(id, group, label, { radius, gripHeight, gripWidth, lif
   });
 }
 
-// 白フレーム・水色座面のパイプ/シェル椅子（faceDir: 座った人が向く方向 'east' | 'west' | 'north' | 'south'）
-function addWhiteBlueChair(x, z, faceDir = 'east', label = '白い椅子', hasItem = false) {
-  const seatCenterY = 0.44;
-  const seatThickness = 0.035;
-  const yawMap = {
-    east: -Math.PI / 2,
-    west: Math.PI / 2,
-    north: 0,
-    south: Math.PI
-  };
-  const rotY = yawMap[faceDir] ?? 0;
-
-  if (!hasItem) {
-    seats.push({
-      x,
-      z,
-      seatY: seatCenterY + seatThickness / 2,
-      faceYaw: rotY + Math.PI, // 椅子の前は -Z、アバターの前は +Z
-      approachYaw: rotY, // 机側に入り込まないよう通路側から近づく
-      label,
-      hasMonitor: false
-    });
-  }
-
-  const cg = new THREE.Group();
-  cg.position.set(x, 0, z);
-  cg.rotation.y = rotY;
-  roomGroup.add(cg);
-
-  const legMat = 0x94a3b8;
-  [
-    [-0.18, -0.18],
-    [0.18, -0.18],
-    [-0.18, 0.18],
-    [0.18, 0.18]
-  ].forEach(([lx, lz]) => {
-    addBox(0.025, 0.43, 0.025, legMat, lx, 0.215, lz, cg);
-  });
-
-  // 水色の座面（ローカル -Z が前向き）
-  addBox(0.42, seatThickness, 0.4, 0x38bdf8, 0, seatCenterY, 0, cg);
-  // 白い背もたれ（ローカル +Z 側 = 後ろ側）
-  addBox(0.025, 0.36, 0.025, legMat, -0.17, 0.62, 0.18, cg);
-  addBox(0.025, 0.36, 0.025, legMat, 0.17, 0.62, 0.18, cg);
-  addBox(0.4, 0.24, 0.03, 0xf8fafc, 0, 0.72, 0.19, cg);
-  if (!hasItem && !seats.at(-1).hasMonitor) registerChair(cg, seats.at(-1), label);
-  return cg;
-}
-
 // ドア右横（南側壁沿い）：水色座面の白椅子（壁背もたれで室内向き・上にノートPC）
-addWhiteBlueChair(0.58, 3.88, 'north', '入口横の白い椅子', true);
 addBox(0.32, 0.03, 0.24, 0x1e293b, 0.58, 0.47, 3.88);
 // addBox(0.38, 0.88, 0.44, 0xe2e8f0, 1.05, 0.44, 3.88);
 // 入口左の小物入れと青いゴミ箱
@@ -560,35 +501,12 @@ function addMonitor(parent, x, z, rotY, w, h, screenTex = null) {
   monitorScreens.push(scr);
 }
 
-function addChair(x, z, rotY, backColor = 0x1e293b, label = '椅子', hasMonitor = false) {
-  seats.push({
-    x,
-    z,
-    seatY: 0.47,
-    faceYaw: Math.atan2(-Math.cos(rotY), Math.sin(rotY)),
-    label,
-    hasMonitor
-  });
-  const cg = new THREE.Group();
-  cg.position.set(x, 0, z);
-  cg.rotation.y = rotY;
-  roomGroup.add(cg);
-  addBox(0.44, 0.03, 0.44, 0x111827, 0, 0.02, 0, cg);
-  addBox(0.05, 0.4, 0.05, 0x111827, 0, 0.22, 0, cg);
-  addBox(0.48, 0.06, 0.46, 0x1f2937, 0, 0.44, 0, cg);
-  addBox(0.06, 0.48, 0.44, backColor, 0.22, 0.72, 0, cg);
-  if (!hasMonitor) registerChair(cg, seats.at(-1), label);
-  return cg;
-}
-
 // 手前PCデスク（Z: 1.24 ～ 2.76）
 const deskFront = createDesk(1.52, 0.74, -1.52, 2.0);
 addMonitor(deskFront, -0.14, 0.38, -0.06, 0.56, 0.34, codeScreenTex);
 addMonitor(deskFront, -0.14, -0.36, 0.06, 0.56, 0.34, codeScreenTex);
 addBox(0.44, 0.46, 0.22, 0xf8fafc, -0.1, 0.23, -0.58, deskFront); // 白いPCケース
 addBox(0.44, 0.46, 0.22, 0x111827, -0.1, 0.23, 0.58, deskFront); // 黒いPCケース
-addChair(-0.84, 2.3, 0.15, 0x1e293b, '手前デスク左席', true);
-addChair(-0.84, 1.64, -0.12, 0x1e293b, '手前デスク右席', true);
 
 // 中央のネットワーク機器ローテーブル（左右デスクの隙間 Z = 0.58 ～ 1.20 にしっかり収まるサイズ）
 const networkTable = new THREE.Group();
@@ -638,8 +556,6 @@ addBox(0.04, 0.03, 0.08, 0x1e293b, -0.12, 1.24, 0.58, deskBack);
 addMonitor(deskBack, -0.14, 0.0, 0.0, 0.48, 0.3, legacyCodeScreenTex);
 addMonitor(deskBack, -0.14, -0.58, 0.08, 0.58, 0.35, kodeScreenTex);
 addBox(0.44, 0.46, 0.22, 0x111827, -0.1, 0.23, 0.56, deskBack);
-addChair(-0.84, 0.03, 0.12, 0x1e293b, '奥デスク手前席', true);
-addChair(-0.84, -0.66, -0.16, 0x1e293b, '奥デスク奥席', true);
 
 // 壁のA4横向き表
 const wallChart = new THREE.Mesh(
@@ -721,16 +637,6 @@ serverRack.add(rackPosterMesh);
 
 addBox(0.38, 0.2, 0.34, 0xf8fafc, -0.14, 2.1, 0.1, serverRack);
 addBox(0.34, 0.16, 0.28, 0xe2e8f0, 0.12, 2.08, -0.1, serverRack);
-
-// 椅子に掛けたジャケット
-const jacketChair = addChair(-0.87, -1.6, 0.5, 0x1e293b, 'ジャケットの掛かった椅子');
-const jacket = new THREE.MeshLambertMaterial({ color: 0x505f37 });
-addBox(0.09, 0.45, 0.41, jacket, 0.26, 0.74, 0, jacketChair);
-addBox(0.11, 0.055, 0.43, jacket, 0.23, 0.96, 0, jacketChair);
-for (const z of [-0.22, 0.22]) {
-  const sleeve = addBox(0.085, 0.39, 0.09, jacket, 0.25, 0.7, z, jacketChair);
-  sleeve.rotation.x = -Math.sign(z) * 0.19;
-}
 
 // サーバーラック奥側（-Z側）の白い扇風機
 const fanGroup = new THREE.Group();
@@ -870,9 +776,6 @@ for (let turn = 0; turn < 3; turn++) {
 addBox(0.026, 0.015, 0.017, 0xcbd5e1, 0.155, tabletopY + 0.0075, -0.21, whiteTable);
 addBox(0.016, 0.013, 0.045, cableMat, 0.155, tabletopY + 0.0065, -0.24, whiteTable);
 
-const tableChairX = whiteTable.position.x - 0.33 - 0.25;
-addWhiteBlueChair(tableChairX, 2.32, 'east', '白テーブル手前席', false);
-addWhiteBlueChair(tableChairX, 1.58, 'east', '白テーブル奥席', false);
 
 // 黒PCケース2台＆上の緑LANケーブル束
 addBox(0.44, 0.48, 0.22, 0x111827, 1.58, 0.24, 0.96);
@@ -995,7 +898,6 @@ roomGroup.add(backRack);
 });
 addBox(0.76, 0.42, 0.04, 0x111827, 0.05, 0.76, 0.05, backRack);
 export const backRackBounds = new THREE.Box3().setFromObject(backRack);
-addWhiteBlueChair(1.06, -halfD + 0.78, 'north', '奥ラック前の白い椅子', false);
 
 // ==========================================
 // 8. 静的メッシュの結合
@@ -1038,3 +940,7 @@ mergeStaticMeshes(
     ...Array.from(movableFurniture.values(), (f) => f.group)
   ])
 );
+
+// 部室の家具の種類を登録し、椅子などを置く
+host.use(furniture());
+objects.loadRoom(room8);

@@ -1,0 +1,11 @@
+{
+  "entrance-pipe-chair": { "type": "pipe-chair", "position": [0.58, 3.88], "rotation": 0, "label": "入口横の白い椅子", "seat": false, "movable": false },
+  "front-desk-left": { "type": "office-chair", "position": [-0.84, 2.3], "rotation": 8.594, "label": "手前デスク左席", "seat": { "height": 0.47, "face": -90, "hasMonitor": true }, "movable": false },
+  "front-desk-right": { "type": "office-chair", "position": [-0.84, 1.64], "rotation": -6.875, "label": "手前デスク右席", "seat": { "height": 0.47, "face": -90, "hasMonitor": true }, "movable": false },
+  "back-desk-front": { "type": "office-chair", "position": [-0.84, 0.03], "rotation": 6.875, "label": "奥デスク手前席", "seat": { "height": 0.47, "face": -90, "hasMonitor": true }, "movable": false },
+  "back-desk-back": { "type": "office-chair", "position": [-0.84, -0.66], "rotation": -9.167, "label": "奥デスク奥席", "seat": { "height": 0.47, "face": -90, "hasMonitor": true }, "movable": false },
+  "chair-0": { "type": "office-chair", "position": [-0.87, -1.6], "rotation": 28.648, "params": { "jacket": true }, "label": "ジャケットの掛かった椅子" },
+  "chair-1": { "type": "pipe-chair", "position": [0.94, 2.32], "rotation": -90, "label": "白テーブル手前席" },
+  "chair-2": { "type": "pipe-chair", "position": [0.94, 1.58], "rotation": -90, "label": "白テーブル奥席" },
+  "chair-3": { "type": "pipe-chair", "position": [1.06, -3.42], "rotation": 0, "label": "奥ラック前の白い椅子" }
+}
