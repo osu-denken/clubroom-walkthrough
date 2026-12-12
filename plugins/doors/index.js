@@ -1,7 +1,6 @@
 // 部室のドア（入口・隣の空き部屋・サーバーラック）。ドアノブへ手を伸ばし、開けてくぐり、閉める。
 // 入口と空き部屋の扉は metaroom の portal プラグインの出入口として登録し、どのエリア
 // （room8・corridor・room7・room9）にいるかは portal が管理する。サーバーラックは開け閉めだけの扉とする
-import portal from 'metaroom/plugins/portal';
 import * as THREE from 'three';
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';

@@ -2,6 +2,7 @@ import { shareScreen, shareDisplayUrl, memberLabel } from '../multiplayer/multip
 import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { pluginConfig } from '../core/plugin-config.js';
+import { host as pluginHost } from '../core/plugin-host.js';
 import { monitorScreens } from '../../structure/room.js';
 import { currentAvatarRoot } from '../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../core/util.js';
@@ -720,8 +721,8 @@ function selectSharedScreen(id) {
   refreshScreenSelector();
 }
 screenSelector.onchange = () => selectSharedScreen(screenSelector.value);
-window.addEventListener('multiplayer-names', refreshScreenSelector);
-window.addEventListener('multiplayer-screen', ({ detail: { stream, id } }) => {
+pluginHost.hooks.on('multiplayer:names', refreshScreenSelector);
+pluginHost.hooks.on('multiplayer:screen', ({ stream, id }) => {
   if (stream) {
     remoteScreens.set(id, stream);
     refreshScreenSelector();

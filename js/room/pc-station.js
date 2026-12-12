@@ -453,6 +453,8 @@ export async function resetPcBuild() {
 
 // 組み立て中の PC を参加者と共有する
 pluginHost.shared.define('room.8.pc', {
+  // PCを操作している参加者（ロックを持つ参加者）だけが書き換えられる
+  lock: true,
   read: () => pcBuild.readSharedState(),
   apply: (v) => pcBuild.applySharedState(v),
   validate: (v) => {

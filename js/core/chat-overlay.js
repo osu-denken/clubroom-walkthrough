@@ -4,13 +4,12 @@ import { addLang, t } from './i18n.js';
 import { pluginConfig } from './plugin-config.js';
 
 // metaroom の chat プラグインを、部室の画面に組み込む
-// 送信した発言は window の 'chat-send'（detail: 文字列）として multiplayer.js に渡す
+// 送信した発言はフック chat:send で multiplayer プラグインに渡る
 addLang(lang);
 host.use(
   chat({
   config: pluginConfig('chat'),
   t,
-  onSend: (text) => window.dispatchEvent(new CustomEvent('chat-send', { detail: text })),
     toolbar: document.querySelector('.toolbar')
   })
 );

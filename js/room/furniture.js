@@ -66,6 +66,26 @@ pluginHost.use(
 );
 export const furniture = pluginHost.plugins.get('object-move');
 
+// 持ち運んでいる家具をマルチプレイで送り、ほかの参加者が持っている家具を表示する
+pluginHost.hooks.filter('multiplayer:action', (action) => ({ ...action, carry: furniture.getCarry() }));
+pluginHost.hooks.filter('multiplayer:receive-action', (action, raw) => ({ ...action, carry: furniture.validateCarry(raw.carry) }));
+pluginHost.hooks.on('multiplayer:remotes', (remotes, dt) => {
+  const carried = [];
+  const now = performance.now();
+  for (const remote of remotes) {
+    const carry = remote.action?.carry;
+    // 送り主がその家具のロックを持っている間だけ表示する
+    if (!carry || now - remote.actionAt > 1500 || mods.multiplayer?.sharedLocks.owner('furniture.' + carry.id) !== remote.id) {
+      remote.overrides.carry = null;
+      continue;
+    }
+    remote.overrides.carry = furniture.advanceRemoteCarry(carry, (now - remote.actionAt) / 1000);
+    carried.push({ ...remote.overrides.carry, position: remote.position, heading: remote.heading });
+  }
+  furniture.updateCarry(carried, dt);
+});
+pluginHost.hooks.on('multiplayer:leave', () => furniture.cancelCarry());
+
 export const {
   read: readFurniture,
   validate: validateFurniture,
