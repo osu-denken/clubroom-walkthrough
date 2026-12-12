@@ -1,7 +1,7 @@
 // 調べたときの説明カードと、調べる操作。調べられる物は部屋の objects.json で inspect を付けた物（index.js が集める）
 import { host as pluginHost } from '../../app.js';
-import { playEmote, resolveSharedEmote } from '../../js/avatar/pose.js';
-import { createElement } from '../../js/core/util.js';
+import { playEmote, resolveSharedEmote } from '../../avatar/pose.js';
+import { createElement } from '../../util.js';
 
 const inspectCard = createElement('div', 'inspect-card center-x');
 document.body.appendChild(inspectCard);

@@ -16,7 +16,7 @@
 <body>
   <div id="canvas-container"></div>
 
-  <!-- 上部のバー・通知・操作ガイド・右下のボタン列は js/core/frame.js（metaroom の createFrame）が作る -->
+  <!-- 上部のバー・通知・操作ガイド・右下のボタン列は app.js（metaroom の createMetaroom）が作る -->
   <!-- 上部のバーの左に並べる項目 -->
   <template id="toolbar-items">
     <label class="btn btn-blue">
@@ -106,6 +106,5 @@
   window.addEventListener('unhandledrejection', event => showStartupError(event.reason));
   import('./script.js').catch(showStartupError);
 </script>
-  <script type="module" src="./js/core/pwa.js"></script>
 </body>
 </html>

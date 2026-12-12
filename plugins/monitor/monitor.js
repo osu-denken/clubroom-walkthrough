@@ -1,17 +1,17 @@
-import { shareScreen, shareDisplayUrl, memberLabel } from '../../js/multiplayer/multiplayer.js';
+import { shareScreen, shareDisplayUrl, memberLabel } from '../../multiplayer/multiplayer.js';
 import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
-import { pluginConfig } from '../../js/core/plugin-config.js';
+import { pluginConfig } from '../../app.js';
 import { host as pluginHost } from '../../app.js';
 import { monitorScreens } from '../../rooms/room8/structure.js';
-import { currentAvatarRoot } from '../../js/avatar/avatar-loader.js';
-import { VIEW, createElement, showToast } from '../../js/core/util.js';
-import { camera, roomArea } from '../../js/core/scene.js';
-import { viewMode } from '../../js/player/camera.js';
-import { sitState } from '../../js/player/sitting.js';
-import { hideInspect, setUiModal } from '../../js/room/interact.js';
-import { photoMode } from '../../js/player/photo.js';
+import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
+import { VIEW, createElement, showToast } from '../../util.js';
+import { camera, roomArea } from '../../player/player.js';
+import { viewMode } from '../../player/camera.js';
+import { sitState } from '../../player/sitting.js';
+import { hideInspect, setUiModal } from '../../player/interact.js';
+import { photoMode } from '../../player/photo.js';
 
 // ==========================================
 // 8. モニター（座った状態で右クリック）

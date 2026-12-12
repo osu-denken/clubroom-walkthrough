@@ -1,7 +1,7 @@
 import './app.js';
-import { initMultiplayer, updateMultiplayer } from './js/multiplayer/multiplayer.js';
+import { initMultiplayer, updateMultiplayer } from './multiplayer/multiplayer.js';
 import * as THREE from 'three';
-import { restoreAvatarSession, currentVrm } from './js/avatar/avatar-loader.js';
+import { restoreAvatarSession, currentVrm } from './avatar/avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
@@ -10,29 +10,29 @@ import * as corridorModule from './rooms/corridor/structure.js';
 import * as room7Module from './rooms/room7/structure.js';
 import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
-import './js/core/chat-overlay.js';
-import './js/room/room-plugins.js';
+import './plugins/chat/chat.js';
+import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
-import './js/core/util.js';
-import './js/core/achievement.js';
-import './js/core/debug-log.js';
-import './js/core/debug.js';
-import './js/core/scene.js';
-import './js/player/camera.js';
-import { updateKeyHints } from './js/player/key-bindings.js';
-import './js/player/movement.js';
-import './js/avatar/pose.js';
-import './js/core/audio.js';
-import './js/player/sitting.js';
-import './js/room/interact.js';
+import './util.js';
+import './plugins/achievements/achievement.js';
+import './ui/debug-log.js';
+import './ui/debug.js';
+import './player/player.js';
+import './player/camera.js';
+import { updateKeyHints } from './player/key-bindings.js';
+import './player/movement.js';
+import './avatar/pose.js';
+import './audio.js';
+import './player/sitting.js';
+import './player/interact.js';
 import './plugins/monitor/monitor.js';
-import './js/player/photo.js';
-import './js/player/radial-menu.js';
+import './player/photo.js';
+import './ui/radial-menu.js';
 import './plugins/pc-build/station.js';
-import { setupDebugPanel } from './js/core/debug.js';
-import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './js/core/scene.js';
+import { setupDebugPanel } from './ui/debug.js';
+import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './player/player.js';
 import { host as pluginHost } from './app.js';
-import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './js/player/camera.js';
+import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './player/camera.js';
 import {
   isInCorridor,
   isInEmptyRoom,
@@ -43,7 +43,7 @@ import {
   updateDoors,
   updateCrouchJump,
   updatePlayerMovement
-} from './js/player/movement.js';
+} from './player/movement.js';
 import {
   applyFirstPersonSwing,
   gaitSpeed,
@@ -57,15 +57,15 @@ import {
   updateEmote,
   walkBlend,
   walkCycle
-} from './js/avatar/pose.js';
-import { sitState, updateSitting } from './js/player/sitting.js';
+} from './avatar/pose.js';
+import { sitState, updateSitting } from './player/sitting.js';
 import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
-import { setFrameDt } from './js/player/photo.js';
+import { setFrameDt } from './player/photo.js';
 import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './plugins/pc-build/station.js';
 
-import { isVrPresenting } from './js/player/gamepad.js';
-import { getLocalAvatarController } from './js/avatar/avatar-controller.js';
+import { isVrPresenting } from './player/gamepad.js';
+import { getLocalAvatarController } from './avatar/avatar-controller.js';
 
 // ==========================================
 // 12. メインループ

@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import COLLECTIBLE_DATA from '../../rooms/room8/items.json' with { type: 'json' };
 import { host as pluginHost } from '../../app.js';
-import { avatarHeight, defaultAvatarParts, riggedBones } from '../../js/avatar/avatar-loader.js';
-import { pickupEmote, playEmote } from '../../js/avatar/pose.js';
-import { showAchievement } from '../../js/core/achievement.js';
-import { distToPlayer, playerGroup, roomArea } from '../../js/core/scene.js';
-import { showToast, toWorldZ } from '../../js/core/util.js';
+import { avatarHeight, defaultAvatarParts, riggedBones } from '../../avatar/avatar-loader.js';
+import { pickupEmote, playEmote } from '../../avatar/pose.js';
+import { showAchievement } from '../achievements/achievement.js';
+import { distToPlayer, playerGroup, roomArea } from '../../player/player.js';
+import { showToast, toWorldZ } from '../../util.js';
 import { buildState, pcBuild, pcSelectionOpen } from '../pc-build/station.js';
 
 export const SEATED_REACH = 0.9; // 座ったまま手が届く距離（m）

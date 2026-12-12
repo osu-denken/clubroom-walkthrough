@@ -2,6 +2,7 @@
 // ほかのモジュールが画面の要素を探す前に作るため、script.js の最初に読み込む
 import { createMetaroom } from 'metaroom';
 import { loadPref, savePref } from 'metaroom/prefs.js';
+import { registerPwa } from 'metaroom/pwa/register.js';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
 export const app = createMetaroom({
@@ -43,3 +44,12 @@ frame.addButton({
   shortcut: 'cycleView',
   shortcutLabel: '視点切替'
 });
+
+// config/<id>.json に置いた、プラグインの設定の上書き。ビルド時に読み込む
+const configFiles = import.meta.glob('./config/*.json', { eager: true, import: 'default' });
+export function pluginConfig(id) {
+  return configFiles[`./config/${id}.json`] || {};
+}
+
+// アプリとしてのインストールとオフライン表示（metaroom の Service Worker を使用する）。キャッシュの名前は以前の版と同じにする
+registerPwa({ name: 'clubroom-walkthrough' });

@@ -14,7 +14,7 @@ try{
   const materialResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
     const {MToonMaterial}=(await import('/tests/smoke-deps.js')).vrm;
-    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/multiplayer/multiplayer-avatar.js');
     const material=new MToonMaterial({color:new THREE.Color(.7,.6,.5),shadeColorFactor:new THREE.Color(.2,.3,.4),shadingToonyFactor:.65,outlineWidthMode:'worldCoordinates',outlineWidthFactor:.012});
     const root=new THREE.Group(),mesh=new THREE.Mesh(new THREE.BoxGeometry(),material);
     root.add(mesh);
@@ -30,7 +30,7 @@ try{
   assert.ok(materialResult.shade.every((v,i)=>Math.abs(v-[.2,.3,.4][i])<1e-5));
   const sharedMaterialResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
-    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/multiplayer/multiplayer-avatar.js');
     const hidden=new THREE.MeshLambertMaterial({visible:false,color:0x0000ff});
     hidden.name='Hair_Outline';
     const hair=new THREE.MeshLambertMaterial({side:THREE.BackSide,transparent:true,alphaTest:.01,depthWrite:false,color:0xaabbcc});
@@ -53,7 +53,7 @@ try{
   assert.deepEqual(sharedMaterialResult.Hair,{type:'MeshLambertMaterial',visible:true,side:1,alphaTest:.01,transparent:true,depthWrite:false,order:4});
   const weightsResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
-    const {encodeAvatar,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/multiplayer/multiplayer-avatar.js');
     const geometry=new THREE.BoxGeometry();
     geometry.morphTargetsRelative=true;
     const delta=new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.array.length),3);
@@ -72,10 +72,10 @@ try{
   const rigResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
     const {GLTFExporter}=(await import('/tests/smoke-deps.js')).gltfExporter;
-    const {annotateSharedPoseRig}=await import('/js/avatar/avatar-loader.js');
+    const {annotateSharedPoseRig}=await import('/avatar/avatar-loader.js');
     const {readSharedPoseRig}=(await import('/tests/smoke-deps.js')).avatarRig;
-    const {applyAvatarHeadLook}=await import('/js/avatar/pose.js');
-    const {avatarHash,AvatarPool}=await import('/js/multiplayer/multiplayer-avatar.js');
+    const {applyAvatarHeadLook}=await import('/avatar/pose.js');
+    const {avatarHash,AvatarPool}=await import('/multiplayer/multiplayer-avatar.js');
     const root=new THREE.Group(),decoy=new THREE.Bone(),head=new THREE.Bone(),hair=new THREE.Bone();
     decoy.name=head.name='Head';hair.name='HairJoint';
     root.add(decoy,head);head.add(hair);head.position.y=1;hair.position.set(0,.2,.1);
@@ -150,13 +150,13 @@ try{
   const expectedArchive={names:['test.fbx','test.fbx.meta'],equal:true,meta:'meta'};
   assert.deepEqual(archiveResult,{compact:expectedArchive,fast:expectedArchive,devices:['compact','fast','compact','compact']});
   const emoteResult=await page.evaluate(async()=>{
-    const {emoteRegistry,isSharedEmote,resolveSharedEmote}=await import('/js/avatar/pose.js');const EMOTES=Object.fromEntries(emoteRegistry.entries());
+    const {emoteRegistry,isSharedEmote,resolveSharedEmote}=await import('/avatar/pose.js');const EMOTES=Object.fromEntries(emoteRegistry.entries());
     return {menu:Object.keys(EMOTES),labels:Object.values(EMOTES).every(e=>typeof e.label==='string'&&typeof e.icon==='string'),internal:['swing','inspect','pickup'].every(id=>isSharedEmote(id)&&!!resolveSharedEmote(id)),unknown:isSharedEmote('undefined')};
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});
   const fridgeResult = await page.evaluate(async () => {
     const { fridgeDoors } = await import('/rooms/room8/structure.js');
-    const { host } = await import('/js/core/plugin-host.js');
+    const { host } = await import('/app.js');
     const { isOpen: readFridgeOpen, setOpen: setFridgeOpen, update: updateFridge } = host.plugins.get('fridge');
     setFridgeOpen('upper', true);
     updateFridge(0.05);
@@ -175,8 +175,8 @@ try{
   assert.deepEqual(fridgeResult, { moving: true, upperOnly: true, lowerOnly: true, dynamic: true });
   const carryResult=await page.evaluate(async()=>{
     const { movableFurniture }=await import('/rooms/room8/structure.js');
-    const { playerGroup }=await import('/js/core/scene.js');
-    const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture, sampleFurnitureCarry, advanceRemoteCarry }=await import('/js/room/furniture.js');
+    const { playerGroup }=await import('/player/player.js');
+    const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture, sampleFurnitureCarry, advanceRemoteCarry }=await import('/plugins/furniture/carry.js');
     const f=[...movableFurniture.values()].find(f=>f.seat),before=readFurniture(f.id);
     const oldPosition=playerGroup.position.clone(),oldYaw=playerGroup.rotation.y;
     playerGroup.position.set(f.seat.x-.4,0,f.seat.wz);playerGroup.rotation.y=0;
