@@ -1,5 +1,6 @@
 import { movableFurniture } from '../../structure/room.js';
 import { loadPref, savePref } from 'metaroom/prefs.js';
+import { createActionFinder, keyCapIcon, mouseRightIcon, renderActionPrompt } from 'metaroom';
 import {
   editFurniture,
   beginFurnitureCarry,
@@ -154,7 +155,7 @@ export function initCollectibles() {
     addCollectible({ ...slot, id: 'pc-' + pcPart, pcPart, name }, model);
   });
   collectibleActions.push(...COLLECTIBLES.map(collectibleAction));
-  actionTargets.splice(1, 0, ...collectibleActions);
+  pluginHost.registries.register('interactable', 'collectibles', { action: () => collectibleActions });
 }
 export function updateCollectibles(t) {
   COLLECTIBLES.forEach((c, i) => {
@@ -328,8 +329,9 @@ function collectibleAction(c) {
     available: () => c.group.visible && !collected.has(c.id)
   };
 }
-const actionTargets = [
-  PC_ACTION,
+// 部室の操作（PC・座席・調べる物）を、metaroom の登録先 interactable に登録する
+pluginHost.registries.register('interactable', 'pc', { action: () => PC_ACTION });
+const seatActions = [
   ...seats.map((seat) => ({
     target: seat,
     margin: 0.1,
@@ -337,7 +339,10 @@ const actionTargets = [
     name: seat.label,
     available: () => playerGroup.position.y <= 0 && !isFurnitureCarried(seat),
     run: () => sitDown(seat)
-  })),
+  }))
+];
+pluginHost.registries.register('interactable', 'seats', { action: () => seatActions });
+const inspectActions = [
   ...inspectables
     .filter((it) => it.title !== '扇風機')
     .map((it) => ({
@@ -350,6 +355,14 @@ const actionTargets = [
         it.title === 'ホワイトボード' ? openWhiteboard() : inspecting === it ? hideInspect() : showInspect(it)
     }))
 ];
+pluginHost.registries.register('interactable', 'inspectables', { action: () => inspectActions });
+// 近くの操作を選ぶ。座っている間は、座ったまま使える操作（seatedOk）だけを候補にする
+const actionFinder = createActionFinder({
+  registries: pluginHost.registries,
+  distanceTo: distToPlayer,
+  reach: () => (sitState.active ? SEATED_REACH : ACTION_RANGE),
+  accept: (action) => !sitState.active || action.seatedOk
+});
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 const PLACE_FURNITURE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
 const BLOCKED_FURNITURE_ACTION = { ...PLACE_FURNITURE_ACTION, verb: '配置できない位置' };
@@ -360,14 +373,8 @@ function findAction() {
     return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
   }
   if (isUsingDoor() || buildState.phase !== 'none') return null;
-  // プラグインが登録した操作（interactable）。action() が、そのときの操作（なければ null）を返す。
-  // stage: 'first' はドアなどより先に、'override' は近くのほかの物より優先して判定する
-  const registered = pluginHost.registries
-    .of('interactable')
-    .values()
-    .map((entry) => [entry, entry.action()])
-    .filter(([, action]) => action);
-  const first = registered.find(([entry]) => entry.stage === 'first');
+  // stage: 'first' の操作（プラグインが登録したもの）は、ドアなどより先に判定する
+  const first = actionFinder.candidates().find(([entry]) => entry.stage === 'first');
   if (first) return first[1];
   if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
   if (!sitState.active && !photoMode && canUseEmptyDoor()) return EMPTY_DOOR_ACTION;
@@ -381,20 +388,8 @@ function findAction() {
   }
   // モニター席でも、近くのアイテムを拾ってからモニターを開ける。
   if (sitState.active && sitState.seat.hasMonitor) return findNearbyPickup(false) || MONITOR_ACTION;
-  let best = null;
-  let bestD = reach;
-  for (const action of [...actionTargets, ...registered.filter(([entry]) => !entry.stage).map(([, a]) => a)]) {
-    if (sitState.active && !action.seatedOk) continue;
-    if (action.available && !action.available()) continue;
-    const d = distToPlayer(action.target) - action.margin;
-    if (d < bestD) {
-      bestD = d;
-      best = action;
-    }
-  }
-  for (const [entry, action] of registered) {
-    if (entry.stage === 'override' && distToPlayer(action.target) <= action.reach) return action;
-  }
+  const best = actionFinder.find();
+  const bestD = best ? distToPlayer(best.target) - (best.margin ?? 0) : reach;
   if (!photoMode && canUseRack() && rackHandleDistance() + 0.3 < bestD) {
     return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;
   }
@@ -404,18 +399,6 @@ let currentAction = null;
 export let actionShown = null;
 export function setActionShown(v) {
   return (actionShown = v);
-}
-// 操作の案内を「キーのアイコン・動作・対象」の形で表示する（ゲームでよく使われる形式）
-function renderActionPrompt(el, icon, verb, name = '') {
-  el.replaceChildren(
-    icon,
-    createElement('span', 'action-verb', { textContent: verb }),
-    ...(name ? [createElement('span', 'action-target', { textContent: name })] : [])
-  );
-  // 表示し直すたびに出現のアニメーションをやり直す
-  el.classList.remove('prompt-enter');
-  void el.offsetWidth;
-  el.classList.add('prompt-enter');
 }
 export function updateInteraction() {
   const carrying = !!getFurnitureCarry();
@@ -428,10 +411,7 @@ export function updateInteraction() {
   if (currentAction !== actionShown) {
     actionShown = currentAction;
     if (currentAction) {
-      const mouse = createElement('span', 'mouse-right-icon', { title: '右クリック' });
-      mouse.setAttribute('role', 'img');
-      mouse.setAttribute('aria-label', '右クリック');
-      renderActionPrompt(btnSit, mouse, currentAction.verb, currentAction.name);
+      renderActionPrompt(btnSit, mouseRightIcon('右クリック'), currentAction.verb, currentAction.name);
     }
     btnSit.classList.toggle('hidden', !currentAction);
   }
@@ -447,7 +427,7 @@ export function runAction() {
   if (action && (!photoMode || !action.opensUi)) action.run();
 }
 export function setStandKeyHint(key) {
-  renderActionPrompt(btnSitSub, createElement('kbd', 'key-cap', { textContent: key }), '立つ');
+  renderActionPrompt(btnSitSub, keyCapIcon(key), '立つ');
 }
 btnSit.addEventListener('click', runAction);
 btnSitSub.addEventListener('click', () => {
