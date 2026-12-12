@@ -18,7 +18,6 @@ import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' 
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
 import {
-  rackDoor,
   seats,
 } from '../../structure/room.js';
 import { host as pluginHost } from '../core/plugin-host.js';
@@ -30,17 +29,10 @@ import {
   roomArea,
 } from '../core/scene.js';
 import {
-  canUseEntrance,
-  canUseEmptyDoor,
-  useEmptyDoor,
   isInEmptyRoom,
-  canUseRack,
   isInCorridor,
   isProne,
   isUsingDoor,
-  rackHandleDistance,
-  setRackOpen,
-  useEntrance
 } from '../player/movement.js';
 import { playEmote, pickupEmote, resolveSharedEmote } from '../avatar/pose.js';
 import { sitDown, sitState, standUp } from '../player/sitting.js';
@@ -314,10 +306,6 @@ const PC_ACTION = {
   run: () => startBuildStep(),
   available: () => !pcBuild.busy && buildState.phase === 'none' && (sitState.active || playerGroup.position.y <= 0)
 };
-const EMPTY_DOOR_ACTION = { verb: '開けて移動', name: '空き部屋の扉', run: useEmptyDoor };
-const ENTRANCE_ACTION = { verb: '開けて移動', name: '部室の扉', run: useEntrance };
-const OPEN_RACK_ACTION = { verb: '開ける', name: 'サーバーラック', run: () => setRackOpen(true) };
-const CLOSE_RACK_ACTION = { ...OPEN_RACK_ACTION, verb: '閉める', run: () => setRackOpen(false) };
 function collectibleAction(c) {
   return {
     target: c,
@@ -373,11 +361,9 @@ function findAction() {
     return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
   }
   if (isUsingDoor() || buildState.phase !== 'none') return null;
-  // stage: 'first' の操作（プラグインが登録したもの）は、ドアなどより先に判定する
+  // stage: 'first' の操作（ドアの出入口など）は、ほかより先に判定する
   const first = actionFinder.candidates().find(([entry]) => entry.stage === 'first');
   if (first) return first[1];
-  if (!sitState.active && !photoMode && buildState.phase === 'none' && canUseEntrance()) return ENTRANCE_ACTION;
-  if (!sitState.active && !photoMode && canUseEmptyDoor()) return EMPTY_DOOR_ACTION;
   if (isInCorridor() || isInEmptyRoom()) return null;
   if (isProne()) return findNearbyPickup(true);
   // 座ったままでも、手の届く範囲のアイテムを拾ったり PC を組み立てたりできる
@@ -388,12 +374,7 @@ function findAction() {
   }
   // モニター席でも、近くのアイテムを拾ってからモニターを開ける。
   if (sitState.active && sitState.seat.hasMonitor) return findNearbyPickup(false) || MONITOR_ACTION;
-  const best = actionFinder.find();
-  const bestD = best ? distToPlayer(best.target) - (best.margin ?? 0) : reach;
-  if (!photoMode && canUseRack() && rackHandleDistance() + 0.3 < bestD) {
-    return rackDoor.userData.open ? CLOSE_RACK_ACTION : OPEN_RACK_ACTION;
-  }
-  return best;
+  return actionFinder.find();
 }
 let currentAction = null;
 export let actionShown = null;

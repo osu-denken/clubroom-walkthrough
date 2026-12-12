@@ -1,6 +1,7 @@
 import { createMovement } from 'metaroom';
 import * as THREE from 'three';
-import doors from '../../plugins/doors/index.js';
+import portal from 'metaroom/plugins/portal';
+import doors, { lang as doorsLang } from '../../plugins/doors/index.js';
 import { adjacentRooms } from '../../structure/corridor.js';
 import {
   corrNorthZ,
@@ -24,7 +25,7 @@ import {
 import { avatarHeight } from '../avatar/avatar-loader.js';
 import { advanceGait, playEmote } from '../avatar/pose.js';
 import { playFootstep, playSfx } from '../core/audio.js';
-import { t } from '../core/i18n.js';
+import { addLang, t } from '../core/i18n.js';
 import { hooks, host } from '../core/plugin-host.js';
 import { playerGroup } from '../core/scene.js';
 import { colliders, showToast, VIEW, wrapAngle } from '../core/util.js';
@@ -164,17 +165,31 @@ export function readMoveInput() {
 }
 
 // ------------------------------------------
-// ドア（plugins/doors）。どの部屋にいるかもドアの側で管理する
+// ドア（plugins/doors）。どの部屋（room8・corridor・room7・room9）にいるかは metaroom の portal が管理する
 // ------------------------------------------
+const posture = { isProne: () => isProne(), isJumping: () => jump.active, isSitting: () => sitState.active };
+// 写真モード・PCの組み立て中は、ドアを使わない
+const canUseDoors = () => !photoMode && buildState.phase === 'none';
+addLang(doorsLang);
+host.use(
+  portal({
+    area: 'room8',
+    player: { group: playerGroup, radius: PLAYER_RADIUS },
+    view: { firstPerson: () => viewMode === VIEW.FIRST, yaw: () => camYaw },
+    posture,
+    canUse: canUseDoors,
+    advanceGait,
+    wrapAngle
+  })
+);
 host.use(
   doors({
     world: { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms },
     layout: { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, worldMaxZ },
     player: { group: playerGroup, radius: PLAYER_RADIUS },
-    posture: { isProne: () => isProne(), isJumping: () => jump.active, isSitting: () => sitState.active },
-    view: { firstPerson: () => viewMode === VIEW.FIRST, yaw: () => camYaw },
+    posture,
+    canUse: canUseDoors,
     playEmote,
-    advanceGait,
     playSfx,
     wrapAngle,
     shared: { rack: 'room.8.rack', entrances: { 7: 'room.7.door', 8: 'room.8.door', 9: 'room.9.door' } }
@@ -190,10 +205,6 @@ export const {
   isUsingDoor,
   rackHandleDistance,
   canUseRack,
-  canUseEntrance,
-  canUseEmptyDoor,
-  useEntrance,
-  useEmptyDoor,
   setRackOpen,
   updateDoors,
   applyRemoteRack,
