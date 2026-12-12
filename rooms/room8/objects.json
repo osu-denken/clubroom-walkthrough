@@ -7,5 +7,13 @@
   "chair-0": { "type": "office-chair", "position": [-0.87, -1.6], "rotation": 28.648, "params": { "jacket": true }, "label": "ジャケットの掛かった椅子" },
   "chair-1": { "type": "pipe-chair", "position": [0.94, 2.32], "rotation": -90, "label": "白テーブル手前席" },
   "chair-2": { "type": "pipe-chair", "position": [0.94, 1.58], "rotation": -90, "label": "白テーブル奥席" },
-  "chair-3": { "type": "pipe-chair", "position": [1.06, -3.42], "rotation": 0, "label": "奥ラック前の白い椅子" }
+  "chair-3": { "type": "pipe-chair", "position": [1.06, -3.42], "rotation": 0, "label": "奥ラック前の白い椅子" },
+  "inspect-bookshelf": {"type": "marker", "position": [1.62, -2.15], "inspect": {"title": "本棚", "text": "PC パーツの外箱や技術書が並ぶ本棚です。部員が持ち寄った本は自由に読めます。"}},
+  "inspect-whiteboard": {"type": "marker", "position": [-1.42, 3.45], "inspect": {"title": "ホワイトボード", "text": "活動予定やアイデアを書き出すホワイトボードです。", "verb": "編集する", "command": "whiteboard.open"}},
+  "inspect-network": {"type": "marker", "position": [-1.48, 1.41], "inspect": {"title": "ネットワーク機器", "text": "部室のネットワークをまとめるルーターとスイッチングハブです。ランプが点滅していれば正常に動いています。"}},
+  "inspect-fridge": {"type": "marker", "position": [1.56, 0.55], "inspect": {"title": "冷蔵庫と電子レンジ", "text": "飲み物を冷やしておく冷蔵庫です。上には電子レンジと電気ケトルがあります。"}},
+  "inspect-equipment-rack": {"type": "marker", "position": [1.58, -0.95], "inspect": {"title": "機材ラック", "text": "古いモニターや AV 機器を置いているメタルラックです。足元には緑のコンテナがあります。"}},
+  "inspect-server-rack": {"type": "marker", "position": [-1.55, -1.75], "inspect": {"title": "サーバーラック", "text": "部のサーバーを収めたラックです。前面のランプで稼働状況が分かります。"}},
+  "inspect-work-table": {"type": "marker", "position": [1.52, 1.95], "inspect": {"title": "作業テーブル", "text": "ノートPCと LAN ケーブルの束が置かれた作業テーブルです。"}},
+  "inspect-drawers": {"type": "marker", "position": [-1.55, 3.9], "inspect": {"title": "引き出し棚", "text": "色分けされた引き出しに、ネジやケーブルなどの小物を分けてしまっています。"}}
 }

@@ -12,28 +12,17 @@ import {
   placeCarriedFurniture,
   cancelFurnitureCarry
 } from './furniture.js';
-import { openWhiteboard } from '../player/whiteboard.js';
-import INSPECTABLES from '../../data/inspectables.json' with { type: 'json' };
+// ホワイトボード（調べる物の command whiteboard.open を登録する）
+import '../player/whiteboard.js';
 import COLLECTIBLE_DATA from '../../data/collectibles.json' with { type: 'json' };
 import * as THREE from 'three';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
-import {
-  seats,
-} from '../../structure/room.js';
+import { seats } from '../../structure/room.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { createElement, showToast, toWorldZ } from '../core/util.js';
 import { showAchievement } from '../core/achievement.js';
-import {
-  distToPlayer,
-  playerGroup,
-  roomArea,
-} from '../core/scene.js';
-import {
-  isInEmptyRoom,
-  isInCorridor,
-  isProne,
-  isUsingDoor,
-} from '../player/movement.js';
+import { distToPlayer, playerGroup, roomArea } from '../core/scene.js';
+import { isInEmptyRoom, isInCorridor, isProne, isUsingDoor } from '../player/movement.js';
 import { playEmote, pickupEmote, resolveSharedEmote } from '../avatar/pose.js';
 import { sitDown, sitState, standUp } from '../player/sitting.js';
 import { openMonitor } from './monitor.js';
@@ -51,7 +40,6 @@ const btnSit = document.getElementById('btn-sit');
 const btnSitSub = document.getElementById('btn-sit-sub');
 
 // 調べられる物（座標は部屋のローカル座標で、家具と同じだけ奥へずらす）
-const inspectables = INSPECTABLES.map((it) => ({ ...it, wz: toWorldZ(it.z) }));
 
 // 隠しアイテム。データは data/collectibles.json（y は置く高さ、size は箱の幅・高さ・奥行き）
 const COLLECTIBLES = [];
@@ -330,20 +318,21 @@ const seatActions = [
   }))
 ];
 pluginHost.registries.register('interactable', 'seats', { action: () => seatActions });
-const inspectActions = [
-  ...inspectables
-    .filter((it) => it.title !== '扇風機')
-    .map((it) => ({
-      target: it,
-      margin: 0.15,
-      verb: it.title === 'ホワイトボード' ? '編集する' : '調べる',
-      opensUi: true,
-      name: it.title,
-      run: () =>
-        it.title === 'ホワイトボード' ? openWhiteboard() : inspecting === it ? hideInspect() : showInspect(it)
-    }))
-];
-pluginHost.registries.register('interactable', 'inspectables', { action: () => inspectActions });
+// 調べる物は、部屋の objects.json で inspect を付けた物（plugins/inspect が集める）
+const inspectActions = () =>
+  (pluginHost.plugins.get('inspect')?.list ?? []).map((it) => ({
+    target: it,
+    margin: 0.15,
+    verb: it.verb ?? '調べる',
+    opensUi: true,
+    name: it.title,
+    run: () => {
+      if (it.command) pluginHost.registries.of('command').get(it.command)?.();
+      else if (inspecting === it) hideInspect();
+      else showInspect(it);
+    }
+  }));
+pluginHost.registries.register('interactable', 'inspectables', { action: inspectActions });
 // 近くの操作を選ぶ。座っている間は、座ったまま使える操作（seatedOk）だけを候補にする
 const actionFinder = createActionFinder({
   registries: pluginHost.registries,
@@ -437,7 +426,11 @@ export function validateSharedItems(value) {
   }
 }
 // 集めた PC パーツを参加者と共有する
-pluginHost.shared.define('room.8.items', { read: readSharedItems, apply: applySharedItems, validate: validateSharedItems });
+pluginHost.shared.define('room.8.items', {
+  read: readSharedItems,
+  apply: applySharedItems,
+  validate: validateSharedItems
+});
 export function applySharedItems(value) {
   const ids = new Set(JSON.parse(value));
   for (const c of COLLECTIBLES) {

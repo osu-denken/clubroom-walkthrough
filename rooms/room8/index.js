@@ -2,4 +2,4 @@
 import { defineRoom } from 'metaroom';
 import objects from './objects.json';
 
-export default defineRoom({ id: 'room8', requires: ['furniture'], objects });
+export default defineRoom({ id: 'room8', requires: ['furniture', 'inspect'], objects });

@@ -17,3 +17,5 @@ export const {
   apply: applyWhiteboard,
   open: openWhiteboard
 } = pluginHost.plugins.get('whiteboard');
+// objects.json のホワイトボード（inspect の command）から開く
+pluginHost.registries.register('command', 'whiteboard.open', () => openWhiteboard());

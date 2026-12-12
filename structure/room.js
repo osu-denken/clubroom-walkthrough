@@ -18,6 +18,7 @@ import {
 import { createObjects } from 'metaroom';
 import { host } from '../js/core/plugin-host.js';
 import furniture from '../plugins/furniture/index.js';
+import inspect from '../plugins/inspect/index.js';
 import room8 from '../rooms/room8/index.js';
 import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from './geometry.js';
 
@@ -776,7 +777,6 @@ for (let turn = 0; turn < 3; turn++) {
 addBox(0.026, 0.015, 0.017, 0xcbd5e1, 0.155, tabletopY + 0.0075, -0.21, whiteTable);
 addBox(0.016, 0.013, 0.045, cableMat, 0.155, tabletopY + 0.0065, -0.24, whiteTable);
 
-
 // 黒PCケース2台＆上の緑LANケーブル束
 addBox(0.44, 0.48, 0.22, 0x111827, 1.58, 0.24, 0.96);
 addBox(0.42, 0.44, 0.2, 0x334155, 1.58, 0.22, 0.72);
@@ -943,4 +943,5 @@ mergeStaticMeshes(
 
 // 部室の家具の種類を登録し、椅子などを置く
 host.use(furniture());
+host.use(inspect());
 objects.loadRoom(room8);
