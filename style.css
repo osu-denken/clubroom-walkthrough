@@ -241,7 +241,7 @@ body.monitor-open > .face-tracking-panel {
   margin-top: 12px;
 }
 /* 家具配置の「初期位置」は、キャンセル・確定と離して左に置く */
-dialog[data-kind="furniture"] .game-dialog-actions > :first-child {
+dialog[data-kind="object-move"] .game-dialog-actions > :first-child {
   margin-right: auto;
 }
 /* ダイアログ内の色指定のないボタン */
@@ -1587,7 +1587,7 @@ body.monitor-open > #action-buttons {
 }
 
 .game-dialog[data-kind="multiplayer"],
-.game-dialog[data-kind="furniture"] {
+.game-dialog[data-kind="object-move"] {
   width: min(460px, calc(100% - 32px));
   box-sizing: border-box;
   overflow: auto;
@@ -1756,26 +1756,26 @@ body.photo-mode .chat-bubble-layer {
 }
 .multiplayer-row input,
 .multiplayer-row select,
-.furniture-field input {
+.object-move-field input {
   min-width: 0;
   flex: 1;
 }
-.furniture-field {
+.object-move-field {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   margin: 8px 0;
 }
-.furniture-field input {
+.object-move-field input {
   max-width: 110px;
 }
-.furniture-controls {
+.object-move-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin: 8px 0;
 }
-.furniture-controls .btn {
+.object-move-controls .btn {
   justify-content: center;
 }

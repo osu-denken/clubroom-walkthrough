@@ -1,0 +1,17 @@
+{
+  "pc-build.part.board": "マザーボード",
+  "pc-build.part.cpu": "CPU",
+  "pc-build.part.memory": "メモリ",
+  "pc-build.part.ssd": "M.2 SSD",
+  "pc-build.part.hdd": "HDD",
+  "pc-build.part.cooler": "CPUクーラー",
+  "pc-build.part.gpu": "グラフィックボード",
+  "pc-build.part.psu": "電源ユニット",
+  "pc-build.powerOff": "電源を切る",
+  "pc-build.choosePowerOrPart": "電源・パーツを選ぶ",
+  "pc-build.powerOn": "電源を入れる",
+  "pc-build.choosePart": "取り付けるパーツを選ぶ",
+  "pc-build.checkMissing": "足りないパーツを確認",
+  "pc-build.start": "起動",
+  "pc-build.stop": "停止"
+}

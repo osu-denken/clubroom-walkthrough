@@ -1,5 +1,5 @@
 import { sharedLocks, flushSharedState } from '../multiplayer/multiplayer.js';
-import { createPcBuild, lang } from 'metaroom/plugins/pc-build';
+import { createPcBuild, lang } from '../../plugins/pc-build/index.js';
 import { addLang, t } from '../core/i18n.js';
 import { hooks, host as pluginHost } from '../core/plugin-host.js';
 import * as THREE from 'three';

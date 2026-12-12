@@ -1,0 +1,17 @@
+{
+  "pc-build.part.board": "Motherboard",
+  "pc-build.part.cpu": "CPU",
+  "pc-build.part.memory": "Memory",
+  "pc-build.part.ssd": "M.2 SSD",
+  "pc-build.part.hdd": "HDD",
+  "pc-build.part.cooler": "CPU cooler",
+  "pc-build.part.gpu": "Graphics card",
+  "pc-build.part.psu": "Power supply",
+  "pc-build.powerOff": "Turn off",
+  "pc-build.choosePowerOrPart": "Power or choose a part",
+  "pc-build.powerOn": "Turn on",
+  "pc-build.choosePart": "Choose a part to install",
+  "pc-build.checkMissing": "Check missing parts",
+  "pc-build.start": "Start",
+  "pc-build.stop": "Stop"
+}
