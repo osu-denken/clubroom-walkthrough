@@ -23,13 +23,13 @@ for (const [id, run] of Object.entries(COMMANDS)) host.registries.register('comm
 const blocked = () => uiModal || isDialogOpen();
 addLang(vrLang);
 addLang(gamepadLang);
-const pad = host.use(
+host.use(
   gamepad({
     canPress: (id) => !blocked() || id === 'back' || id === 'settings',
     canMove: () => !blocked() && !radial.open
   })
 );
-const headset = host.use(
+host.use(
   vr({
     renderer,
     camera,
@@ -38,7 +38,9 @@ const headset = host.use(
     button: document.getElementById('top-bar') ?? document.body
   })
 );
-export const isVrPresenting = headset.isPresenting;
+// host.use は host を返すため、API は host.plugins から得る
+const pad = host.plugins.get('gamepad');
+export const isVrPresenting = host.plugins.get('vr').isPresenting;
 
 hooks.on('gamepad:connect', ({ connected }) =>
   showToast(connected ? 'コントローラーを接続しました' : 'コントローラーを切断しました')
