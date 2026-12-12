@@ -76,7 +76,6 @@ Object.assign(playerRules, {
   canChangePosture: () => !isUsingDoor() && !photoMode && !uiModal && buildState.phase === 'none',
   canLieDown: () => !(uiModal && !photoMode) && !isUsingDoor() && buildState.phase === 'none',
   canStandFromProne: () => !photoMode,
-  advanceGait,
   playFootstep
 });
 

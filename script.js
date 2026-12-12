@@ -1,7 +1,6 @@
 import './app.js';
 import { initMultiplayer, updateMultiplayer } from './multiplayer/multiplayer.js';
-import * as THREE from 'three';
-import { restoreAvatarSession, currentVrm } from './avatar/avatar-loader.js';
+import { restoreAvatarSession, } from './avatar/avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
@@ -30,7 +29,7 @@ import './player/photo.js';
 import './ui/radial-menu.js';
 import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './ui/debug.js';
-import { camera, playerGroup, roomArea, scene, updateRoomLighting } from './player/player.js';
+import { camera, player, playerGroup, roomArea, scene, updateRoomLighting } from './player/player.js';
 import { host as pluginHost } from './app.js';
 import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './player/camera.js';
 import {
@@ -44,20 +43,6 @@ import {
   updateCrouchJump,
   updatePlayerMovement
 } from './player/movement.js';
-import {
-  applyFirstPersonSwing,
-  gaitSpeed,
-  isFirstPersonSwing,
-  keepProneAboveFloor,
-  runBlend,
-  setRunBlend,
-  setSprintBlend,
-  setWalkBlend,
-  sprintBlend,
-  updateEmote,
-  walkBlend,
-  walkCycle
-} from './avatar/pose.js';
 import { sitState, updateSitting } from './player/sitting.js';
 import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
@@ -65,14 +50,12 @@ import { setFrameDt } from './player/photo.js';
 import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './plugins/pc-build/station.js';
 
 import { isVrPresenting } from './player/gamepad.js';
-import { getLocalAvatarController } from './avatar/avatar-controller.js';
 
 // ==========================================
 // 12. メインループ
 // ==========================================
 const { timer } = app;
 
-let avatarFrameError = null;
 let playerVisible = true;
 function update(dt) {
   setFrameDt(dt);
@@ -85,38 +68,13 @@ function update(dt) {
   updatePickups(dt);
   const walkingToPc = updateBuild(dt, isMoving);
 
-  // 歩行・走行の振り幅は急に切り替えず、滑らかに増減させる
+  // 歩行のポーズ・エモート・首の向き・表情は createPlayer が更新する
   const walking = sitState.active ? walkingToSeat : (isMoving && !jump.active) || walkingToPc;
-  setWalkBlend(THREE.MathUtils.damp(walkBlend, walking ? 1 : 0, 10, dt));
-  // 速度が小走り（約2.6 m/s）を超えたら走るフォームにする
-  const speedNow = walking ? gaitSpeed : 0;
-  setRunBlend(THREE.MathUtils.damp(runBlend, THREE.MathUtils.smoothstep(speedNow, 2.4, 2.9), 6, dt));
-  setSprintBlend(THREE.MathUtils.damp(sprintBlend, THREE.MathUtils.smoothstep(speedNow, 3.0, 4.2), 6, dt));
-  updateEmote(dt);
-  const firstPersonSwing = isFirstPersonSwing();
-  try {
-    getLocalAvatarController().update(dt, {
-      pose: [sitState.blend, 0, 0, 0, walkBlend, runBlend, sprintBlend, walkCycle]
-    });
-    if (currentVrm && !firstPersonSwing) currentVrm.update(dt);
-    keepProneAboveFloor();
-    avatarFrameError = null;
-  } catch (error) {
-    const message = String(error?.message || error);
-    if (avatarFrameError !== message) console.error('Local avatar update failed', error);
-    avatarFrameError = message;
-  }
+  player.updatePose(dt, walking);
 
   updateMultiplayer(dt);
   if (!isVrPresenting()) updateCamera(dt);
-  if (firstPersonSwing && !avatarFrameError) {
-    try {
-      applyFirstPersonSwing();
-      if (currentVrm) currentVrm.update(dt);
-    } catch (error) {
-      console.error('First person avatar update failed', error);
-    }
-  }
+  player.updateFirstPersonPose(dt);
   const workbenchCamera = updatePcSelectionView();
   const renderCamera = workbenchCamera || camera;
   const doorOpen = entranceDoor.rotation.y !== 0;

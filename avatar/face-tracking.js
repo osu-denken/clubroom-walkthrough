@@ -1,7 +1,5 @@
-// Webカメラの顔・手の追跡。処理は createPlayer（metaroom の createFaceTracking）が行い、ここでは部室のポーズへ渡す
-import { player, playerRules } from '../player/player.js';
-import { setTrackedHandPose, setTrackedHeadPose } from './pose.js';
+// Webカメラの顔・手の追跡。処理と、追跡した向き・手のポーズへの反映は createPlayer（metaroom）が行う
+import { player } from '../player/player.js';
 
-Object.assign(playerRules, { onHeadPose: setTrackedHeadPose, onHands: setTrackedHandPose });
 export const isFaceTrackingEnabled = player.faceTracking.enabled;
 export const toggleFaceTracking = player.faceTracking.toggle;

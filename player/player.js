@@ -68,7 +68,6 @@ export const playerRules = {
   canSit: () => true,
   canStand: () => true,
   isSeatOccupied: () => false,
-  advanceGait: () => {},
   playFootstep: () => {},
   showCrouch: () => {},
   showProne: () => {},
@@ -86,8 +85,9 @@ export const playerRules = {
     canStart: () => true,
     onChange: () => {}
   },
-  onHeadPose: () => {},
-  onHands: () => {}
+  clampCamera: () => {},
+  pose: {},
+  view: { hideAvatar: () => false, override: () => false, showArms: () => true }
 };
 const rules = playerRules;
 export const player = createPlayer(app, {
@@ -102,6 +102,7 @@ export const player = createPlayer(app, {
     supports: () => rules.world.supports()
   },
   seats: () => seats,
+  clampCamera: (pos) => rules.clampCamera(pos),
   avatar: {
     debugLog,
     debug: DEBUG,
@@ -114,7 +115,6 @@ export const player = createPlayer(app, {
     canChangePosture: () => rules.canChangePosture(),
     canLieDown: () => rules.canLieDown(),
     canStandFromProne: () => rules.canStandFromProne(),
-    advanceGait: (dt, speed) => rules.advanceGait(dt, speed),
     playFootstep: (...args) => rules.playFootstep(...args)
   },
   sitting: {
@@ -124,7 +124,7 @@ export const player = createPlayer(app, {
       isProne: () => player.movement.isProne(),
       leaveProne: () => player.movement.leaveProne(),
       resolveCollisions: (pos) => player.movement.resolveCollisions(pos),
-      advanceGait: (dt, speed) => rules.advanceGait(dt, speed)
+      advanceGait: (dt, speed) => player.gait.advance(dt, speed)
     },
     canSit: (seat) => rules.canSit(seat),
     canStand: () => rules.canStand(),
@@ -146,14 +146,23 @@ export const player = createPlayer(app, {
     render: () => rules.photo.render(),
     bounds: () => rules.photo.bounds(),
     filePrefix: 'clubroom',
+    maxHeight: 2.6,
     keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`,
     canStart: () => rules.photo.canStart(),
     onChange: (state) => rules.photo.onChange(state)
   },
-  faceTracking: {
-    onHeadPose: (pose) => rules.onHeadPose(pose),
-    onHands: (hands) => rules.onHands(hands)
-  }
+  view: {
+    hideAvatar: () => rules.view.hideAvatar(),
+    override: (dt) => rules.view.override(dt),
+    showArms: () => rules.view.showArms()
+  },
+  pose: {
+    footstep: (...args) => rules.pose.footstep?.(...args),
+    context: () => rules.pose.context?.() ?? {},
+    apply: (...args) => rules.pose.apply(...args),
+    lookAt: () => rules.pose.lookAt?.() ?? null
+  },
+  showArms: false
 });
 export const playerGroup = player.group;
 playerGroup.rotation.y = Math.PI; // 部屋の奥(-Z)向きでスタート

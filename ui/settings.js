@@ -87,8 +87,8 @@ const sections = () => [
         value: firstPersonFov,
         set: setFirstPersonFov
       },
-      { type: 'toggle', label: '1人称の手表示', value: () => firstPersonHandsEnabled, set: toggleFirstPersonHands },
-      { type: 'toggle', label: '透け眉', value: () => browOverlayEnabled, set: toggleBrowOverlay }
+      { type: 'toggle', label: '1人称の手表示', value: firstPersonHandsEnabled, set: toggleFirstPersonHands },
+      { type: 'toggle', label: '透け眉', value: browOverlayEnabled, set: toggleBrowOverlay }
     ]
   },
   {
@@ -117,7 +117,7 @@ const sections = () => [
     label: 'アバター',
     icon: 'user',
     items: [
-      { type: 'toggle', label: '顔の向き連動', value: () => headLookEnabled, set: toggleHeadLook },
+      { type: 'toggle', label: '顔の向き連動', value: headLookEnabled, set: toggleHeadLook },
       { type: 'toggle', label: '自動まばたき', value: () => autoBlinkEnabled, set: toggleAutoBlink },
       {
         type: 'toggle',

@@ -21,18 +21,14 @@ import {
   emoteState,
   getHandTrackingState,
   getHeadLookState,
-  isSharedEmote,
-  runBlend,
-  sprintBlend,
-  walkBlend,
-  walkCycle
+  isSharedEmote
 } from '../avatar/pose.js';
 import { playFootstep } from '../audio.js';
 import { removeChatBubble, showChatBubble, showChatMessage } from '../plugins/chat/chat.js';
 import { addLang, t } from '../app.js';
 import { pluginConfig } from '../app.js';
 import { host as pluginHost } from '../app.js';
-import { camera, playerGroup, scene } from '../player/player.js';
+import { camera, player, playerGroup, scene } from '../player/player.js';
 import { jumpTuck, movementState } from '../player/movement.js';
 import { setSeatOccupiedCheck, sitState } from '../player/sitting.js';
 import { hideInspect, setUiModal, uiModal } from '../player/interact.js';
@@ -69,13 +65,13 @@ pluginHost.use(
         movementState.crouchBlend,
         movementState.deepCrouchBlend,
         movementState.proneBlend,
-        walkBlend,
-        runBlend,
-        sprintBlend,
-        Number.isFinite(walkCycle) ? walkCycle : 0
+        player.gait.state.walk,
+        player.gait.state.run,
+        player.gait.state.sprint,
+        Number.isFinite(player.gait.state.cycle) ? player.gait.state.cycle : 0
       ],
       action: {
-        steps: Math.floor(walkCycle / Math.PI) >>> 0,
+        steps: Math.floor(player.gait.state.cycle / Math.PI) >>> 0,
         id: emoteState.id,
         params: emoteState.params,
         t: emoteState.t,

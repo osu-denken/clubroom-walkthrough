@@ -1,16 +1,8 @@
-import { updateBrowOverlays as updateBrows } from 'metaroom/avatar/brow-overlay.js';
-import { loadPref, savePref } from 'metaroom/prefs.js';
-import { currentAvatarRoot, browOverlays, avatarHeight } from '../avatar/avatar-loader.js';
+
+import { currentAvatarRoot, } from '../avatar/avatar-loader.js';
 import * as THREE from 'three';
 import { corrSouthZ, halfCorrL } from '../rooms/common/layout.js';
-import { movementState, isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance } from './movement.js';
-import { currentHipY } from './sitting.js';
-import {
-  firstPersonActionFocus,
-  firstPersonActionFocusWeight,
-  firstPersonHands,
-  proneFloorLift
-} from '../avatar/pose.js';
+import { isInCorridor, isInEmptyRoom, getAdjacentRoomX, isUsingEntrance } from './movement.js';
 import { corridorSurfaces } from '../rooms/corridor/structure.js';
 import { adjacentRooms } from '../rooms/common/adjacent-rooms.js';
 import {
@@ -24,39 +16,23 @@ import {
   worldMinZ,
   worldMaxZ
 } from '../rooms/room8/structure.js';
-import { renderAvatarArms } from '../avatar/first-person.js';
 import { VIEW, showToast } from '../util.js';
-import { camera, player, playerGroup, renderer } from './player.js';
-import { bindingHeld } from './input.js';
+import { player, playerRules } from './player.js';
 import { monitorOpen, updateMonitorCamera } from '../plugins/monitor/monitor.js';
-import { liftPhotoCamera, photoMode, photoShift, photoState } from './photo.js';
 
 // ==========================================
 // 3. 視点・カメラ（1人称・2人称・3人称）
 // ==========================================
 // 画面の大きさの変更（視野角とレンダラーの大きさ）は createPlayer と createMetaroom が扱う
-// 透け眉（前髪越しに眉毛を見せる）。既定はオフで、[B] で切り替える
-export let browOverlayEnabled = loadPref('brow-overlay', false);
-export function toggleBrowOverlay() {
-  browOverlayEnabled = !browOverlayEnabled;
-  savePref('brow-overlay', browOverlayEnabled);
-  showToast(browOverlayEnabled ? '透け眉: オン' : '透け眉: オフ');
-}
-export let firstPersonHandsEnabled = loadPref('first-person-hands', false);
+// 透け眉（前髪越しに眉毛を見せる）と1人称の腕の表示は createPlayer が持つ。既定はどちらもオフ
+export const browOverlayEnabled = () => player.display.brow;
+export const toggleBrowOverlay = () => player.toggleBrowOverlay();
+export const firstPersonHandsEnabled = () => player.display.arms;
 export function toggleFirstPersonHands() {
-  firstPersonHandsEnabled = !firstPersonHandsEnabled;
-  savePref('first-person-hands', firstPersonHandsEnabled);
-  showToast(firstPersonHandsEnabled ? '一人称の手表示: オン' : '一人称の手表示: オフ');
+  player.setArms(!player.display.arms);
+  showToast(player.display.arms ? '一人称の手表示: オン' : '一人称の手表示: オフ');
 }
-// 透け眉の表示の切り替えは metaroom の updateBrowOverlays が行う
-export function updateBrowOverlays() {
-  updateBrows(browOverlays, {
-    camera,
-    actor: playerGroup,
-    enabled: browOverlayEnabled,
-    firstPerson: viewMode === VIEW.FIRST
-  });
-}
+export const updateBrowOverlays = () => player.updateBrows();
 // 視点の切り替え・視野角・ズーム・カメラの位置は metaroom の createViewCamera が行う
 const view = player.view;
 export let viewMode = view.state.mode;
@@ -144,50 +120,30 @@ function clampCamera(camPos) {
   );
 }
 
-const tmpHeadPos = new THREE.Vector3();
-
+// 1人称で腕を表示する設定のときは、腕を重ねて描画する（モニターを見ている間は重ねない）
 export function renderRoom(scene, renderCamera) {
-  const render = () => renderer.render(scene, renderCamera);
-  if (firstPersonHandsEnabled && viewMode === VIEW.FIRST && renderCamera === camera && !monitorOpen) {
-    return renderAvatarArms(render, firstPersonHands);
-  }
-  return render();
+  return player.render(renderCamera);
 }
 // 1人称：アバター目線から前を見る
 export const firstPersonLookDirection = view.lookDirection;
 
+// カメラの位置は createPlayer が決める。ここでは部室・廊下・空き部屋ごとの可動範囲と、モニターを見ている間の扱いを渡す
+Object.assign(playerRules, { clampCamera });
+playerRules.view = {
+  // モニターを見ている間はアバターを隠す
+  hideAvatar: () => monitorOpen,
+  override: (dt) => {
+    if (!monitorOpen) return false;
+    updateMonitorCamera(dt);
+    return true;
+  },
+  showArms: () => !monitorOpen
+};
 export function updateCamera(dt) {
   // 扉の通過中は、部室と廊下で異なるカメラの可動範囲も滑らかに切り替える
   const corridor = isInCorridor() || isUsingEntrance();
   roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? getAdjacentRoomX() : 0, 6, dt);
   cameraHalfWidth = THREE.MathUtils.damp(cameraHalfWidth, corridor ? halfCorrL : halfW, 6, dt);
   cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
-  // モニターを見ている間はアバターを隠す（openMonitor の指定を毎フレーム上書きしない）
-  if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST && !monitorOpen;
-  // しゃがんで腰を落とした分だけ、目の高さも下げる
-  const crouchDrop = currentAvatarRoot ? Math.min(0, currentAvatarRoot.position.y - proneFloorLift) : 0;
-  const proneAmt = THREE.MathUtils.smoothstep(movementState.proneBlend, 0, 1);
-  const eyeY = THREE.MathUtils.lerp(avatarHeight * 0.9 + crouchDrop, 0.26, proneAmt) + proneFloorLift;
-  const headForward = viewMode === VIEW.FIRST ? (avatarHeight * 0.9 - currentHipY()) * proneAmt : 0;
-  // 写真モードでは 設定したキーで上下にカメラを動かせる（床から天井の手前まで）
-  if (photoMode) {
-    const dir = Number(bindingHeld('jump')) - Number(bindingHeld('sneak'));
-    const baseEyeY = playerGroup.position.y + eyeY;
-    liftPhotoCamera(dir, dt, 0.15 - baseEyeY, 2.6 - baseEyeY);
-  }
-  tmpHeadPos.set(
-    playerGroup.position.x + photoShift.x + Math.sin(playerGroup.rotation.y) * headForward,
-    playerGroup.position.y + eyeY + photoState.lift,
-    playerGroup.position.z + photoShift.z + Math.cos(playerGroup.rotation.y) * headForward
-  );
-  if (monitorOpen) return updateMonitorCamera(dt);
-
-  const target = viewMode === VIEW.FIRST && !photoMode && firstPersonActionFocus();
-  view.update({
-    head: tmpHeadPos,
-    baseY: playerGroup.position.y + photoState.lift,
-    height: avatarHeight,
-    focus: target ? { target, weight: firstPersonActionFocusWeight() } : null,
-    clamp: clampCamera
-  });
+  player.updateCamera(dt);
 }
