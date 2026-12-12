@@ -60,8 +60,7 @@ import { monitorOpen, placeScreenFrame, projectLiveScreen } from './js/room/moni
 import { setFrameDt } from './js/player/photo.js';
 import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './js/room/pc-station.js';
 
-import { updateGamepad } from './js/player/gamepad.js';
-import { isVrPresenting, updateVr } from './js/player/vr.js';
+import { isVrPresenting } from './js/player/gamepad.js';
 import { getLocalAvatarController } from './js/avatar/avatar-controller.js';
 
 // ==========================================
@@ -73,8 +72,6 @@ let avatarFrameError = null;
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   setFrameDt(dt);
-  updateGamepad(dt);
-  updateVr();
 
   updateDoors(dt);
   updateCrouchJump(dt);
