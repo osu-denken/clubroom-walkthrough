@@ -54,7 +54,12 @@ export function toggleFirstPersonHands() {
 }
 // 透け眉の表示の切り替えは metaroom の updateBrowOverlays が行う
 export function updateBrowOverlays() {
-  updateBrows(browOverlays, { camera, actor: playerGroup, enabled: browOverlayEnabled, firstPerson: viewMode === VIEW.FIRST });
+  updateBrows(browOverlays, {
+    camera,
+    actor: playerGroup,
+    enabled: browOverlayEnabled,
+    firstPerson: viewMode === VIEW.FIRST
+  });
 }
 // 視点の切り替え・視野角・ズーム・カメラの位置は metaroom の createViewCamera が行う
 const view = createViewCamera({ camera, actor: playerGroup, ceiling: ROOM_H });

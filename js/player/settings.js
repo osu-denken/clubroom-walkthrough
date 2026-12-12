@@ -3,7 +3,7 @@ import { isFaceTrackingEnabled, toggleFaceTracking } from '../avatar/face-tracki
 import { headLookEnabled, toggleHeadLook } from '../avatar/pose.js';
 import { masterVolume, playSfx, setMasterVolume } from '../core/audio.js';
 import { RENDER_QUALITIES, renderQuality, setRenderQuality } from '../core/scene.js';
-import { buildKeyBindingEditor, buildSettingRow, createSettings } from 'metaroom';
+import { buildControlsEditor, buildSettingRow, createSettings } from 'metaroom';
 import { t } from '../core/i18n.js';
 import { host as pluginHost } from '../core/plugin-host.js';
 import { showToast } from '../core/util.js';
@@ -28,16 +28,7 @@ import {
   touchUiMode
 } from './input.js';
 import { confirmItemReset } from './inventory.js';
-import {
-  DEFAULT_BINDINGS,
-  KEY_GROUPS,
-  bindableKey,
-  bindings,
-  controls,
-  keyLabel,
-  resetBindings,
-  setBinding
-} from './key-bindings.js';
+import { controls } from './key-bindings.js';
 
 // ==========================================
 // 設定画面（アクションメニューの「設定」）。左のサイドバーで項目を選び、右に内容を出す
@@ -136,19 +127,9 @@ const sections = () => [
   { id: 'keys', label: 'キー設定', icon: 'keyboard', build: buildKeySettings },
   { id: 'data', label: 'データ', icon: 'database', build: buildDataSettings }
 ];
-// 「キー設定」の内容（metaroom の buildKeyBindingEditor に部室の操作一覧を渡す）
+// 「キー設定」の内容（metaroom の keybind レジストリに登録した操作）
 function buildKeySettings() {
-  return buildKeyBindingEditor({
-    keyBindings: { bindings, setBinding, resetBindings },
-    defaults: DEFAULT_BINDINGS,
-    groups: KEY_GROUPS,
-    labels: Object.fromEntries(Object.entries(controls).map(([action, [, label]]) => [action, label])),
-    keyLabel,
-    bindableKey,
-    onDialogClose,
-    showToast,
-    t
-  });
+  return buildControlsEditor(controls, { onDialogClose, showToast, t });
 }
 
 function buildDataSettings() {

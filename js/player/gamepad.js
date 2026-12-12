@@ -7,16 +7,13 @@ import { addLang } from '../core/i18n.js';
 import { hooks, host } from '../core/plugin-host.js';
 import { camPitch, camYaw, setCamPitch, setCamYaw } from './camera.js';
 import { setSprintHeld } from './input.js';
-import { startJump, toggleDeepCrouch } from './movement.js';
 import { runAction, uiModal } from '../room/interact.js';
-import { radial, toggleRadialMenu } from './radial-menu.js';
+import { radial } from './radial-menu.js';
 import { closeDialog, isDialogOpen } from './dialog.js';
 
+// jump・menu・crouch などキーと同じ操作は input.js が登録する
 const COMMANDS = {
-  jump: () => startJump(),
   action: () => runAction(),
-  menu: () => toggleRadialMenu(),
-  crouch: () => toggleDeepCrouch(),
   back: () => (isDialogOpen() ? closeDialog() : window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))),
   settings: () => import('./settings.js').then((m) => m.openSettings())
 };

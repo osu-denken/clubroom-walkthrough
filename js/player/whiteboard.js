@@ -12,4 +12,8 @@ addLang(lang);
 pluginHost.use(
   whiteboard({ texture: whiteboardTex, openDialog, onDialogClose, showToast, t, sharedKey: 'room.8.whiteboard' })
 );
-export const { read: readWhiteboard, apply: applyWhiteboard, open: openWhiteboard } = pluginHost.plugins.get('whiteboard');
+export const {
+  read: readWhiteboard,
+  apply: applyWhiteboard,
+  open: openWhiteboard
+} = pluginHost.plugins.get('whiteboard');

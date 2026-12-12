@@ -1,4 +1,5 @@
-import { createJoystick, createKeyboardInput, createPinchZoom, dispatchKeyAction } from 'metaroom';
+import { createJoystick, createKeyboardInput, createPinchZoom } from 'metaroom';
+import { host } from '../core/plugin-host.js';
 import { createKeyboardLock, createLookInput, createTouchUi } from 'metaroom/input/look.js';
 import { cancelFurnitureCarry } from '../room/furniture.js';
 import { DEBUG, VIEW, createElement, showToast } from '../core/util.js';
@@ -32,7 +33,7 @@ import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from './radial
 import { openChat } from '../core/chat-overlay.js';
 import { closeDialog, isDialogOpen } from './dialog.js';
 import { toggleInventory } from './inventory.js';
-import { bindings, matchesBinding } from './key-bindings.js';
+import { bindings, controls, matchesBinding } from './key-bindings.js';
 
 // ==========================================
 // 4. 入力（キーボード・マウス・タッチ）
@@ -202,7 +203,8 @@ function onEscape() {
   if (photoMode) return togglePhotoMode();
   hideInspect();
 }
-const KEY_ACTIONS = {
+// キーやゲームコントローラーから ID で呼ぶ操作（metaroom の command レジストリ）
+const COMMANDS = {
   firstView: () => setViewMode(VIEW.FIRST),
   secondView: () => setViewMode(VIEW.SECOND),
   thirdView: () => setViewMode(VIEW.THIRD),
@@ -220,6 +222,7 @@ const KEY_ACTIONS = {
   sit: toggleFloorSit,
   crouch: toggleDeepCrouch
 };
+for (const [id, run] of Object.entries(COMMANDS)) host.registries.register('command', id, run);
 const RADIAL_ACTIONS = ['menu', 'sit', 'crouch', 'jump', 'prone'];
 window.addEventListener('keydown', (e) => {
   if (isDialogOpen()) {
@@ -243,5 +246,5 @@ window.addEventListener('keydown', (e) => {
   }
   if (uiModal && !photoMode) return;
   if (prefersDragLook && isMovementKey(e.code) && !radial.open) setFallbackCursor(true);
-  dispatchKeyAction(e, bindings, KEY_ACTIONS, (action) => !radial.open || RADIAL_ACTIONS.includes(action));
+  controls.dispatch(e, (action) => !radial.open || RADIAL_ACTIONS.includes(action));
 });
