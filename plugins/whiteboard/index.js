@@ -1,18 +1,30 @@
-// 部室のホワイトボード。metaroom の paint プラグインで、板の絵を描けるようにする
+// 部室のホワイトボード。metaroom の paint プラグインで、板の絵を描けるようにする。
+// 操作 whiteboard.open（command）で開く（objects.json のホワイトボードの inspect の command から呼ぶ）
 import paint from 'metaroom/plugins/paint';
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';
 
 export const lang = { ja_jp, en_us };
 
-// options: texture（板に貼る CanvasTexture）・openDialog・onDialogClose・showToast・t・sharedKey
-export default function whiteboard({ t, ...options }) {
-  return paint({
+// options: texture（板に貼る CanvasTexture）・sharedKey（参加者と共有する状態のキー）
+export default function whiteboard(options) {
+  return {
     id: 'whiteboard',
-    dialogId: 'whiteboard',
-    storageKey: 'clubroom-walkthrough:whiteboard',
-    title: () => t('whiteboard.title'),
-    t,
-    ...options
-  });
+    setup(context) {
+      const { t, dialog, showToast } = context;
+      // 文言と画面の部品は context から渡す（paint は options で受け取る）
+      const api = paint({
+        id: 'whiteboard',
+        dialogId: 'whiteboard',
+        storageKey: 'clubroom-walkthrough:whiteboard',
+        title: () => t('whiteboard.title'),
+        openDialog: dialog.openDialog,
+        onDialogClose: dialog.onDialogClose,
+        showToast,
+        ...options
+      }).setup(context);
+      context.register('command', 'whiteboard.open', () => api.open());
+      return api;
+    }
+  };
 }

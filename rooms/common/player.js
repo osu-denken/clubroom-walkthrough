@@ -63,7 +63,6 @@ scene.add(roomArea, entranceGroup, corridorGroup);
 // 部室の条件（扉・PCの作業・モニターなど）は、後から読み込まれるモジュールが playerRules に設定する。
 // ここで直接読み込むと循環して初期化前の値を参照するため、関数を通して呼ぶ
 export const playerRules = {
-  onAltClick: null,
   pose: {},
   viewOverride: () => false
 };
@@ -103,9 +102,6 @@ export const player = createPlayer(app, {
       resolveCollisions: (pos) => player.movement.resolveCollisions(pos),
       advanceGait: (dt, speed) => player.gait.advance(dt, speed)
     }
-  },
-  look: {
-    onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null
   },
   photo: {
     filePrefix: 'clubroom',

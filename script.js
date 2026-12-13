@@ -11,19 +11,17 @@ import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
-import './plugins/debug/log.js';
-import './plugins/debug/index.js';
 import './rooms/common/player.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
-// ホワイトボード（調べる物の command whiteboard.open を登録する）
-import './plugins/whiteboard/setup.js';
 import './plugins/monitor/monitor.js';
 import './plugins/collect/inventory.js';
 import './plugins/furniture/controls.js';
 import './plugins/pc-build/station.js';
-import { setupDebugPanel } from './plugins/debug/index.js';
+import debug from './plugins/debug/index.js';
+import { currentAvatarRoot, riggedBones } from './plugins/avatar/loader.js';
+import { debugPose, emoteRegistry, playEmote, updateDebugSkeleton } from './plugins/avatar/pose.js';
 import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/player.js';
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
@@ -103,6 +101,17 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
 initMultiplayer();
 initCollectibles();
-setupDebugPanel();
+pluginHost.use(
+  debug({
+    avatar: {
+      root: () => currentAvatarRoot,
+      rig: () => riggedBones,
+      pose: debugPose,
+      emotes: emoteRegistry,
+      play: (id) => playEmote(id),
+      updateSkeleton: updateDebugSkeleton
+    }
+  })
+);
 app.start((dt) => player.update(dt));
 restoreAvatarSession();

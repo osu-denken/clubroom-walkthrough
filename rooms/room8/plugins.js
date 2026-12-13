@@ -1,6 +1,8 @@
 import fan, { lang as fanLang } from '../../plugins/fan/index.js';
 import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
 import lights, { lang as lightsLang } from '../../plugins/lights/index.js';
+import whiteboard, { lang as whiteboardLang } from '../../plugins/whiteboard/index.js';
+import { lang as paintLang } from 'metaroom/plugins/paint';
 import { adjacentRooms } from '../common/adjacent-rooms.js';
 import {
   fanRotor,
@@ -9,7 +11,8 @@ import {
   movableFurniture,
   roomLightBarMat,
   roomLightSwitch,
-  roomLightSwitchMat
+  roomLightSwitchMat,
+  whiteboardTex
 } from './structure.js';
 import { playSfxAt } from '../../app.js';
 import { addLang } from '../../app.js';
@@ -54,6 +57,11 @@ host.use(
     sharedKey: 'room.8.fridge'
   })
 );
+
+// ホワイトボード。絵は参加者と共有する
+addLang(paintLang);
+addLang(whiteboardLang);
+host.use(whiteboard({ texture: whiteboardTex, sharedKey: 'room.8.whiteboard' }));
 
 // 部室（8）と隣の空き部屋（7・9）の照明
 host.use(
