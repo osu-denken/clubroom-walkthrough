@@ -1,13 +1,13 @@
 // 部屋どうしのつながり。どの部屋（room8・corridor・room7・room9）にいるかは metaroom の portal が管理し、
 // 部室の入口・隣の部屋の扉・ラックの扉の開け閉めは doors プラグイン（plugins/doors）が行う
 import portal from 'metaroom/plugins/portal';
-import doors, { lang as doorsLang } from '../../plugins/doors/index.js';
+import doors from '../../plugins/doors/index.js';
 import { adjacentRooms } from './adjacent-rooms.js';
 import { corrNorthZ, doorHingeX, doorPassageX, doorPivotZ, doorSeamX } from './layout.js';
 import { entranceDoor, entranceHandle, rackDoor, rackHandle, worldMaxZ } from '../room8/structure.js';
 import { advanceGait, playEmote } from '../../plugins/avatar/pose.js';
 import { playSfxAt } from '../../app.js';
-import { addLang, hooks, host } from '../../app.js';
+import { hooks, host } from '../../app.js';
 import { player, playerGroup } from './player.js';
 import { VIEW, wrapAngle } from 'metaroom';
 import { buildState } from '../../plugins/pc-build/station.js';
@@ -20,7 +20,6 @@ const posture = {
 };
 // PC の組み立て中は、ドアを使わない
 const canUseDoors = () => buildState.phase === 'none';
-addLang(doorsLang);
 host.use(
   portal({
     area: 'room8',

@@ -16,11 +16,7 @@ import {
   CORRIDOR_WALL_THICKNESS
 } from '../common/layout.js';
 import { createObjects } from 'metaroom';
-import { addLang, host } from '../../app.js';
-import furniture from '../../plugins/furniture/index.js';
-import inspect from '../../plugins/inspect/index.js';
-import fan, { lang as fanLang } from '../../plugins/fan/index.js';
-import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
+import { host } from '../../app.js';
 import room8 from './index.js';
 import corridor from '../corridor/index.js';
 import { corridorGroup } from '../corridor/structure.js';
@@ -329,13 +325,7 @@ function mergeStaticMeshes(container, skip) {
   });
 }
 
-// 部室の家具の種類を登録し、objects.json の物を置く
-host.use(furniture());
-host.use(inspect());
-addLang(fanLang);
-addLang(fridgeLang);
-host.use(fan());
-host.use(fridge());
+// objects.json の物を置く（物の種類と性質は、app.js が読み込んだプラグインが登録する）
 objects.loadRoom(room8);
 // 廊下の物は廊下のグループに置く（廊下ごと表示を切り替えるため）
 objects.loadRoom(corridor, { parent: corridorGroup });

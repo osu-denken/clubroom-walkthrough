@@ -7,7 +7,7 @@
 //   canCarry(): 省略可。持てるか（扉を通っている間などを除く）
 //   syncCarry(id, model): 省略可。持っている間の見た目を毎フレーム合わせる / keyPrefix: 共有状態のキーの接頭辞
 // API: object-move の API（getCarry・sampleCarry・isCarried など）に、toggle()・editNearby()・canEditNearby() を加えたもの
-import objectMove from 'metaroom/plugins/object-move';
+import objectMove, { lang } from 'metaroom/plugins/object-move';
 import { wrapAngle } from 'metaroom';
 
 export default function furnitureCarry({
@@ -22,6 +22,7 @@ export default function furnitureCarry({
 }) {
   return {
     id: 'furniture-carry',
+    lang,
     requires: ['furniture'],
     setup(context) {
       const { hooks, modal, showToast } = context;

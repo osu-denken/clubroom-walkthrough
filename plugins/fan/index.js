@@ -11,6 +11,7 @@ export const lang = { ja_jp, en_us };
 export default function fan() {
   return {
     id: 'fan',
+    lang,
     optional: ['furniture-carry'],
     setup(context) {
       const { t } = context;

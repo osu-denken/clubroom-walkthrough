@@ -294,6 +294,7 @@ export function createDoors(
 export default function doors(options) {
   return {
     id: 'doors',
+    lang,
     requires: ['portal'],
     setup(context) {
       const api = createDoors(context, options);

@@ -13,6 +13,7 @@ export const lang = { ja_jp, en_us };
 export default function fridge() {
   return {
     id: 'fridge',
+    lang,
     optional: ['audio'],
     setup(context) {
       const { t } = context;

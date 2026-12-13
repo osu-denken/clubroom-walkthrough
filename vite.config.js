@@ -47,6 +47,8 @@ function packageAddons() {
 
 // 素材の一覧（virtual:metaroom-assets）。metaroom のプラグインの素材を、部室のプラグイン・部屋・assets/ の素材で上書きする
 const { metaroomAssets } = await import(pathToFileURL(metaroomFile('vite/assets.js')).href);
+// plugins/ のプラグインの一覧と読み込む順（virtual:metaroom-plugins）
+const { metaroomPlugins } = await import(pathToFileURL(metaroomFile('vite/plugins.js')).href);
 
 export default defineConfig({
   base: './',
@@ -72,6 +74,10 @@ export default defineConfig({
     // Service Worker（sw.js）は metaroom のものを使用する
     servePwaWorker(metaroomFile('pwa/sw.js')),
     metaroomAssets(),
+    // 部屋の側で設定を渡して使うプラグインは、自動では読み込まない
+    metaroomPlugins({
+      exclude: ['collect', 'debug', 'doors', 'lights', 'monitor', 'whiteboard', 'multiplayer', 'pc-build']
+    }),
     {
       name: 'copy-static-files',
       configureServer(server) {

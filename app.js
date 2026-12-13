@@ -1,6 +1,7 @@
 // 部室のアプリの土台（metaroom の createMetaroom）。言語・プラグインのホスト・描画・画面の枠・通知・ダイアログ・キー操作を作る。
 // ほかのモジュールが画面の要素を探す前に作るため、script.js の最初に読み込む
-import { createMetaroom } from 'metaroom';
+import { createMetaroom, loadPlugins } from 'metaroom';
+import plugins from 'virtual:metaroom-plugins';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
 import achievements from 'metaroom/plugins/achievements';
@@ -90,3 +91,9 @@ host.use(
 // チャット。送信した発言はフック chat:send で multiplayer プラグインに渡る
 addLang(chatLang);
 host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector('.toolbar') }));
+
+// plugins/ のプラグイン。読み込む物と順番はビルド時に決まる（vite.config.js の metaroomPlugins）。
+// 設定は config/<名前>.json で渡す。部屋の側で設定して使うプラグインは、vite.config.js の exclude に書く
+loadPlugins(host, plugins, {
+  config: Object.fromEntries(plugins.map(({ name }) => [name, pluginConfig(name)]))
+});

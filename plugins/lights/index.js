@@ -15,6 +15,7 @@ const OFF = { bar: 0x777b80, switch: 0x94a3b8 };
 export default function lights({ switches, currentArea, canUse = () => true, reach = 0.65, distanceTo }) {
   return {
     id: 'lights',
+    lang,
     setup(context) {
       const { t } = context;
       const state = new Map(switches.map((s) => [s.key, true]));

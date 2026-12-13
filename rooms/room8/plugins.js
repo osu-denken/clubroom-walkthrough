@@ -1,6 +1,5 @@
-import lights, { lang as lightsLang } from '../../plugins/lights/index.js';
-import whiteboard, { lang as whiteboardLang } from '../../plugins/whiteboard/index.js';
-import { lang as paintLang } from 'metaroom/plugins/paint';
+import lights from '../../plugins/lights/index.js';
+import whiteboard from '../../plugins/whiteboard/index.js';
 import { adjacentRooms } from '../common/adjacent-rooms.js';
 import {
   fanRotor,
@@ -17,7 +16,6 @@ import {
   whiteboardTex
 } from './structure.js';
 import { pluginConfig } from '../../app.js';
-import { addLang } from '../../app.js';
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
 import collect from '../../plugins/collect/index.js';
@@ -27,7 +25,6 @@ import items from './items.json';
 import { buildState, pcBuild, pcSelectionOpen, resetPcBuild } from '../../plugins/pc-build/station.js';
 import { distToPlayer, player, playerGroup, roomArea } from '../common/player.js';
 import furnitureCarry from '../../plugins/furniture/carry.js';
-import { lang as objectMoveLang } from 'metaroom/plugins/object-move';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
 host.hooks.filter(
@@ -39,9 +36,7 @@ host.hooks.filter(
   { priority: 10 }
 );
 // 部室に固有のプラグイン（plugins/）を登録する。共有状態のキーは、移行前の版と通信できるよう同じものを使う
-addLang(lightsLang);
 // 家具の持ち運び。部室の中だけで持てる。入口の前（奥行きの端から 0.85 m）には置けない
-addLang(objectMoveLang);
 host.use(
   furnitureCarry({
     movable: movableFurniture,
@@ -86,8 +81,6 @@ host.use(
 );
 
 // ホワイトボード。絵は参加者と共有する
-addLang(paintLang);
-addLang(whiteboardLang);
 host.use(whiteboard({ texture: whiteboardTex, sharedKey: 'room.8.whiteboard' }));
 
 // 部室（8）と隣の空き部屋（7・9）の照明
