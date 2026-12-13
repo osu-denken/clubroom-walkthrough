@@ -3,7 +3,8 @@
 //
 // options
 //   movable: 持ち運べる家具（objects.movable）/ seats / colliders: 置いた物の当たり判定（objects.colliders）
-//   area: 置ける範囲（object-move の area）/ room: この家具を操作できるエリアの ID
+//   area: 元の部屋の置ける範囲（object-move の area）/ room: 元の部屋のエリアの ID
+//   areas: 省略可。ほかに置けるエリア（object-move の areas）
 //   canCarry(): 省略可。持てるか（扉を通っている間などを除く）
 //   syncCarry(id, model): 省略可。持っている間の見た目を毎フレーム合わせる / keyPrefix: 共有状態のキーの接頭辞
 // API: object-move の API（getCarry・sampleCarry・isCarried など）に、toggle()・editNearby()・canEditNearby() を加えたもの
@@ -15,6 +16,7 @@ export default function furnitureCarry({
   seats,
   colliders,
   area,
+  areas = {},
   room,
   canCarry = () => true,
   syncCarry,
@@ -30,10 +32,15 @@ export default function furnitureCarry({
       const player = () => context.player;
       // マルチプレイ（読み込まれていなければ undefined）
       const multiplayer = () => context.plugin('multiplayer', { optional: true });
-      const here = () => player()?.areas.currentId() === room;
+      // 今いるエリアが家具を置けるエリアか。置いてある家具のエリア（元の部屋は null）が今いるエリアか
+      const currentId = () => player()?.areas.currentId();
+      const here = () => currentId() === room || Object.hasOwn(areas, currentId());
+      const inCurrentArea = (f) => (f.target.area ?? room) === currentId();
       const furniture = objectMove({
         objects: movable,
         area,
+        areas,
+        currentArea: currentId,
         seats,
         colliders,
         player: () => player().group,
@@ -42,7 +49,7 @@ export default function furnitureCarry({
         isSeated: () => player().sitState.active,
         canCarry: () => {
           const { movement } = player();
-          return !(movement.isProne() || movement.jump.active) && here() && canCarry();
+          return !(movement.isProne() || movement.jump.active) && canCarry();
         },
         ui: {
           isOpen: () => modal.isOpen('furniture'),
@@ -82,12 +89,19 @@ export default function furnitureCarry({
       });
       hooks.on('multiplayer:leave', () => furniture.cancelCarry());
 
-      // 家具を持っている間は、操作は「置く」だけにする（ほかの部屋の条件より後に決める）
+      // 家具を持っている間は、出入口などの最初に選ぶ操作（stage: first）と「置く」だけにする（ほかの部屋の条件より後に決める）
       const PLACE_ACTION = { verb: '置く', name: '家具', run: furniture.placeCarry };
       const BLOCKED_ACTION = { ...PLACE_ACTION, verb: '配置できない位置' };
       const carryAction = () =>
         furniture.getCarry()?.phase !== 'hold' ? null : furniture.canPlaceCarry() ? PLACE_ACTION : BLOCKED_ACTION;
-      hooks.filter('action:select', (best) => (furniture.getCarry() ? carryAction() : best), { priority: 40 });
+      hooks.filter(
+        'action:select',
+        (best, list) =>
+          !furniture.getCarry() || list.some(([entry, action]) => entry.stage === 'first' && action === best)
+            ? best
+            : carryAction(),
+        { priority: 40 }
+      );
       // 家具を持ち上げる・置く間は移動せず、持っている間は速さを 1.6 m/s までにする
       context.register('movement', 'furniture-carry', { active: furniture.carryBusy, update: () => false });
       hooks.filter('player:speed', (speed) => (furniture.getCarry() ? Math.min(speed, 1.6) : speed), { priority: 100 });
@@ -95,8 +109,8 @@ export default function furnitureCarry({
       hooks.filter('escape', (done) => done || furniture.cancelCarry(), { priority: 10 });
       // 持ち運んでいる家具の上にある椅子には座らない
       hooks.guard('player:sit', (seat) => !seat || !furniture.isSeatCarried(seat));
-      // この部屋にいる間は、置いた家具（持ち運べる物）にも当たる
-      hooks.filter('player:colliders', (list) => (here() ? [...list, ...furniture.carriedColliders()] : list));
+      // 今いるエリアに置いた家具（持ち運べる物）にも当たる
+      hooks.filter('player:colliders', (list) => [...list, ...furniture.carriedColliders()]);
 
       const distanceTo = (target) => {
         const p = player().group.position;
@@ -104,7 +118,7 @@ export default function furnitureCarry({
       };
       const nearestMovable = () =>
         [...movable.values()]
-          .filter((f) => !furniture.isCarried(f.id) && distanceTo(f.target) < furniture.CARRY_REACH)
+          .filter((f) => !furniture.isCarried(f.id) && inCurrentArea(f) && distanceTo(f.target) < furniture.CARRY_REACH)
           .sort((a, b) => distanceTo(a.target) - distanceTo(b.target))[0];
       // 持ったり配置を変えたりできる近くの家具（なければ undefined）
       function nearbyEditable() {

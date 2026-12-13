@@ -1,4 +1,5 @@
 import { adjacentRooms } from '../common/adjacent-rooms.js';
+import { corrNorthZ, doorPassageX } from '../common/layout.js';
 import {
   fanRotor,
   movableFurniture,
@@ -27,7 +28,22 @@ host.hooks.filter(
   { priority: 10 }
 );
 // 部室に固有のプラグイン（plugins/）を登録する。共有状態のキーは、移行前の版と通信できるよう同じものを使う
-// 家具の持ち運び。部室の中だけで持てる。入口の前（奥行きの端から 0.85 m）には置けない
+// 家具の持ち運び。持ったまま廊下・隣の部屋へ出られ、そこにも置ける。入口の前（部屋の奥行きの端から 0.85 m、
+// 廊下では各部屋の入口から 0.9 m）には置けない
+const roomXs = [0, ...Object.values(adjacentRooms).map((room) => room.group.position.x)];
+const otherArea = (id, allow) => {
+  const area = player.areas.get(id);
+  return { bounds: area.bounds, group: area.group, colliders: () => area.colliders?.() ?? [], allow };
+};
+const placeAreas = {
+  corridor: otherArea(
+    'corridor',
+    (x, wz, r) => wz - r > corrNorthZ + 0.9 || roomXs.every((roomX) => Math.abs(x - (roomX + doorPassageX)) > 0.9 + r)
+  ),
+  ...Object.fromEntries(
+    Object.keys(adjacentRooms).map((n) => [`room${n}`, otherArea(`room${n}`, (_x, wz) => wz <= halfD - 0.85)])
+  )
+};
 host.use(
   furnitureCarry({
     movable: movableFurniture,
@@ -35,8 +51,7 @@ host.use(
     colliders: objects.colliders,
     area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
     room: 'room8',
-    // ドアを使っている間は持たない
-    canCarry: () => !host.plugins.get('doors').isUsingDoor(),
+    areas: placeAreas,
     // 扇風機を持っている間も羽根を回す
     syncCarry: (id, model) => {
       if (id !== 'fan') return;
