@@ -17,7 +17,7 @@ import './plugins/achievements/achievement.js';
 import './ui/debug-log.js';
 import './ui/debug.js';
 import './player/player.js';
-import './player/camera.js';
+import './rooms/common/camera.js';
 import { updateKeyHints } from './player/key-bindings.js';
 import './player/movement.js';
 import './avatar/pose.js';
@@ -29,9 +29,9 @@ import './player/photo.js';
 import './ui/radial-menu.js';
 import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './ui/debug.js';
-import { camera, player, playerGroup, roomArea, scene, updateRoomLighting } from './player/player.js';
+import { camera, player, playerGroup, roomArea, updateRoomLighting } from './player/player.js';
 import { host as pluginHost } from './app.js';
-import { renderRoom, updateBrowOverlays, updateCamera, updateWallCutaway } from './player/camera.js';
+import { updateCamera, updateWallCutaway } from './rooms/common/camera.js';
 import {
   isInCorridor,
   isInEmptyRoom,
@@ -89,11 +89,11 @@ function update(dt) {
   for (const [n, room] of adjacentRoomEntries)
     room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === adjacentNumber);
   updateWallCutaway(renderCamera.position);
-  updateBrowOverlays();
+  player.updateBrows();
   updatePcAssemblyOutline();
   playerVisible = playerGroup.visible;
   if (workbenchCamera) playerGroup.visible = false;
-  renderRoom(scene, renderCamera);
+  player.render(renderCamera);
   return { camera: renderCamera, rendered: true };
 }
 

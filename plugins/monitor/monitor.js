@@ -7,8 +7,7 @@ import { host as pluginHost } from '../../app.js';
 import { monitorScreens } from '../../rooms/room8/structure.js';
 import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
-import { camera, roomArea } from '../../player/player.js';
-import { viewMode } from '../../player/camera.js';
+import { camera, player, playerRules, roomArea } from '../../player/player.js';
 import { sitState } from '../../player/sitting.js';
 import { hideInspect, setUiModal } from '../../player/interact.js';
 import { photoMode } from '../../player/photo.js';
@@ -530,7 +529,7 @@ export function closeMonitor() {
   monitorBar.style.display = 'none';
   document.body.classList.remove('monitor-open');
   showLiveScreen(monitorView.screen);
-  if (currentAvatarRoot) currentAvatarRoot.visible = viewMode !== VIEW.FIRST;
+  if (currentAvatarRoot) currentAvatarRoot.visible = player.view.state.mode !== VIEW.FIRST;
 }
 // ------------------------------------------
 // モニターから離れても、最後に見ていたページをその画面に表示し続ける。
@@ -687,3 +686,14 @@ shareUrlButton.onclick = () => {
 window.addEventListener('multiplayer-display', ({ detail: url }) => {
   if (window.confirm('共有URLを開く？\n' + url)) openBrowserTab(url);
 });
+
+// モニターを見ている間は、アバターと1人称の腕を隠し、カメラをモニターの前に置く（createPlayer の view）
+playerRules.view = {
+  hideAvatar: () => monitorOpen,
+  override: (dt) => {
+    if (!monitorOpen) return false;
+    updateMonitorCamera(dt);
+    return true;
+  },
+  showArms: () => !monitorOpen
+};

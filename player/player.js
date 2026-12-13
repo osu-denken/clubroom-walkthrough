@@ -95,8 +95,8 @@ export const player = createPlayer(app, {
   radius: 0.26,
   ceiling: ROOM_H,
   commands: false,
-  // キー・右クリック・タッチのボタンは、部室の player/input.js が扱う
-  input: false,
+  // タッチの「座る」ボタンは、近くの椅子にも座れるよう部室の player/input.js が扱う
+  input: { touchButtons: { sit: null } },
   world: {
     clampToArea: (pos, r) => rules.world.clampToArea(pos, r),
     colliders: () => rules.world.colliders(),
@@ -112,7 +112,6 @@ export const player = createPlayer(app, {
     onChange: (info) => onAvatarChange(info)
   },
   movement: {
-    input: { showCrouch: (on) => rules.showCrouch(on), showProne: (on) => rules.showProne(on) },
     canChangePosture: () => rules.canChangePosture(),
     canLieDown: () => rules.canLieDown(),
     canStandFromProne: () => rules.canStandFromProne()
@@ -132,10 +131,7 @@ export const player = createPlayer(app, {
   },
   look: {
     blocked: () => rules.lookBlocked(),
-    isPinching: () => rules.isPinching(),
-    onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null,
-    onClick: (e) => rules.onLookClick(e),
-    onLockChange: (locked) => rules.onLockChange(locked)
+    onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null
   },
   keyboard: {
     canPress: (e) => rules.canPress(e),

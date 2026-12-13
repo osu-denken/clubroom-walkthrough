@@ -8,10 +8,9 @@ import { showAchievement } from '../achievements/achievement.js';
 import { playerGroup, roomArea } from '../../player/player.js';
 import { WALK_SPEED } from '../../player/movement.js';
 import { advanceGait, foregroundHandTarget, playEmote } from '../../avatar/pose.js';
-import { viewMode } from '../../player/camera.js';
 import { playSfx } from '../../audio.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
-import { camera } from '../../player/player.js';
+import { camera, player } from '../../player/player.js';
 import { sitOnFloor, sitState, standUp } from '../../player/sitting.js';
 import { setActionShown, setUiModal, uiModal } from '../../player/interact.js';
 import { hasPcPart } from '../collect/collect.js';
@@ -356,7 +355,7 @@ function beginBuildWork() {
         pose.leftTarget = left;
         pose.leftPalm = [0, -1, 0.3];
       }
-      if (viewMode === VIEW.FIRST && t < 0.22 && t < contactTime) {
+      if (player.view.state.mode === VIEW.FIRST && t < 0.22 && t < contactTime) {
         const approach = THREE.MathUtils.smoothstep(t / Math.min(contactTime, 0.22), 0, 1);
         pose.rightTarget.lerp(foregroundHandTarget(nearHand, 'right'), 1 - approach);
         if (pose.leftTarget) pose.leftTarget.lerp(foregroundHandTarget(nearHand, 'left'), 1 - approach);

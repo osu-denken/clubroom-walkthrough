@@ -29,8 +29,7 @@ import { colliders, VIEW, wrapAngle } from '../util.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../plugins/furniture/carry.js';
 import { uiModal } from './interact.js';
 import { buildState } from '../plugins/pc-build/station.js';
-import { camYaw, viewMode } from './camera.js';
-import { bindingHeld, joyVec, movementKeyHeld, showTouchCrouch, showTouchProne } from './input.js';
+import { bindingHeld, joyVec, movementKeyHeld } from './input.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
 import { sitState } from './sitting.js';
 
@@ -65,8 +64,6 @@ playerRules.world = {
   supports: () => (isInCorridor() || isInEmptyRoom() ? [] : colliders)
 };
 Object.assign(playerRules, {
-  showCrouch: showTouchCrouch,
-  showProne: showTouchProne,
   canChangePosture: () => !isUsingDoor() && !photoMode && !uiModal && buildState.phase === 'none',
   canLieDown: () => !(uiModal && !photoMode) && !isUsingDoor() && buildState.phase === 'none',
   canStandFromProne: () => !photoMode
@@ -144,7 +141,7 @@ host.use(
   portal({
     area: 'room8',
     player: { group: playerGroup, radius: PLAYER_RADIUS },
-    view: { firstPerson: () => viewMode === VIEW.FIRST, yaw: () => camYaw },
+    view: { firstPerson: () => player.view.state.mode === VIEW.FIRST, yaw: () => player.view.state.yaw },
     posture,
     canUse: canUseDoors,
     advanceGait,

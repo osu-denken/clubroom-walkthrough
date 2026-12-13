@@ -3,8 +3,7 @@
 import { PHOTO_LIFT_SPEED } from 'metaroom/player/photo.js';
 import { corrNorthZ, corrSouthZ, halfCorrL } from '../rooms/common/layout.js';
 import { halfW, worldMinZ, worldMaxZ } from '../rooms/room8/structure.js';
-import { camera, player, playerRules, scene } from './player.js';
-import { renderRoom, } from './camera.js';
+import { camera, player, playerRules } from './player.js';
 import { hideInspect, setUiModal } from './interact.js';
 import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
@@ -20,7 +19,7 @@ export function setFrameDt(v) {
 
 const photo = player.photo;
 playerRules.photo = {
-  render: () => renderWithMonitorTexture(() => renderRoom(scene, camera)),
+  render: () => renderWithMonitorTexture(() => player.render(camera)),
   // 撮影位置の基準点を、アバターがいる区画の内側にとどめる
   bounds: () =>
     isInCorridor()

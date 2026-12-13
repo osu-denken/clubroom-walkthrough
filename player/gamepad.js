@@ -2,11 +2,10 @@
 import gamepad from 'metaroom/plugins/gamepad';
 import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
 import vr, { lang as vrLang } from 'metaroom/plugins/vr';
-import { camera, playerGroup, renderer, scene } from './player.js';
+import { camera, player, playerGroup, renderer, scene } from './player.js';
 import { showToast } from '../util.js';
 import { addLang } from '../app.js';
 import { hooks, host } from '../app.js';
-import { camYaw, } from './camera.js';
 import { setSprintHeld } from './input.js';
 import { runAction, uiModal } from './interact.js';
 import { radial } from '../ui/radial-menu.js';
@@ -34,7 +33,7 @@ host.use(
     renderer,
     camera,
     scene,
-    follow: () => ({ position: playerGroup.position, yaw: camYaw }),
+    follow: () => ({ position: playerGroup.position, yaw: player.view.state.yaw }),
     button: document.getElementById('top-bar') ?? document.body
   })
 );
