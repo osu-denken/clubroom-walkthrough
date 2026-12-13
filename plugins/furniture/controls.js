@@ -9,10 +9,11 @@ import {
   CARRY_REACH,
   canPlaceCarriedFurniture,
   placeCarriedFurniture,
-  cancelFurnitureCarry
+  cancelFurnitureCarry,
+  portableFurnitureColliders
 } from './carry.js';
 import { hooks, modal } from '../../app.js';
-import { distToPlayer } from '../../player/player.js';
+import { distToPlayer, player } from '../../player/player.js';
 import { isInEmptyRoom, isInCorridor, isProne } from '../../player/movement.js';
 import { sitState } from '../../player/sitting.js';
 export { getFurnitureCarry };
@@ -26,6 +27,10 @@ export function carryAction() {
 }
 // 持ち運んでいる家具の上にある椅子には座らない
 hooks.guard('player:sit', (seat) => !seat || !isFurnitureCarried(seat));
+// 部室にいる間は、置いた家具（持ち運べる物）にも当たる
+hooks.filter('player:colliders', (list) =>
+  player.areas.currentId() === 'room8' ? [...list, ...portableFurnitureColliders()] : list
+);
 hooks.on('frame', () => {
   const open = modal.isOpen();
   carryButton.style.display = !open && nearbyEditableFurniture() ? 'block' : 'none';

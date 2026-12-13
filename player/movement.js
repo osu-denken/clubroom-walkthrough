@@ -1,32 +1,15 @@
-import * as THREE from 'three';
 import portal from 'metaroom/plugins/portal';
 import doors, { lang as doorsLang } from '../plugins/doors/index.js';
 import { adjacentRooms } from '../rooms/common/adjacent-rooms.js';
-import {
-  corrNorthZ,
-  corrSouthZ,
-  doorHingeX,
-  doorPassageX,
-  doorPivotZ,
-  doorSeamX,
-  halfCorrL
-} from '../rooms/common/layout.js';
-import {
-  entranceDoor,
-  entranceHandle,
-  halfW,
-  rackDoor,
-  rackHandle,
-  worldMaxZ,
-  worldMinZ
-} from '../rooms/room8/structure.js';
+import { corrNorthZ, doorHingeX, doorPassageX, doorPivotZ, doorSeamX } from '../rooms/common/layout.js';
+import { entranceDoor, entranceHandle, rackDoor, rackHandle, worldMaxZ } from '../rooms/room8/structure.js';
 import { advanceGait, playEmote } from '../avatar/pose.js';
 import { playSfxAt } from '../audio.js';
 import { addLang } from '../app.js';
 import { hooks, host, modal } from '../app.js';
-import { player, playerGroup, playerRules } from './player.js';
-import { colliders, VIEW, wrapAngle } from '../util.js';
-import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../plugins/furniture/carry.js';
+import { player, playerGroup } from './player.js';
+import { VIEW, wrapAngle } from '../util.js';
+import { furnitureCarryBusy, getFurnitureCarry } from '../plugins/furniture/carry.js';
 import { buildState } from '../plugins/pc-build/station.js';
 import { sitState } from './sitting.js';
 
@@ -44,22 +27,6 @@ hooks.filter('player:speed', (speed) => (getFurnitureCarry() ? Math.min(speed, C
 });
 
 const movement = player.movement;
-// 廊下・空き部屋・部室のそれぞれの範囲。家具の当たり判定は部室の中だけで使う
-playerRules.world = {
-  clampToArea(pos, r) {
-    if (isInCorridor()) {
-      pos.x = THREE.MathUtils.clamp(pos.x, -halfCorrL + r, halfCorrL - r);
-      pos.z = THREE.MathUtils.clamp(pos.z, corrNorthZ + r, corrSouthZ - r);
-      return false;
-    }
-    const center = isInEmptyRoom() ? getAdjacentRoomX() : 0;
-    pos.x = THREE.MathUtils.clamp(pos.x, center - halfW + r, center + halfW - r);
-    pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
-    return !isInEmptyRoom();
-  }
-};
-hooks.filter('player:colliders', (list) => [...list, ...colliders, ...portableFurnitureColliders()]);
-hooks.filter('player:supports', (list) => (isInCorridor() || isInEmptyRoom() ? list : [...list, ...colliders]));
 // 扉の通過中・画面を開いている間・PC の作業中は、姿勢を変えない
 const canChangePosture = () => !isUsingDoor() && !modal.isOpen() && buildState.phase === 'none';
 hooks.guard('player:posture', canChangePosture);

@@ -61,15 +61,10 @@ scene.add(roomArea, entranceGroup, corridorGroup);
 // 部室の条件（扉・PCの作業・モニターなど）は、後から読み込まれるモジュールが playerRules に設定する。
 // ここで直接読み込むと循環して初期化前の値を参照するため、関数を通して呼ぶ
 export const playerRules = {
-  world: { clampToArea: () => true },
   onAltClick: null,
   sprintTapActions: () => ['forward', 'backward', 'left', 'right'],
   preventDefault: () => false,
-  photo: {
-    render: () => {},
-    bounds: () => ({ minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity })
-  },
-  clampCamera: () => {},
+  photo: { render: () => {} },
   pose: {},
   viewOverride: () => false
 };
@@ -89,12 +84,11 @@ export const player = createPlayer(app, {
   commands: { sit: () => (player.sitState.active ? player.sitting.standUp() : player.sitting.sitOnFloor()) },
   // タッチの「座る」ボタンは、近くの椅子にも座れるよう部室の player/input.js が扱う
   input: { touchButtons: { sit: null } },
-  // 当たり判定・乗れる箱・座れるか・姿勢を変えられるかなどは、各モジュールがフックで渡す
-  world: { clampToArea: (pos, r) => rules.world.clampToArea(pos, r) },
+  // 歩ける範囲・当たり判定・カメラの範囲は、各部屋（rooms/）のエリアで決める。
+  // 座れるか・姿勢を変えられるかなどは、各モジュールがフックで渡す
   seats: () => seats,
   // 近くの操作の案内は、画面中央の下のボタン（btn-sit）に出す。座ったまま手が届く距離は 0.9 m
   interaction: { button: 'btn-sit', reach: 1.0, seatedReach: 0.9 },
-  clampCamera: (pos) => rules.clampCamera(pos),
   avatar: {
     debugLog,
     debug: DEBUG,
@@ -121,7 +115,6 @@ export const player = createPlayer(app, {
   },
   photo: {
     render: () => rules.photo.render(),
-    bounds: () => rules.photo.bounds(),
     filePrefix: 'clubroom',
     maxHeight: 2.6,
     keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`

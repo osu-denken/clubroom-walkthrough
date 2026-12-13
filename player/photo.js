@@ -1,13 +1,10 @@
 // 写真モード（[P]: UI を隠して撮影し、PNG で保存）。処理は metaroom の createPhotoMode が行い、
 // ここでは部室の描画（モニターの画面を含む）と、カメラを動かせる範囲（部室か廊下か）を渡す
 import { PHOTO_LIFT_SPEED } from 'metaroom/player/photo.js';
-import { corrNorthZ, corrSouthZ, halfCorrL } from '../rooms/common/layout.js';
-import { halfW, worldMinZ, worldMaxZ } from '../rooms/room8/structure.js';
 import { camera, player, playerRules } from './player.js';
 import { hooks } from '../app.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 import { updateKeyHints } from './key-bindings.js';
-import { isInCorridor } from './movement.js';
 import { renderWithMonitorTexture } from '../plugins/monitor/monitor.js';
 
 export { PHOTO_LIFT_SPEED };
@@ -16,12 +13,7 @@ export let photoMovesAvatar = false;
 
 const photo = player.photo;
 playerRules.photo = {
-  render: () => renderWithMonitorTexture(() => player.render(camera)),
-  // 撮影位置の基準点を、アバターがいる区画の内側にとどめる
-  bounds: () =>
-    isInCorridor()
-      ? { minX: -halfCorrL, maxX: halfCorrL, minZ: corrNorthZ, maxZ: corrSouthZ }
-      : { minX: -halfW, maxX: halfW, minZ: worldMinZ, maxZ: worldMaxZ }
+  render: () => renderWithMonitorTexture(() => player.render(camera))
 };
 hooks.on('photo:change', (state) => {
   const started = state.active && !photoMode;
