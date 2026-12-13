@@ -217,7 +217,8 @@ function activateBrowserTab(tab) {
 }
 // 同じドメインのページなら、別タブで開くリンクと window.open をモニター内のタブへ振り向ける。
 // 別ドメインのページはブラウザの制限で中身に触れられないため、そのまま（別タブで開く）
-const FULLSCREEN_SCRIPT = new URL('../../monitor-fullscreen.js', import.meta.url).href;
+// 公開するパスはルートの monitor-fullscreen.js（中身は fullscreen.js。vite.config.js の STATIC_FILES）
+const FULLSCREEN_SCRIPT = new URL('monitor-fullscreen.js', document.baseURI).href;
 function hookFrame(tab) {
   try {
     const win = tab.frame.contentWindow;

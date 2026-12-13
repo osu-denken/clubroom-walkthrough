@@ -3,12 +3,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defineConfig } from 'vite';
 import { servePwaWorker } from 'metaroom/pwa/vite-plugin.js';
 
-// 公開 URL を変えずにルートへ置くファイル（モニター内のサイトが読み込むスクリプトなど）
-const STATIC_FILES = [
-  'monitor-fullscreen.js',
-  'manifest.webmanifest',
-  ...readdirSync('icons').map((name) => 'icons/' + name)
-];
+// 公開 URL を変えずにルートへ置くファイル（公開するパス → ファイル）。モニター内のサイトが読み込むスクリプトなど
+const STATIC_FILES = {
+  'monitor-fullscreen.js': 'plugins/monitor/fullscreen.js',
+  'manifest.webmanifest': 'manifest.webmanifest',
+  ...Object.fromEntries(readdirSync('icons').map((name) => ['icons/' + name, 'icons/' + name]))
+};
+// ルート以外に置いたファイル（開発サーバーでも公開するパスで返す）
+const MOVED_FILES = Object.entries(STATIC_FILES).filter(([fileName, source]) => fileName !== source);
 
 // 隣に metaroom のリポジトリがあれば、開発中はそちらを直接読み込む（変更がすぐ反映される）
 const LOCAL_PACKAGES = { metaroom: 'metaroom', '@metaroom/avatar': 'metaroom-avatar', '@metaroom/p2p': 'metaroom-p2p' };
@@ -72,9 +74,18 @@ export default defineConfig({
     metaroomAssets(),
     {
       name: 'copy-static-files',
-      apply: 'build',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const path = req.url?.split('?')[0].replace(/^\//, '');
+          const found = MOVED_FILES.find(([fileName]) => fileName === path);
+          if (!found) return next();
+          res.setHeader('Content-Type', 'text/javascript');
+          res.end(readFileSync(found[1]));
+        });
+      },
       generateBundle() {
-        for (const fileName of STATIC_FILES) this.emitFile({ type: 'asset', fileName, source: readFileSync(fileName) });
+        for (const [fileName, file] of Object.entries(STATIC_FILES))
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(file) });
       }
     }
   ]
