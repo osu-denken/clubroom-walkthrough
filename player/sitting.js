@@ -3,7 +3,7 @@ import { hooks } from '../app.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
 import { player, playerRules } from './player.js';
 import { isInCorridor, isUsingDoor, } from './movement.js';
-import { uiModal, updateInteraction } from './interact.js';
+import { uiModal } from './interact.js';
 import { photoMode } from './photo.js';
 import { buildState } from '../plugins/pc-build/station.js';
 
@@ -41,7 +41,5 @@ export function toggleFloorSit() {
 }
 // 座る・立つ動作を進める。歩いて椅子へ向かっている間は true を返す（歩行ポーズに使う）
 export function updateSitting(dt, wantsToMove) {
-  const walking = sitting.update(dt, wantsToMove);
-  updateInteraction();
-  return walking;
+  return sitting.update(dt, wantsToMove);
 }

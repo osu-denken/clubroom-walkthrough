@@ -7,7 +7,7 @@ import { debugPickAvatar } from '../ui/debug.js';
 import { player, playerRules } from './player.js';
 import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
-import { hideInspect, runAction, uiModal, toggleFurnitureCarry } from './interact.js';
+import { hideInspect, uiModal, toggleFurnitureCarry } from './interact.js';
 import {
   closeMonitor,
   fullscreenByPage,
@@ -101,7 +101,6 @@ const COMMANDS = {
   // チャットの入力欄を開く（chat-overlay.js）
   chat: openChat,
   sit: toggleFloorSit,
-  crouch: toggleDeepCrouch,
-  interact: runAction
+  crouch: toggleDeepCrouch
 };
 for (const [id, run] of Object.entries(COMMANDS)) host.registries.register('command', id, run);

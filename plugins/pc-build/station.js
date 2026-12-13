@@ -12,7 +12,7 @@ import { playSfx } from '../../audio.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import { camera, player } from '../../player/player.js';
 import { sitOnFloor, sitState, standUp } from '../../player/sitting.js';
-import { setActionShown, setUiModal, uiModal } from '../../player/interact.js';
+import { setUiModal, uiModal } from '../../player/interact.js';
 import { hasPcPart } from '../collect/collect.js';
 import { app } from '../../app.js';
 
@@ -326,7 +326,6 @@ function beginBuildWork() {
   // ほかの参加者の画面で、同じ手順（パーツの動き・音・アバターの手の動き）を再生する
   hooks.emit('multiplayer:send', 'pc-build:start', { part: partId ?? null });
   workElapsed = 0;
-  setActionShown(null);
   const targetPos = new THREE.Vector3();
   const viewTarget = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -442,7 +441,6 @@ export function updateBuild(dt, wantsToMove) {
   if (result) {
     buildState.job = null;
     restoreWorkPosture();
-    setActionShown(null);
     if (result.ready) showToast(`${result.done}を取り付けました。PCを起動できます`);
     else if (result.done) showToast(`${result.done}を取り付けました`);
     if (result.power && !buildState.celebrated) {
@@ -466,9 +464,22 @@ export async function resetPcBuild() {
   pcBuild.reset();
   if (buildState.phase !== 'none') restoreWorkPosture();
   buildState.celebrated = false;
-  setActionShown(null);
   showToast('PCを分解して、パーツをマットに戻しました');
 }
+
+// PC の組み立ての操作（案内の文言は進み具合で変わる）。座ったままでも使える
+export const PC_ACTION = {
+  target: pcStation,
+  margin: 0.35,
+  seatedOk: true,
+  get verb() {
+    return pcBuild.nextVerb();
+  },
+  name: '',
+  run: () => startBuildStep(),
+  available: () => !pcBuild.busy && buildState.phase === 'none' && (sitState.active || playerGroup.position.y <= 0)
+};
+pluginHost.registries.register('interactable', 'pc', { action: () => PC_ACTION });
 
 // ほかの参加者が始めた手順を再生する。PCを操作している参加者（ロックを持つ参加者）からの手順だけを受け付ける
 let remoteJob = null;

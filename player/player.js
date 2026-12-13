@@ -103,6 +103,8 @@ export const player = createPlayer(app, {
     supports: () => rules.world.supports()
   },
   seats: () => seats,
+  // 近くの操作の案内は、画面中央の下のボタン（btn-sit）に出す。座ったまま手が届く距離は 0.9 m
+  interaction: { button: 'btn-sit', reach: 1.0, seatedReach: 0.9 },
   clampCamera: (pos) => rules.clampCamera(pos),
   avatar: {
     debugLog,

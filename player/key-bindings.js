@@ -1,7 +1,6 @@
 import { updateKeyHints as updateHints } from 'metaroom';
 import { keyLabel } from 'metaroom/input/key-bindings.js';
 import { controls, hooks, host } from '../app.js';
-import { setStandKeyHint } from './interact.js';
 
 // ==========================================
 // キーの割り当て（metaroom の keybind レジストリに登録し、createControls が保存する）
@@ -50,5 +49,4 @@ export const bindingLabel = (id) => keyLabel(bindings[id]);
 // 画面上のキー表記（data-binding・data-shortcut）を今の割り当てに合わせる
 export function updateKeyHints() {
   updateHints(controls);
-  setStandKeyHint(keyLabel(bindings.sit));
 }
