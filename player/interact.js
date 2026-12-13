@@ -16,26 +16,18 @@ import {
 import '../plugins/whiteboard/setup.js';
 import { findNearbyPickup } from '../plugins/collect/collect.js';
 import { hideInspect, inspecting } from '../plugins/inspect/card.js';
-import { hooks } from '../app.js';
+import { hooks, modal } from '../app.js';
 import { distToPlayer, player } from './player.js';
 import { isInEmptyRoom, isInCorridor, isProne, isUsingDoor } from './movement.js';
 import { sitState } from './sitting.js';
 import { openMonitor } from '../plugins/monitor/monitor.js';
 import { photoMode } from './photo.js';
-import { buildState, PC_ACTION, pcSelectionOpen } from '../plugins/pc-build/station.js';
+import { buildState, PC_ACTION } from '../plugins/pc-build/station.js';
 export { hideInspect };
-
-// モニター・調べる画面・パネルなどを開いている間（写真モードの間も含む）
-export let uiModal = false;
-export function setUiModal(v) {
-  return (uiModal = v);
-}
 
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
 const PLACE_FURNITURE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
 const BLOCKED_FURNITURE_ACTION = { ...PLACE_FURNITURE_ACTION, verb: '配置できない位置' };
-// パーツの選択画面や調べる画面を開いている間は、操作を選ばない（写真モードは除く）
-hooks.guard('action:enabled', () => !pcSelectionOpen && !(uiModal && !photoMode));
 // 持ち運んでいる家具の上にある椅子には座らない
 hooks.guard('player:sit', (seat) => !isFurnitureCarried(seat));
 hooks.filter(
@@ -72,8 +64,8 @@ export const runAction = () => player.interaction.run();
 // 家具を持つ・元に戻すボタンと、離れたときに説明カードを閉じる処理
 hooks.on('frame', () => {
   const carrying = !!getFurnitureCarry();
-  carryButton.style.display = !uiModal && nearbyEditableFurniture() ? 'block' : 'none';
-  for (const b of carryControls) b.style.display = carrying && !uiModal ? 'block' : 'none';
+  carryButton.style.display = !modal.isOpen() && nearbyEditableFurniture() ? 'block' : 'none';
+  for (const b of carryControls) b.style.display = carrying && !modal.isOpen() ? 'block' : 'none';
   if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
 });
 
@@ -93,7 +85,7 @@ export function canEditNearbyFurniture() {
 // アクションメニューの「ツール → 家具配置」から、近くの家具の位置と向きを数値で変える
 export function editNearbyFurniture() {
   const f = nearbyEditableFurniture();
-  if (f && !uiModal) editFurniture(f.id);
+  if (f && !modal.isOpen()) editFurniture(f.id);
 }
 function furnitureToolbarButton(label, run) {
   const button = document.createElement('button');
@@ -105,7 +97,7 @@ function furnitureToolbarButton(label, run) {
   return button;
 }
 export function toggleFurnitureCarry() {
-  if (uiModal || pcSelectionOpen || photoMode) return;
+  if (modal.isOpen() || photoMode) return;
   if (getFurnitureCarry()) {
     void placeCarriedFurniture();
     return;

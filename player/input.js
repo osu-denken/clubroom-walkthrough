@@ -7,7 +7,7 @@ import { debugPickAvatar } from '../ui/debug.js';
 import { player, playerRules } from './player.js';
 import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
-import { hideInspect, uiModal, toggleFurnitureCarry } from './interact.js';
+import { hideInspect, toggleFurnitureCarry } from './interact.js';
 import {
   closeMonitor,
   fullscreenByPage,
@@ -27,8 +27,8 @@ import { bindings, matchesBinding } from './key-bindings.js';
 // 1人称は前（W・↑）だけ、2人称・3人称は体が進む向きへ回るため、どの方向のキーでも走れる
 const keyboard = player.keyboard;
 Object.assign(playerRules, {
-  canPress: () => !pcSelectionOpen && !(uiModal && !photoMode),
-  sprintTapActions: () => (player.view.state.mode === VIEW.FIRST ? ['forward'] : ['forward', 'backward', 'left', 'right']),
+  sprintTapActions: () =>
+    player.view.state.mode === VIEW.FIRST ? ['forward'] : ['forward', 'backward', 'left', 'right'],
   preventDefault: (e) => !photoMode && matchesBinding(e.code, bindings.sprint),
   lookBlocked: () => monitorOpen || pcSelectionOpen || radial.open,
   onAltClick: debugPickAvatar
@@ -63,8 +63,6 @@ hooks.guard('input:keydown', (e) => {
   handlePcSelectionKey(e);
   return false;
 });
-// 調べる画面を開いている間は、写真モードを除いて部屋の操作をしない
-hooks.filter('input:command', (ok) => ok && !(uiModal && !photoMode));
 // Esc は、いちばん手前に開いているものを1つだけ閉じる（メニュー・写真モードは createPlayer が閉じる）
 hooks.filter('escape', (done) => done || cancelFurnitureCarry(), { priority: 10 });
 hooks.filter(
@@ -81,7 +79,7 @@ hooks.filter('escape', (done) => done || (hideInspect(), true), { priority: 60 }
 // 右クリックで近くの物を操作する（モニターと選択画面を開いている間は除く）
 hooks.guard('input:interact-click', () => !monitorOpen && !pcSelectionOpen);
 // クリックで腕を振る（調べている間・伏せている間・ドアや組み立ての動作中は振らない）
-hooks.guard('player:swing', () => !uiModal && !isProne() && !isUsingDoor() && buildState.phase === 'none');
+hooks.guard('player:swing', () => !isProne() && !isUsingDoor() && buildState.phase === 'none');
 
 // タッチの「座る」ボタンは、近くに椅子があればそこに座る
 document.getElementById('btn-touch-sit').addEventListener('click', toggleSitKey);

@@ -20,7 +20,21 @@ export const app = createMetaroom({
     save: (value) => savePref('key-bindings', value)
   }
 });
-export const { t, addLang, translator, host, hooks, frame, scene, camera, renderer, showToast, dialog, controls } = app;
+export const {
+  t,
+  addLang,
+  translator,
+  host,
+  hooks,
+  frame,
+  scene,
+  camera,
+  renderer,
+  showToast,
+  dialog,
+  modal,
+  controls
+} = app;
 frame.toolbar.append(template('toolbar-items'));
 frame.addButton({
   area: 'toolbarEnd',

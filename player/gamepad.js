@@ -5,9 +5,9 @@ import vr, { lang as vrLang } from 'metaroom/plugins/vr';
 import { camera, player, playerGroup, renderer, scene } from './player.js';
 import { showToast } from '../util.js';
 import { addLang } from '../app.js';
-import { hooks, host } from '../app.js';
+import { hooks, host, modal } from '../app.js';
 import { setSprintHeld } from './input.js';
-import { runAction, uiModal } from './interact.js';
+import { runAction } from './interact.js';
 import { radial } from '../ui/radial-menu.js';
 import { closeDialog, isDialogOpen } from '../ui/dialog.js';
 
@@ -19,7 +19,7 @@ const COMMANDS = {
 };
 for (const [id, run] of Object.entries(COMMANDS)) host.registries.register('command', id, run);
 
-const blocked = () => uiModal || isDialogOpen();
+const blocked = () => modal.isOpen();
 addLang(vrLang);
 addLang(gamepadLang);
 host.use(

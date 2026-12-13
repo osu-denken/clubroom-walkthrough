@@ -2,8 +2,7 @@
 // アバター・座る・全画面の項目は createPlayer が加える。ここでは部室の項目と、開ける条件を加える
 import { app, hooks, host } from '../app.js';
 import { toggleInventory } from '../plugins/collect/inventory.js';
-import { canEditNearbyFurniture, editNearbyFurniture, uiModal } from '../player/interact.js';
-import { monitorOpen } from '../plugins/monitor/monitor.js';
+import { canEditNearbyFurniture, editNearbyFurniture } from '../player/interact.js';
 import { photoMode } from '../player/photo.js';
 import { openSettings } from './settings.js';
 
@@ -20,8 +19,8 @@ host.menu.add('tools', () => [
   { label: 'インベントリ', icon: 'box', order: 30, run: toggleInventory, dialog: true },
   { label: '操作ガイド', icon: 'circle-question', order: 40, run: () => app.frame.toggleHelp() }
 ]);
-// 調べている間・写真モード・モニターを開いている間は開かない
-hooks.guard('menu:open', () => !uiModal && !photoMode && !monitorOpen);
+// 写真モードの間は開かない（画面を開いている間は createMetaroom が止める）
+hooks.guard('menu:open', () => !photoMode);
 
 export const radial = app.menu.state;
 export const toggleRadialMenu = app.menu.toggle;

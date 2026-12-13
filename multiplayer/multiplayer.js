@@ -21,11 +21,11 @@ import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } fro
 import { removeChatBubble, showChatBubble, showChatMessage } from '../plugins/chat/chat.js';
 import { addLang, t } from '../app.js';
 import { pluginConfig } from '../app.js';
-import { host as pluginHost } from '../app.js';
+import { modal, host as pluginHost } from '../app.js';
 import { camera, player, playerGroup, scene } from '../player/player.js';
 import { jumpTuck, movementState } from '../player/movement.js';
 import { setSeatOccupiedCheck, sitState } from '../player/sitting.js';
-import { hideInspect, setUiModal, uiModal } from '../player/interact.js';
+import { hideInspect } from '../player/interact.js';
 
 addLang(lang);
 
@@ -92,12 +92,12 @@ pluginHost.use(
       }),
     chat: { show: showChatMessage, bubble: showChatBubble, removeBubble: removeChatBubble },
     ui: {
-      isOpen: () => uiModal,
+      isOpen: () => modal.isOpen('multiplayer'),
       open: () => {
         hideInspect();
-        setUiModal(true);
+        modal.open('multiplayer');
       },
-      close: () => setUiModal(false)
+      close: () => modal.close('multiplayer')
     },
     toolbar: document.querySelector('.toolbar'),
     // 以前の版と通信でき、保存した表示名とアバターの共有設定を引き継げるよう、ID の接頭辞と保存先は変えない

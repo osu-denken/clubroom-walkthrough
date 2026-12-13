@@ -2,7 +2,7 @@ import objectMove, { lang } from 'metaroom/plugins/object-move';
 import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../rooms/room8/structure.js';
 import { addLang } from '../../app.js';
 import { colliders, showToast, wrapAngle } from '../../util.js';
-import { host as pluginHost } from '../../app.js';
+import { modal, host as pluginHost } from '../../app.js';
 
 // metaroom の object-move プラグインに、部室の家具と機能を渡す。
 // 次の機能は家具の処理と互いに import し合うため、読み込みが終わってから使う
@@ -46,12 +46,12 @@ pluginHost.use(
       );
     },
     ui: {
-      isOpen: () => mods.interaction.uiModal,
+      isOpen: () => modal.isOpen('furniture'),
       open: () => {
         mods.interaction.hideInspect();
-        mods.interaction.setUiModal(true);
+        modal.open('furniture');
       },
-      close: () => mods.interaction.setUiModal(false)
+      close: () => modal.close('furniture')
     },
     // 扇風機を持っている間も羽根を回す
     syncCarry: (id, model) => {

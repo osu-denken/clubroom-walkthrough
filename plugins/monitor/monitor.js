@@ -3,14 +3,13 @@ import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
 import { pluginConfig } from '../../app.js';
-import { host as pluginHost } from '../../app.js';
+import { modal, host as pluginHost } from '../../app.js';
 import { monitorScreens } from '../../rooms/room8/structure.js';
 import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
 import { camera, player, playerRules, roomArea } from '../../player/player.js';
 import { sitState } from '../../player/sitting.js';
-import { hideInspect, setUiModal } from '../../player/interact.js';
-import { photoMode } from '../../player/photo.js';
+import { hideInspect } from '../../player/interact.js';
 
 // ==========================================
 // 8. モニター（座った状態で右クリック）
@@ -510,7 +509,7 @@ export function openMonitor() {
   monitorView.screen = best;
   hideLiveScreen();
   monitorOpen = true;
-  setUiModal(true);
+  modal.open('monitor');
   monitorBar.style.display = 'flex';
   document.body.classList.add('monitor-open');
   if (currentAvatarRoot) currentAvatarRoot.visible = false;
@@ -525,7 +524,7 @@ export function closeMonitor() {
   screenFrame.classList.remove('is-focused');
   pageFocused = false;
   monitorOpen = false;
-  setUiModal(photoMode);
+  modal.close('monitor');
   monitorBar.style.display = 'none';
   document.body.classList.remove('monitor-open');
   showLiveScreen(monitorView.screen);

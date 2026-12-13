@@ -23,11 +23,10 @@ import {
 import { advanceGait, playEmote } from '../avatar/pose.js';
 import { playSfxAt } from '../audio.js';
 import { addLang } from '../app.js';
-import { hooks, host } from '../app.js';
+import { hooks, host, modal } from '../app.js';
 import { player, playerGroup, playerRules } from './player.js';
 import { colliders, VIEW, wrapAngle } from '../util.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../plugins/furniture/carry.js';
-import { uiModal } from './interact.js';
 import { buildState } from '../plugins/pc-build/station.js';
 import { bindingHeld, joyVec, movementKeyHeld } from './input.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
@@ -64,8 +63,8 @@ playerRules.world = {
   supports: () => (isInCorridor() || isInEmptyRoom() ? [] : colliders)
 };
 Object.assign(playerRules, {
-  canChangePosture: () => !isUsingDoor() && !photoMode && !uiModal && buildState.phase === 'none',
-  canLieDown: () => !(uiModal && !photoMode) && !isUsingDoor() && buildState.phase === 'none',
+  canChangePosture: () => !isUsingDoor() && !photoMode && !modal.isOpen() && buildState.phase === 'none',
+  canLieDown: () => !modal.isOpen() && !isUsingDoor() && buildState.phase === 'none',
   canStandFromProne: () => !photoMode
 });
 
@@ -108,7 +107,7 @@ export function updateCrouchJump(dt) {
 // キーボードとジョイスティックから、画面基準の前後・左右の入力量を求める
 export function readMoveInput() {
   // モニターの操作中は移動しない
-  if (uiModal && !photoMode) return { forward: 0, right: 0 };
+  if (modal.isOpen()) return { forward: 0, right: 0 };
   let forward = 0;
   let right = 0;
   if (movementKeyHeld('forward')) forward += 1;

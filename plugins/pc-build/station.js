@@ -1,7 +1,7 @@
 import { sharedLocks, flushSharedState } from '../../multiplayer/multiplayer.js';
 import { createPcBuild, lang } from './index.js';
 import { addLang, t } from '../../app.js';
-import { hooks, host as pluginHost } from '../../app.js';
+import { hooks, modal, host as pluginHost } from '../../app.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../../util.js';
 import { showAchievement } from '../achievements/achievement.js';
@@ -12,7 +12,6 @@ import { playSfx } from '../../audio.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import { camera, player } from '../../player/player.js';
 import { sitOnFloor, sitState, standUp } from '../../player/sitting.js';
-import { setUiModal, uiModal } from '../../player/interact.js';
 import { hasPcPart } from '../collect/collect.js';
 import { app } from '../../app.js';
 
@@ -66,7 +65,6 @@ let selectedPart;
 let seatedForWork = false;
 let workYaw = Math.PI;
 let workElapsed = 0;
-let previousModal;
 export let pcSelectionOpen = false;
 const partPicker = createElement('section', 'pc-part-picker', { hidden: true });
 partPicker.setAttribute('aria-labelledby', 'pc-part-picker-title');
@@ -110,7 +108,7 @@ export function closePcSelection() {
   partPicker.hidden = true;
   markers = [];
   markerLayer.replaceChildren();
-  setUiModal(previousModal);
+  modal.close('pc-selection');
   previousFocus?.focus();
   previousFocus = null;
 }
@@ -254,9 +252,8 @@ export function startBuildStep() {
     return { part, button };
   });
   if (document.pointerLockElement) document.exitPointerLock();
-  previousModal = uiModal;
   previousFocus = document.activeElement;
-  setUiModal(true);
+  modal.open('pc-selection');
   pcSelectionOpen = true;
   document.body.classList.add('pc-selection-open');
   powerButton.hidden = !ready;
