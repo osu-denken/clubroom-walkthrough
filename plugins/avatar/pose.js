@@ -7,7 +7,8 @@ export { applyAvatarHeadLook } from 'metaroom/avatar/pose.js';
 import * as THREE from 'three';
 import { addLang, host, pluginConfig } from '../../app.js';
 import { player, playerRules, scene } from '../../rooms/common/player.js';
-import { currentAvatarRoot } from './loader.js';
+import { currentAvatarRoot, riggedBones } from './loader.js';
+import { debugButton } from 'metaroom/debug.js';
 
 // エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）
 addLang(emoteLang);
@@ -66,3 +67,32 @@ export function playEmote(id, def, params = null) {
 // 内部の動作（腕を振る・拾う・調べる）は同期するが、エモートの一覧には出さない
 export const isSharedEmote = (id) => player.isSharedEmote(id);
 export const resolveSharedEmote = (id, params) => player.resolveEmote(id, params);
+
+// デバッグパネル（debug プラグイン）: Alt を押しながらアバターをクリックすると材質を記録する。
+// ポーズの確認として、指を握ったままにする・エモートを再生する・ボーンを表示する
+if (host.registries.has('debug-bar')) {
+  host.registries.register('debug-pick', 'avatar', () => currentAvatarRoot);
+  host.registries.register('debug-bar', 'avatar-pose', (log) => {
+    const poseInfo = document.createElement('span');
+    poseInfo.textContent = 'ポーズ確認';
+    // 認識した手首と指のボーンを表示する
+    const showFingerInfo = () => {
+      const fingers = riggedBones?.rightFingers || [];
+      poseInfo.textContent = riggedBones
+        ? `右手首: ${riggedBones.rightHand ? riggedBones.rightHand.name : 'なし'} / 指: ${fingers.length}本`
+        : 'ボーンなし（初期アバター）';
+      log('fingers', { hand: riggedBones?.rightHand?.name ?? null, bones: fingers.map((f) => f.bone.name) });
+    };
+    const gripButton = debugButton('指を握る', () => {
+      debugPose.grip = !debugPose.grip;
+      gripButton.textContent = debugPose.grip ? '指を開く' : '指を握る';
+      showFingerInfo();
+    });
+    const emoteButtons = emoteRegistry.entries().map(([id, e]) => debugButton(e.label, () => playEmote(id)));
+    const boneButton = debugButton('ボーン表示', () => {
+      debugPose.showBones = !debugPose.showBones;
+      updateDebugSkeleton();
+    });
+    return [poseInfo, gripButton, ...emoteButtons, boneButton];
+  });
+}
