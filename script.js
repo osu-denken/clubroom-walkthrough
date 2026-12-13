@@ -72,8 +72,10 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
   mergeStaticMeshes(staticGroups, collectReferencedObjects([roomModule, corridorModule, room7Module, room9Module]));
 }
 
-// デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
+// 部屋が登録した家具と拾う物を、プラグインに渡す
+pluginHost.plugins.get('furniture-carry').init();
 pluginHost.plugins.get('collect').init();
+// デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
 pluginHost.use(
   debug({
     avatar: {

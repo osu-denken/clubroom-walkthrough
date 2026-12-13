@@ -16,7 +16,6 @@ import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
 import items from './items.json';
 import { player } from '../common/player.js';
-import furnitureCarry from '../../plugins/furniture-carry/index.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
 host.hooks.filter(
@@ -44,26 +43,21 @@ const placeAreas = {
     Object.keys(adjacentRooms).map((n) => [`room${n}`, otherArea(`room${n}`, (_x, wz) => wz <= halfD - 0.85)])
   )
 };
-host.use(
-  furnitureCarry({
-    movable: movableFurniture,
-    seats,
-    colliders: objects.colliders,
-    area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
-    room: 'room8',
-    areas: placeAreas,
-    // 扇風機を持っている間も羽根を回す
-    syncCarry: (id, model) => {
-      if (id !== 'fan') return;
-      const rotor = model.getObjectByName('portable-fan-rotor');
-      if (!rotor) return;
-      rotor.rotation.z = fanRotor.rotation.z;
-      rotor.updateMatrix();
-    },
-    // 家具の位置の共有キーは furniture.<家具の ID>
-    keyPrefix: 'furniture.'
-  })
-);
+host.registries.register('carry-room', 'room8', {
+  movable: movableFurniture,
+  seats,
+  colliders: objects.colliders,
+  area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
+  areas: placeAreas,
+  // 扇風機を持っている間も羽根を回す
+  syncCarry: (id, model) => {
+    if (id !== 'fan') return;
+    const rotor = model.getObjectByName('portable-fan-rotor');
+    if (!rotor) return;
+    rotor.rotation.z = fanRotor.rotation.z;
+    rotor.updateMatrix();
+  }
+});
 
 // 拾う物（隠しアイテムと PC パーツの置き場所。collect プラグイン）
 for (const item of items) host.registries.register('collectible', item.id, item);
