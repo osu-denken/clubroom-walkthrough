@@ -2,7 +2,7 @@
 import { defineRoom } from 'metaroom';
 import objects from './objects.json';
 import { halfD, halfW } from '../common/layout.js';
-import { colliders } from '../../util.js';
+import { objects as placed } from './structure.js';
 
 // カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
 const CAMERA_MARGIN = 1.6;
@@ -16,8 +16,8 @@ export default defineRoom({
       bounds: { minX: -halfW, maxX: halfW, minZ: -halfD, maxZ: halfD },
       camera: { margin: CAMERA_MARGIN },
       // 大型の什器（objects.json で collider を付けた物）。机などには乗れる
-      colliders: () => colliders,
-      supports: () => colliders
+      colliders: () => placed.colliders,
+      supports: () => placed.colliders
     }
   }
 });

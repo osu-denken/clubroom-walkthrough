@@ -1,4 +1,4 @@
-import { createElement } from '../../util.js';
+import { createElement } from 'metaroom';
 import { dialog, host } from '../../app.js';
 
 const { closeDialog, dialogIcon, isDialogOpen, openDialog } = dialog;

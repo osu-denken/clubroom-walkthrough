@@ -9,7 +9,7 @@ import { advanceGait, playEmote } from '../../plugins/avatar/pose.js';
 import { playSfxAt } from '../../app.js';
 import { addLang, hooks, host } from '../../app.js';
 import { player, playerGroup } from './player.js';
-import { VIEW, wrapAngle } from '../../util.js';
+import { VIEW, wrapAngle } from 'metaroom';
 import { buildState } from '../../plugins/pc-build/station.js';
 
 const PLAYER_RADIUS = 0.26;

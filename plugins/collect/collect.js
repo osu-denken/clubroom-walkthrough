@@ -9,7 +9,8 @@ import { pickupEmote, playEmote } from '../avatar/pose.js';
 import { showAchievement } from '../achievements/achievement.js';
 import { distToPlayer, player, playerGroup, roomArea } from '../../rooms/common/player.js';
 const isProne = () => player.movement.isProne();
-import { showToast, toWorldZ } from '../../util.js';
+import { showToast } from '../../app.js';
+import { toWorldZ } from '../../rooms/room8/structure.js';
 import { buildState, pcBuild, pcSelectionOpen } from '../pc-build/station.js';
 
 export const SEATED_REACH = 0.9; // 座ったまま手が届く距離（m）

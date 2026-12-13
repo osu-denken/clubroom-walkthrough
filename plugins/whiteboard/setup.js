@@ -3,7 +3,7 @@ import whiteboard, { lang } from './index.js';
 import { whiteboardTex } from '../../rooms/room8/structure.js';
 import { addLang, t } from '../../app.js';
 import { host as pluginHost } from '../../app.js';
-import { showToast } from '../../util.js';
+import { showToast } from '../../app.js';
 import { dialog } from '../../app.js';
 
 const { onDialogClose, openDialog } = dialog;

@@ -2,7 +2,7 @@
 import { host as pluginHost } from '../../app.js';
 import { distToPlayer } from '../../rooms/common/player.js';
 import { playEmote, resolveSharedEmote } from '../avatar/pose.js';
-import { createElement } from '../../util.js';
+import { createElement } from 'metaroom';
 
 const inspectCard = createElement('div', 'inspect-card center-x');
 document.body.appendChild(inspectCard);

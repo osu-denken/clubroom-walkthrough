@@ -7,8 +7,7 @@ import { entranceGroup, roomGroup, ROOM_H, ROOM_Z_OFFSET, seats } from '../room8
 import { corridorGroup } from '../corridor/structure.js';
 import { adjacentRooms } from './adjacent-rooms.js';
 import { initAvatarLoader, onAvatarChange } from '../../plugins/avatar/loader.js';
-import { DEBUG } from '../../util.js';
-import { debugLog } from '../../plugins/debug/log.js';
+import { DEBUG, debugLog } from '../../plugins/debug/log.js';
 
 // ==========================================
 // 1. シーン・レンダラー・ライティング

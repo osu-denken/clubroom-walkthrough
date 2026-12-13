@@ -1,7 +1,8 @@
 import objectMove, { lang } from 'metaroom/plugins/object-move';
-import { movableFurniture, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../rooms/room8/structure.js';
+import { movableFurniture, objects, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../rooms/room8/structure.js';
 import { addLang } from '../../app.js';
-import { colliders, showToast, wrapAngle } from '../../util.js';
+import { wrapAngle } from 'metaroom';
+import { showToast } from '../../app.js';
 import { modal, host as pluginHost } from '../../app.js';
 
 // metaroom の object-move プラグインに、部室の家具と機能を渡す。
@@ -25,7 +26,7 @@ pluginHost.use(
     // 入口の前（奥行きの端から 0.85 m）には置けない
     area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
     seats,
-    colliders,
+    colliders: objects.colliders,
     player: () => mods.scene.playerGroup,
     locks: () => mods.multiplayer.sharedLocks,
     flush: (key) => mods.multiplayer.flushSharedState(key),

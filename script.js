@@ -12,7 +12,6 @@ import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-bat
 import './plugins/chat/chat.js';
 import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
-import './util.js';
 import './plugins/achievements/achievement.js';
 import './plugins/debug/log.js';
 import './plugins/debug/index.js';

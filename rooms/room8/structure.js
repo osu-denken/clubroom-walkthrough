@@ -93,7 +93,8 @@ const clubPosterTex = makeCanvasTexture(220, 300, (ctx, w, h) => {
 // ==========================================
 export { ROOM_H, halfW, halfD } from '../common/layout.js';
 export const ROOM_Z_OFFSET = 0;
-export const FURNITURE_SHIFT_Z = 0;
+// 部屋のローカル座標の z をワールド座標にする
+export const toWorldZ = (localZ) => localZ + ROOM_Z_OFFSET;
 export const worldMinZ = -halfD;
 export const worldMaxZ = halfD;
 
@@ -332,6 +333,8 @@ host.use(inspect());
 objects.loadRoom(room8);
 // 廊下の物は廊下のグループに置く（廊下ごと表示を切り替えるため）
 objects.loadRoom(corridor, { parent: corridorGroup });
+// 椅子の座標は部屋のローカル座標のため、部屋の位置を足したワールド座標（wz）も持たせる
+for (const seat of seats) seat.wz = seat.z + ROOM_Z_OFFSET;
 const placed = (id) => objects.get(id);
 export const rackDoor = placed('server-rack').userData.door;
 export const rackHandle = placed('server-rack').userData.handle;

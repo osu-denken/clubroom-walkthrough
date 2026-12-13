@@ -3,7 +3,9 @@ import { createPcBuild, lang } from './index.js';
 import { addLang, t } from '../../app.js';
 import { hooks, modal, host as pluginHost } from '../../app.js';
 import * as THREE from 'three';
-import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../../util.js';
+import { VIEW, createElement, wrapAngle } from 'metaroom';
+import { showToast } from '../../app.js';
+import { objects, toWorldZ } from '../../rooms/room8/structure.js';
 import { showAchievement } from '../achievements/achievement.js';
 import { playerGroup, roomArea } from '../../rooms/common/player.js';
 import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js';
@@ -40,7 +42,7 @@ pcBuild.group.updateMatrixWorld(true);
   const { minX, maxX, minZ, maxZ, topY } = pcBuild.footprint;
   const a = pcBuild.group.localToWorld(new THREE.Vector3(minX, 0, minZ));
   const b = pcBuild.group.localToWorld(new THREE.Vector3(maxX, 0, maxZ));
-  colliders.push({
+  objects.colliders.push({
     minX: Math.min(a.x, b.x),
     maxX: Math.max(a.x, b.x),
     minZ: Math.min(a.z, b.z),
