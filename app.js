@@ -13,7 +13,6 @@ export const app = createMetaroom({
   help: template('help-content'),
   // ポインターロック中（視点の操作中）は上部のバーを出さない
   autoHide: () => !document.pointerLockElement,
-  // アクションメニューのキーは、部室のキー設定（player/key-bindings.js）の「操作」に登録する
   // キーの割り当ては、これまでと同じ key-bindings に保存する
   keys: {
     load: () => loadPref('key-bindings', {}, (v) => v !== null && !Array.isArray(v)),

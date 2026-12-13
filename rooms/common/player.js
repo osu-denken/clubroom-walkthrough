@@ -65,7 +65,6 @@ scene.add(roomArea, entranceGroup, corridorGroup);
 // ここで直接読み込むと循環して初期化前の値を参照するため、関数を通して呼ぶ
 export const playerRules = {
   onAltClick: null,
-  photo: { render: () => {} },
   pose: {},
   viewOverride: () => false
 };
@@ -110,7 +109,6 @@ export const player = createPlayer(app, {
     onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null
   },
   photo: {
-    render: () => rules.photo.render(),
     filePrefix: 'clubroom',
     maxHeight: 2.6,
     keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`

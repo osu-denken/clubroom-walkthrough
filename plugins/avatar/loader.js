@@ -48,7 +48,7 @@ const avatarNameLabel = document.getElementById('avatar-name-label');
 const btnResetAvatar = document.getElementById('btn-reset-avatar');
 const btnCycleClothTex = document.getElementById('btn-cycle-cloth-tex');
 
-// アバターの読み込みは createPlayer（player/player.js）が作る。読み込むたびに onAvatarChange を呼ぶ
+// アバターの読み込みは createPlayer（rooms/common/player.js）が作る。読み込むたびに onAvatarChange を呼ぶ
 export function initAvatarLoader(avatarLoader) {
   loader = avatarLoader;
   sync();
