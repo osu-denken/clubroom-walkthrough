@@ -184,7 +184,6 @@ const COMMANDS = {
   secondView: () => setViewMode(VIEW.SECOND),
   thirdView: () => setViewMode(VIEW.THIRD),
   cycleView: cycleViewMode,
-  help: () => helpCard.classList.toggle('hidden'),
   prone: toggleProne,
   jump: startJump,
   photo: togglePhotoMode,

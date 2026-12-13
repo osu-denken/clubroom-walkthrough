@@ -95,6 +95,8 @@ export const player = createPlayer(app, {
   radius: 0.26,
   ceiling: ROOM_H,
   commands: false,
+  // キー・右クリック・タッチのボタンは、部室の player/input.js が扱う
+  input: false,
   world: {
     clampToArea: (pos, r) => rules.world.clampToArea(pos, r),
     colliders: () => rules.world.colliders(),
