@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defineConfig } from 'vite';
 import { servePwaWorker } from 'metaroom/pwa/vite-plugin.js';
 
@@ -43,6 +43,9 @@ function packageAddons() {
   return [...found].sort();
 }
 
+// 素材の一覧（virtual:metaroom-assets）。metaroom のプラグインの素材を、部室のプラグイン・部屋・assets/ の素材で上書きする
+const { metaroomAssets } = await import(pathToFileURL(metaroomFile('vite/assets.js')).href);
+
 export default defineConfig({
   base: './',
   // 隣のリポジトリにも node_modules があると three が2つ読み込まれるため、このリポジトリのものに揃える
@@ -66,6 +69,7 @@ export default defineConfig({
   plugins: [
     // Service Worker（sw.js）は metaroom のものを使用する
     servePwaWorker(metaroomFile('pwa/sw.js')),
+    metaroomAssets(),
     {
       name: 'copy-static-files',
       apply: 'build',

@@ -3,10 +3,12 @@
 import { createMetaroom } from 'metaroom';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
+import assets from 'virtual:metaroom-assets';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
 export const app = createMetaroom({
   title: '電研部室',
+  assets,
   help: template('help-content'),
   // ポインターロック中（視点の操作中）は上部のバーを出さない
   autoHide: () => !document.pointerLockElement,

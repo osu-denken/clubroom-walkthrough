@@ -45,7 +45,7 @@ host.use(
     canUse: () => !sitState.active && !jump.active && playerGroup.position.y <= 0,
     part: () => (movementState.crouchBlend > 0.45 ? 'lower' : 'upper'),
     // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
-    playSfx: (name) => playSfxAt(name, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
+    playSfx: (name) => playSfxAt(`doors/${name}`, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
     sharedKey: 'room.8.fridge'
   })
 );

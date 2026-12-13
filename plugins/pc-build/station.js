@@ -27,7 +27,7 @@ function playStationSfx(name) {
   camera.updateWorldMatrix(true, false);
   soundRight.setFromMatrixColumn(camera.matrixWorld, 0);
   const at = { x: pcStationPos.x, y: 0.3, z: pcStationPos.z };
-  playSfx(name, 0, spatialFootstep(at, playerGroup.position, soundRight));
+  playSfx(`pc-build/${name}`, 0, spatialFootstep(at, playerGroup.position, soundRight));
 }
 export const pcBuild = createPcBuild({
   sfx: (name) => playStationSfx(name),

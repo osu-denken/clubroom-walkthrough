@@ -23,7 +23,7 @@ export function createDoors(
   const gripPoint = new THREE.Vector3();
   const soundPoint = new THREE.Vector3();
   // 扉の音はドアノブの位置で鳴らす（参加者の画面でもその位置の音として鳴る）
-  const playAt = (name, handle) => playSfx(name, handle.getWorldPosition(soundPoint));
+  const playAt = (name, handle) => playSfx(`doors/${name}`, handle.getWorldPosition(soundPoint));
   const insideDoorStopZ = doorPivotZ - (doorHingeX - doorSeamX) - PLAYER_RADIUS - 0.05;
   let adjacentRoomNumber = 9;
   let rackPhase = 'idle';

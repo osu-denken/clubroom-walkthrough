@@ -3,6 +3,6 @@ import { createAchievements } from 'metaroom/plugins/achievements/index.js';
 import { playSfx } from '../../audio.js';
 
 const achievements = createAchievements({
-  onShow: ({ icon }) => playSfx('achievement', icon === 'computer' ? 0.63 : 0.025)
+  onShow: ({ icon }) => playSfx('achievements/achievement', icon === 'computer' ? 0.63 : 0.025)
 });
 export const showAchievement = achievements.show;
