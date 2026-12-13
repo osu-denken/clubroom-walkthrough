@@ -14,7 +14,7 @@ import {
   portableFurnitureColliders
 } from './carry.js';
 import { hooks, host, modal } from '../../app.js';
-import { distToPlayer, player } from '../../player/player.js';
+import { distToPlayer, player } from '../../rooms/common/player.js';
 import { isInEmptyRoom, isInCorridor } from '../../rooms/common/doors.js';
 export { getFurnitureCarry };
 

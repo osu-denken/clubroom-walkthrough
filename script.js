@@ -1,6 +1,6 @@
 import './app.js';
-import { initMultiplayer, updateMultiplayer } from './multiplayer/multiplayer.js';
-import { restoreAvatarSession } from './avatar/avatar-loader.js';
+import { initMultiplayer, updateMultiplayer } from './plugins/multiplayer/index.js';
+import { restoreAvatarSession } from './plugins/avatar/loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
@@ -14,12 +14,12 @@ import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
 import './util.js';
 import './plugins/achievements/achievement.js';
-import './ui/debug-log.js';
-import './ui/debug.js';
-import './player/player.js';
+import './plugins/debug/log.js';
+import './plugins/debug/index.js';
+import './rooms/common/player.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
-import './avatar/pose.js';
+import './plugins/avatar/pose.js';
 import './audio.js';
 // ホワイトボード（調べる物の command whiteboard.open を登録する）
 import './plugins/whiteboard/setup.js';
@@ -27,8 +27,8 @@ import './plugins/monitor/monitor.js';
 import './plugins/collect/inventory.js';
 import './plugins/furniture/controls.js';
 import './plugins/pc-build/station.js';
-import { setupDebugPanel } from './ui/debug.js';
-import { camera, player, playerGroup, roomArea, updateRoomLighting } from './player/player.js';
+import { setupDebugPanel } from './plugins/debug/index.js';
+import { camera, player, playerGroup, roomArea, updateRoomLighting } from './rooms/common/player.js';
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
 import {

@@ -1,13 +1,13 @@
-import { shareScreen, shareDisplayUrl, memberLabel } from '../../multiplayer/multiplayer.js';
+import { shareScreen, shareDisplayUrl, memberLabel } from '../multiplayer/index.js';
 import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
 import { pluginConfig } from '../../app.js';
 import { hooks, modal, host as pluginHost } from '../../app.js';
 import { monitorScreens } from '../../rooms/room8/structure.js';
-import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
+import { currentAvatarRoot } from '../avatar/loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
-import { camera, player, playerRules, roomArea } from '../../player/player.js';
+import { camera, player, playerRules, roomArea } from '../../rooms/common/player.js';
 import { findNearbyPickup } from '../collect/collect.js';
 import { hideInspect } from '../inspect/card.js';
 

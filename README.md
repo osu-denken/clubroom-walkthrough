@@ -131,17 +131,13 @@ npm run preview  # ビルドした dist/ を配信する
 | --- | --- |
 | `index.html`・`script.js` | ページと起動処理（メインループ） |
 | `app.js` | アプリの土台（metaroom の createMetaroom。言語・プラグインのホスト・描画・画面の枠・通知・ダイアログ・キー操作・PWA・プラグインの設定の読み込み） |
-| `rooms/` | 部屋ごとの形状と置いた物（`room8/` が部室、`corridor/` が廊下、`room7/`・`room9/` が隣の部屋、`common/` が共通の寸法と部品） |
-| `plugins/` | 部室の機能（ドア・照明・扇風機・冷蔵庫・家具とその持ち運び・モニター・調べる・拾う・所持品・PCの組み立て・ホワイトボード・チャット・実績） |
-| `player/` | プレイヤー（metaroom の createPlayer）と、部室での移動・視点・着席・写真モード・入力・操作の判定 |
-| `avatar/` | アバターの読み込み・ポーズ・フェイストラッキング |
-| `ui/` | ダイアログ・アクションメニュー・設定画面・デバッグ表示 |
-| `multiplayer/` | マルチプレイ（接続・状態の同期・アバターの共有） |
+| `rooms/` | 部屋ごとの形状・置いた物・エリア（歩ける範囲とカメラの範囲）。`room8/` が部室、`corridor/` が廊下と隣の部屋（7・9）。`common/` は共通の寸法と部品、プレイヤー（`player.js`。metaroom の createPlayer）、部屋どうしのつながりと扉（`doors.js`）、壁を消す演出（`camera.js`） |
+| `plugins/` | 部室の機能（ドア・照明・扇風機・冷蔵庫・家具とその持ち運び・モニター・調べる・拾う・所持品・PCの組み立て・ホワイトボード・チャット・実績）と、アバター（`avatar/`）・マルチプレイ（`multiplayer/`）・デバッグ表示（`debug/`）。各機能の条件（扉を通る間は座らないなど）は、その機能のプラグインがフックで渡す |
 | `util.js`・`audio.js` | 共通の関数と、効果音の音量 |
 | `sw.js` | Service Worker。スコープをサイト全体にするため、ルートに置く |
 | `monitor-fullscreen.js` | モニター内に表示するサイトが読み込むスクリプト。公開URLが変わらないよう、ルートに置く |
 
-`avatar/avatar-loader.js` は、アバターの読み込みとマテリアルの変換を担当する。ボーンの判定・マテリアル名の照合・ZIPの展開などの部品は `@metaroom/avatar`（metaroom-avatar）に、共有状態の同期とロックは `@metaroom/p2p`（metaroom-p2p）に移した。
+`plugins/avatar/loader.js` は、アバターの読み込みとマテリアルの変換を担当する。ボーンの判定・マテリアル名の照合・ZIPの展開などの部品は `@metaroom/avatar`（metaroom-avatar）に、共有状態の同期とロックは `@metaroom/p2p`（metaroom-p2p）に移した。
 
 ## コードの整形
 

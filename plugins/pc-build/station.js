@@ -1,15 +1,15 @@
-import { sharedLocks, flushSharedState } from '../../multiplayer/multiplayer.js';
+import { sharedLocks, flushSharedState } from '../multiplayer/index.js';
 import { createPcBuild, lang } from './index.js';
 import { addLang, t } from '../../app.js';
 import { hooks, modal, host as pluginHost } from '../../app.js';
 import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../../util.js';
 import { showAchievement } from '../achievements/achievement.js';
-import { playerGroup, roomArea } from '../../player/player.js';
-import { advanceGait, foregroundHandTarget, playEmote } from '../../avatar/pose.js';
+import { playerGroup, roomArea } from '../../rooms/common/player.js';
+import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js';
 import { playSfx } from '../../audio.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
-import { camera, player } from '../../player/player.js';
+import { camera, player } from '../../rooms/common/player.js';
 import { hasPcPart } from '../collect/collect.js';
 import { app } from '../../app.js';
 

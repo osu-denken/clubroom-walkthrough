@@ -3,19 +3,19 @@ import { createPlayer } from 'metaroom';
 import gamepad from 'metaroom/plugins/gamepad';
 import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
 import vr, { lang as vrLang } from 'metaroom/plugins/vr';
-import { entranceGroup, roomGroup, ROOM_H, ROOM_Z_OFFSET, seats } from '../rooms/room8/structure.js';
-import { corridorGroup } from '../rooms/corridor/structure.js';
-import { adjacentRooms } from '../rooms/common/adjacent-rooms.js';
-import { initAvatarLoader, onAvatarChange } from '../avatar/avatar-loader.js';
-import { DEBUG } from '../util.js';
-import { debugLog } from '../ui/debug-log.js';
+import { entranceGroup, roomGroup, ROOM_H, ROOM_Z_OFFSET, seats } from '../room8/structure.js';
+import { corridorGroup } from '../corridor/structure.js';
+import { adjacentRooms } from './adjacent-rooms.js';
+import { initAvatarLoader, onAvatarChange } from '../../plugins/avatar/loader.js';
+import { DEBUG } from '../../util.js';
+import { debugLog } from '../../plugins/debug/log.js';
 
 // ==========================================
 // 1. シーン・レンダラー・ライティング
 // ==========================================
 // シーン・カメラ・レンダラーは createMetaroom（app.js）が作る
-export { scene, camera, renderer } from '../app.js';
-import { addLang, app, camera, host, scene, renderer } from '../app.js';
+export { scene, camera, renderer } from '../../app.js';
+import { addLang, app, camera, host, scene, renderer } from '../../app.js';
 scene.background = new THREE.Color(0xe2e8f0);
 // 画質：描画の解像度（metaroom の createRenderQuality）
 export const RENDER_QUALITIES = { low: '省電力', standard: '標準', high: '高画質' };

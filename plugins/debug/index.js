@@ -1,10 +1,10 @@
 // デバッグ用のパネルと、アバターの材質の確認。共通部分は metaroom の debug.js を使用する
-import { currentAvatarRoot, riggedBones } from '../avatar/avatar-loader.js';
+import { currentAvatarRoot, riggedBones } from '../avatar/loader.js';
 import { createDebugPanel, debugButton, pickObject } from 'metaroom/debug.js';
-import { DEBUG, showToast } from '../util.js';
-import { t } from '../app.js';
-import { getDebugLog } from './debug-log.js';
-import { camera, playerRules } from '../player/player.js';
+import { DEBUG, showToast } from '../../util.js';
+import { t } from '../../app.js';
+import { getDebugLog } from './log.js';
+import { camera, playerRules } from '../../rooms/common/player.js';
 import { debugPose, emoteRegistry, playEmote, updateDebugSkeleton } from '../avatar/pose.js';
 
 // Alt を押しながらクリックすると、アバターの材質を調べる

@@ -15,15 +15,15 @@ import {
   getFaceTrackingState,
   hasAvatarSource,
   hiddenAvatarParts
-} from '../avatar/avatar-loader.js';
-import { AvatarController } from '../avatar/avatar-controller.js';
+} from '../avatar/loader.js';
+import { AvatarController } from '../avatar/controller.js';
 import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } from '../avatar/pose.js';
-import { removeChatBubble, showChatBubble, showChatMessage } from '../plugins/chat/chat.js';
-import { addLang, t } from '../app.js';
-import { pluginConfig } from '../app.js';
-import { modal, host as pluginHost } from '../app.js';
-import { camera, player, playerGroup, scene } from '../player/player.js';
-import { hideInspect } from '../plugins/inspect/card.js';
+import { removeChatBubble, showChatBubble, showChatMessage } from '../chat/chat.js';
+import { addLang, t } from '../../app.js';
+import { pluginConfig } from '../../app.js';
+import { modal, host as pluginHost } from '../../app.js';
+import { camera, player, playerGroup, scene } from '../../rooms/common/player.js';
+import { hideInspect } from '../inspect/card.js';
 
 addLang(lang);
 

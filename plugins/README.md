@@ -15,4 +15,4 @@
 | `pc-build` | 作業台でPCを組み立てる（部品の選択と、組み込みの動き） |
 | `whiteboard` | ホワイトボード。metaroom の `paint` プラグインで描く |
 
-登録は `rooms/room8/plugins.js`（`doors` は `player/movement.js`、`pc-build` は `plugins/pc-build/station.js`、`whiteboard` は `plugins/whiteboard/setup.js`）で行う。
+登録は `rooms/room8/plugins.js`（`doors` は `rooms/common/doors.js`、`pc-build` は `plugins/pc-build/station.js`、`whiteboard` は `plugins/whiteboard/setup.js`）で行う。

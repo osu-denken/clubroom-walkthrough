@@ -8,8 +8,8 @@ import { modal, host as pluginHost } from '../../app.js';
 // 次の機能は家具の処理と互いに import し合うため、読み込みが終わってから使う
 const mods = {};
 const loaded = Promise.all([
-  import('../../multiplayer/multiplayer.js'),
-  import('../../player/player.js'),
+  import('../multiplayer/index.js'),
+  import('../../rooms/common/player.js'),
   import('../../rooms/common/doors.js'),
   import('../inspect/card.js')
 ]).then(([multiplayer, scene, doors, inspect]) => Object.assign(mods, { multiplayer, scene, doors, inspect }));

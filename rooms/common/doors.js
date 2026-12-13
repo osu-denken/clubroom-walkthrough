@@ -5,10 +5,10 @@ import doors, { lang as doorsLang } from '../../plugins/doors/index.js';
 import { adjacentRooms } from './adjacent-rooms.js';
 import { corrNorthZ, doorHingeX, doorPassageX, doorPivotZ, doorSeamX } from './layout.js';
 import { entranceDoor, entranceHandle, rackDoor, rackHandle, worldMaxZ } from '../room8/structure.js';
-import { advanceGait, playEmote } from '../../avatar/pose.js';
+import { advanceGait, playEmote } from '../../plugins/avatar/pose.js';
 import { playSfxAt } from '../../audio.js';
 import { addLang, hooks, host } from '../../app.js';
-import { player, playerGroup } from '../../player/player.js';
+import { player, playerGroup } from './player.js';
 import { VIEW, wrapAngle } from '../../util.js';
 import { buildState } from '../../plugins/pc-build/station.js';
 

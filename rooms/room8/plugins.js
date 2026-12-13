@@ -18,7 +18,7 @@ import { buildSettingRow } from 'metaroom';
 import { resetCollectibles } from '../../plugins/collect/collect.js';
 import { resetPcBuild } from '../../plugins/pc-build/station.js';
 import { confirmItemReset } from '../../plugins/collect/inventory.js';
-import { distToPlayer, player, playerGroup } from '../../player/player.js';
+import { distToPlayer, player, playerGroup } from '../common/player.js';
 import { getAdjacentRoomNumber, isInCorridor, isInEmptyRoom } from '../common/doors.js';
 import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
 

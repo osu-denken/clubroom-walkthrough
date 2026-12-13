@@ -5,11 +5,11 @@ import { applyBodyPose as applyPose, trackedHandsMessage } from 'metaroom/avatar
 // ブラウザのテスト（tests/browser-smoke.mjs）が使う
 export { applyAvatarHeadLook } from 'metaroom/avatar/pose.js';
 import * as THREE from 'three';
-import { addLang, host, pluginConfig } from '../app.js';
-import { player, playerRules, scene } from '../player/player.js';
-import { inspecting } from '../plugins/inspect/card.js';
-import { getFurnitureCarry, sampleFurnitureCarry } from '../plugins/furniture/carry.js';
-import { currentAvatarRoot } from './avatar-loader.js';
+import { addLang, host, pluginConfig } from '../../app.js';
+import { player, playerRules, scene } from '../../rooms/common/player.js';
+import { inspecting } from '../inspect/card.js';
+import { getFurnitureCarry, sampleFurnitureCarry } from '../furniture/carry.js';
+import { currentAvatarRoot } from './loader.js';
 
 // エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）
 addLang(emoteLang);
