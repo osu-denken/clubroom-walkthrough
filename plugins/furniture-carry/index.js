@@ -109,12 +109,11 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
             : carryAction(),
         { priority: 40 }
       );
-      // 家具を持ち上げる・置く間は移動せず、持っている間は速さを 1.6 m/s までにする
+      // 家具を持ち上げる・置く間は移動しない
       context.register('movement', 'furniture-carry', {
         active: () => furniture?.carryBusy() ?? false,
         update: () => false
       });
-      hooks.filter('player:speed', (speed) => (furniture?.getCarry() ? Math.min(speed, 1.6) : speed), {
         priority: 100
       });
       // Esc で、持っている家具を元の位置に戻す（いちばん先に判定する）
