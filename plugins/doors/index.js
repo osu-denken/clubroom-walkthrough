@@ -18,6 +18,9 @@ export function createDoors(
 ) {
   const { t } = context;
   const { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms } = world;
+  // 開け閉めする扉は、行列の再計算を止めない（metaroom の freezeStatic）
+  for (const door of [entranceDoor, rackDoor, ...Object.values(adjacentRooms).map((room) => room.door)])
+    door.userData.moving = true;
   const { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, worldMaxZ } = layout;
   const { group: player, radius: PLAYER_RADIUS } = playerApi;
   const gripPoint = new THREE.Vector3();

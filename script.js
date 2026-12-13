@@ -1,14 +1,14 @@
 import './app.js';
 import { updateMultiplayer } from './plugins/multiplayer/index.js';
 import { restoreAvatarSession } from './plugins/avatar/loader.js';
-import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
+import { entranceDoor, entranceGroup, roomGroup } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
 import * as roomModule from './rooms/room8/structure.js';
 import * as corridorModule from './rooms/corridor/structure.js';
 import * as room7Module from './rooms/room7/structure.js';
 import * as room9Module from './rooms/room9/structure.js';
-import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
+import { collectReferencedObjects, freezeStatic, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
 import './rooms/common/player.js';
@@ -70,22 +70,10 @@ hooks.on(
   { priority: 1000 }
 );
 
-// 部屋の什器は動かないため、行列の毎フレーム再計算を止める
+// 部屋の什器は動かないため、行列の毎フレーム再計算を止める（扉・羽根など、userData.moving を付けた部品は除く）
 const adjacentRoomEntries = Object.entries(adjacentRooms);
-const movingParts = new Set([
-  entranceDoor,
-  rackDoor,
-  fanRotor,
-  ...Object.values(fridgeDoors),
-  ...adjacentRoomEntries.map(([, r]) => r.door)
-]);
 const staticGroups = [roomGroup, entranceGroup, corridorGroup, ...adjacentRoomEntries.map(([, r]) => r.group)];
-for (const group of staticGroups) {
-  group.updateMatrixWorld(true);
-  group.traverse((obj) => {
-    obj.matrixAutoUpdate = movingParts.has(obj);
-  });
-}
+freezeStatic(staticGroups);
 // 什器のメッシュを同じマテリアルごとにまとめ、描画呼び出しを減らす（?nobatch で無効にできる）
 if (!new URLSearchParams(location.search).has('nobatch')) {
   mergeStaticMeshes(staticGroups, collectReferencedObjects([roomModule, corridorModule, room7Module, room9Module]));

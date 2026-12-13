@@ -34,6 +34,8 @@ export default function fridge() {
         apply({ id, value = {}, object }) {
           const { shared, area, target: [dx, dz] = [0, 0], reach = 0.72 } = value === true ? {} : value;
           const doors = object.userData.doors;
+          // 扉は開け閉めするため、行列の再計算を止めない（metaroom の freezeStatic）
+          for (const door of Object.values(doors)) door.userData.moving = true;
           allDoors.push(...Object.values(doors));
           const point = object.localToWorld(new THREE.Vector3(dx, 0, dz));
           const target = { x: point.x, z: point.z, wz: point.z };

@@ -19,6 +19,8 @@ export default function fan() {
       context.register('object-trait', 'fan', {
         apply({ id, value, object, objects }) {
           const rotor = object.userData.rotor;
+          // 羽根は回すため、行列の再計算を止めない（metaroom の freezeStatic）
+          rotor.userData.moving = true;
           const position = object.getWorldPosition(new THREE.Vector3());
           const item = {
             on: false,

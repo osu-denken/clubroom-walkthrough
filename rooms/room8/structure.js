@@ -335,7 +335,6 @@ const placed = (id) => objects.get(id);
 export const rackDoor = placed('server-rack').userData.door;
 export const rackHandle = placed('server-rack').userData.handle;
 export const fanRotor = placed('fan').userData.rotor;
-export const fridgeDoors = placed('fridge').userData.doors;
 
 Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));
