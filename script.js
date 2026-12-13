@@ -14,7 +14,6 @@ import { app, hooks } from './app.js';
 import './rooms/common/scene.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
-import './plugins/avatar/pose.js';
 import { updateRoomLighting } from './rooms/common/scene.js';
 import { player } from './plugins/player/index.js';
 import { camera } from './app.js';

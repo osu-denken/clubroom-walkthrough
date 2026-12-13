@@ -2,6 +2,7 @@
 // ほかのモジュールが画面の要素を探す前に作るため、script.js の最初に読み込む
 import { createMetaroom, loadPlugins } from 'metaroom';
 import plugins from 'virtual:metaroom-plugins';
+import emotes, { lang as emoteLang } from 'metaroom/plugins/emotes';
 import gamepad from 'metaroom/plugins/gamepad';
 import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
 import vr, { lang as vrLang } from 'metaroom/plugins/vr';
@@ -94,6 +95,11 @@ host.use(
 // チャット。送信した発言はフック chat:send で multiplayer プラグインに渡る
 addLang(chatLang);
 host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector('.toolbar') }));
+
+// エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）。
+// ほかのプラグインも context.register('emote', id, 定義) でエモートを追加できる
+addLang(emoteLang);
+host.use(emotes({ config: pluginConfig('emotes') }));
 
 // plugins/ のプラグイン。読み込む物と順番はビルド時に決まる（vite.config.js の metaroomPlugins）。
 // 設定は config/<名前>.json で渡す。部屋の側で設定して使うプラグインは、vite.config.js の exclude に書く
