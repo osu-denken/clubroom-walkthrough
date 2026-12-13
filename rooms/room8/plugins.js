@@ -12,16 +12,17 @@ import {
   roomLightBarMat,
   roomLightSwitch,
   roomLightSwitchMat,
+  toWorldZ,
   whiteboardTex
 } from './structure.js';
 import { playSfxAt } from '../../app.js';
 import { addLang } from '../../app.js';
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
-import { resetCollectibles } from '../../plugins/collect/collect.js';
-import { resetPcBuild } from '../../plugins/pc-build/station.js';
-import { confirmItemReset } from '../../plugins/collect/inventory.js';
-import { distToPlayer, player, playerGroup } from '../common/player.js';
+import collect from '../../plugins/collect/index.js';
+import items from './items.json';
+import { buildState, pcBuild, pcSelectionOpen, resetPcBuild } from '../../plugins/pc-build/station.js';
+import { distToPlayer, player, playerGroup, roomArea } from '../common/player.js';
 import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
@@ -55,6 +56,22 @@ host.use(
     // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
     playSfx: (name) => playSfxAt(`doors/${name}`, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
     sharedKey: 'room.8.fridge'
+  })
+);
+
+// 拾う物（隠しアイテムと PC パーツ）。集めた PC パーツは参加者と共有する
+host.use(
+  collect({
+    items,
+    parent: roomArea,
+    toWorldZ,
+    pcParts: {
+      ids: () => pcBuild.partIds,
+      clone: (id) => pcBuild.clonePart(id),
+      isInstalled: (id) => pcBuild.isInstalled(id),
+      busy: () => pcBuild.busy || pcSelectionOpen || buildState.phase !== 'none'
+    },
+    sharedKey: 'room.8.items'
   })
 );
 
@@ -102,7 +119,7 @@ host.settings.add({
         // 確認のダイアログを開くため、先に設定画面を閉じる
         run: () => {
           dialog.closeDialog();
-          resetCollectibles(confirmItemReset);
+          host.plugins.get('collect').reset();
         }
       },
       {

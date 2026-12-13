@@ -11,7 +11,6 @@ import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js'
 import { playSfx } from '../../app.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import { camera, player } from '../../rooms/common/player.js';
-import { hasPcPart } from '../collect/collect.js';
 import { app } from '../../app.js';
 
 // ==========================================
@@ -28,7 +27,7 @@ function playStationSfx(name) {
 }
 export const pcBuild = createPcBuild({
   sfx: (name) => playStationSfx(name),
-  hasPart: hasPcPart,
+  hasPart: (id) => pluginHost.plugins.get('collect').hasPcPart(id),
   t,
   hooks
 });

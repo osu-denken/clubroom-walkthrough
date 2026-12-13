@@ -9,7 +9,6 @@ import { currentAvatarRoot } from '../avatar/loader.js';
 import { VIEW, createElement } from 'metaroom';
 import { showToast } from '../../app.js';
 import { camera, player, playerRules, roomArea } from '../../rooms/common/player.js';
-import { findNearbyPickup } from '../collect/collect.js';
 
 // ==========================================
 // 8. モニター（座った状態で右クリック）
@@ -483,7 +482,9 @@ const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true,
 hooks.filter(
   'action:select',
   (best) =>
-    player.sitState.active && player.sitState.seat.hasMonitor ? findNearbyPickup(false) || MONITOR_ACTION : best,
+    player.sitState.active && player.sitState.seat.hasMonitor
+      ? pluginHost.plugins.get('collect').findNearbyPickup(false) || MONITOR_ACTION
+      : best,
   { priority: 30 }
 );
 export function openMonitor() {

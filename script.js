@@ -16,7 +16,6 @@ import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
 import './plugins/monitor/monitor.js';
-import './plugins/collect/inventory.js';
 import './plugins/furniture/controls.js';
 import './plugins/pc-build/station.js';
 import debug from './plugins/debug/index.js';
@@ -26,21 +25,17 @@ import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
 import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } from './rooms/common/doors.js';
-import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
 import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station.js';
 
 // ==========================================
 // 12. メインループ
 // ==========================================
-const { timer } = app;
 
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
 hooks.on('player:before-update', (dt) => updateDoors(dt));
-// 拾える物の回転と、PC の前へ歩く動作（歩いている間は歩行のポーズにする）
+// PC の前へ歩く動作（歩いている間は歩行のポーズにする）
 hooks.filter('player:walking', (walking, dt) => {
-  updateCollectibles(timer.getElapsed());
-  updatePickups(dt);
   const walkingToPc = updateBuild(dt, walking);
   return player.sitState.active ? walking : walking || walkingToPc;
 });
@@ -100,7 +95,7 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
 initMultiplayer();
-initCollectibles();
+pluginHost.plugins.get('collect').init();
 pluginHost.use(
   debug({
     avatar: {
