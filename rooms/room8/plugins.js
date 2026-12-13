@@ -1,4 +1,3 @@
-import lights from '../../plugins/lights/index.js';
 import { adjacentRooms } from '../common/adjacent-rooms.js';
 import {
   fanRotor,
@@ -18,7 +17,7 @@ import { buildSettingRow } from 'metaroom';
 import collect from '../../plugins/collect/index.js';
 import items from './items.json';
 import { buildState, pcBuild, pcSelectionOpen, resetPcBuild } from '../../plugins/pc-build/station.js';
-import { distToPlayer, player, playerGroup, roomArea } from '../common/player.js';
+import { player, roomArea } from '../common/player.js';
 import furnitureCarry from '../../plugins/furniture/carry.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
@@ -70,30 +69,20 @@ host.use(
   })
 );
 
-// 部室（8）と隣の空き部屋（7・9）の照明
-host.use(
-  lights({
-    switches: [
-      {
-        key: 'room.8.light',
-        target: roomLightSwitch,
-        barMat: roomLightBarMat,
-        switchMat: roomLightSwitchMat,
-        area: 'room8'
-      },
-      ...[7, 9].map((n) => ({
-        key: `room.${n}.light`,
-        target: adjacentRooms[n].lightSwitch,
-        barMat: adjacentRooms[n].barMat,
-        switchMat: adjacentRooms[n].switchMat,
-        area: `room${n}`
-      }))
-    ],
-    currentArea: () => player.areas.currentId(),
-    canUse: () => !player.sitState.active && !player.movement.isProne() && playerGroup.position.y <= 0,
-    distanceTo: distToPlayer
-  })
-);
+// 部室（8）と隣の空き部屋（7・9）の照明のスイッチ（lights プラグイン）
+host.registries.register('light-switch', 'room.8.light', {
+  area: 'room8',
+  target: roomLightSwitch,
+  barMat: roomLightBarMat,
+  switchMat: roomLightSwitchMat
+});
+for (const n of [7, 9])
+  host.registries.register('light-switch', `room.${n}.light`, {
+    area: `room${n}`,
+    target: adjacentRooms[n].lightSwitch,
+    barMat: adjacentRooms[n].barMat,
+    switchMat: adjacentRooms[n].switchMat
+  });
 
 // 設定画面の「データ」の節（拾ったアイテムと組み立てた PC を元に戻す）
 host.settings.add({
