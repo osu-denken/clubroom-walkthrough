@@ -1,123 +1,168 @@
-import objectMove, { lang } from 'metaroom/plugins/object-move';
-import {
-  movableFurniture,
-  objects,
-  seats,
-  halfW,
-  halfD,
-  ROOM_Z_OFFSET,
-  fanRotor
-} from '../../rooms/room8/structure.js';
-import { addLang } from '../../app.js';
+// 家具の持ち運び。metaroom の object-move プラグインに部室の家具を渡し、持つ・置く・元に戻す操作を加える。
+// 持ち運んでいる家具はマルチプレイで送り、ほかの参加者が持っている家具を表示する。
+//
+// options
+//   movable: 持ち運べる家具（objects.movable）/ seats / colliders: 置いた物の当たり判定（objects.colliders）
+//   area: 置ける範囲（object-move の area）/ room: この家具を操作できるエリアの ID
+//   canCarry(): 省略可。持てるか（扉を通っている間などを除く）
+//   syncCarry(id, model): 省略可。持っている間の見た目を毎フレーム合わせる / keyPrefix: 共有状態のキーの接頭辞
+// API: object-move の API（getCarry・sampleCarry・isCarried など）に、toggle()・editNearby()・canEditNearby() を加えたもの
+import objectMove from 'metaroom/plugins/object-move';
 import { wrapAngle } from 'metaroom';
-import { showToast } from '../../app.js';
-import { modal, host as pluginHost } from '../../app.js';
 
-// metaroom の object-move プラグインに、部室の家具と機能を渡す。
-// 次の機能は家具の処理と互いに import し合うため、読み込みが終わってから使う
-const mods = {};
-const loaded = Promise.all([
-  import('../multiplayer/index.js'),
-  import('../../rooms/common/player.js'),
-  import('../../rooms/common/doors.js')
-]).then(([multiplayer, scene, doors]) => Object.assign(mods, { multiplayer, scene, doors }));
-const ready =
-  (fn) =>
-  (...args) =>
-    loaded.then(() => fn(...args));
+export default function furnitureCarry({
+  movable,
+  seats,
+  colliders,
+  area,
+  room,
+  canCarry = () => true,
+  syncCarry,
+  keyPrefix
+}) {
+  return {
+    id: 'furniture-carry',
+    requires: ['furniture'],
+    setup(context) {
+      const { hooks, modal, showToast } = context;
+      const player = () => context.player;
+      // マルチプレイ（読み込まれていなければ undefined）
+      const multiplayer = () => optionalPlugin(context, 'multiplayer');
+      const here = () => player()?.areas.currentId() === room;
+      const furniture = objectMove({
+        objects: movable,
+        area,
+        seats,
+        colliders,
+        player: () => player().group,
+        locks: () => multiplayer()?.locks,
+        flush: async (key) => (await multiplayer()?.flush(key)) ?? true,
+        isSeated: () => player().sitState.active,
+        canCarry: () => {
+          const { movement } = player();
+          return !(movement.isProne() || movement.jump.active) && here() && canCarry();
+        },
+        ui: {
+          isOpen: () => modal.isOpen('furniture'),
+          open: () => modal.open('furniture'),
+          close: () => modal.close('furniture')
+        },
+        syncCarry,
+        showToast,
+        wrapAngle,
+        keyPrefix
+      }).setup(context);
 
-addLang(lang);
-pluginHost.use(
-  objectMove({
-    objects: movableFurniture,
-    // 入口の前（奥行きの端から 0.85 m）には置けない
-    area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
-    seats,
-    colliders: objects.colliders,
-    player: () => mods.scene.playerGroup,
-    locks: () => mods.multiplayer.sharedLocks,
-    flush: (key) => mods.multiplayer.flushSharedState(key),
-    isSeated: () => mods.scene.player.sitState.active,
-    canCarry: () => {
-      const { movement } = mods.scene.player;
-      const { doors } = mods;
-      return !(
-        movement.isProne() ||
-        movement.jump.active ||
-        doors.isUsingDoor() ||
-        doors.isInCorridor() ||
-        doors.isInEmptyRoom()
-      );
-    },
-    ui: {
-      isOpen: () => modal.isOpen('furniture'),
-      open: () => modal.open('furniture'),
-      close: () => modal.close('furniture')
-    },
-    // 扇風機を持っている間も羽根を回す
-    syncCarry: (id, model) => {
-      if (id !== 'fan') return;
-      const rotor = model.getObjectByName('portable-fan-rotor');
-      if (!rotor) return;
-      rotor.rotation.z = fanRotor.rotation.z;
-      rotor.updateMatrix();
-    },
-    showToast,
-    wrapAngle,
-    // 家具の位置の共有キーは、移行前の版と通信できるよう furniture.<家具の ID> のままにする
-    keyPrefix: 'furniture.'
-  })
-);
-export const furniture = pluginHost.plugins.get('object-move');
+      // マルチプレイ: 持ち運んでいる家具を送り、ほかの参加者が持っている家具を表示する
+      hooks.filter('multiplayer:action', (action) => ({ ...action, carry: furniture.getCarry() }));
+      hooks.filter('multiplayer:receive-action', (action, raw) => ({
+        ...action,
+        carry: furniture.validateCarry(raw.carry)
+      }));
+      hooks.on('multiplayer:remotes', (remotes, dt) => {
+        const carried = [];
+        const now = performance.now();
+        for (const remote of remotes) {
+          const carry = remote.action?.carry;
+          // 送り主がその家具のロックを持っている間だけ表示する
+          if (
+            !carry ||
+            now - remote.actionAt > 1500 ||
+            multiplayer()?.locks.owner(keyPrefix + carry.id) !== remote.id
+          ) {
+            remote.overrides.carry = null;
+            continue;
+          }
+          remote.overrides.carry = furniture.advanceRemoteCarry(carry, (now - remote.actionAt) / 1000);
+          carried.push({ ...remote.overrides.carry, position: remote.position, heading: remote.heading });
+        }
+        furniture.updateCarry(carried, dt);
+      });
+      hooks.on('multiplayer:leave', () => furniture.cancelCarry());
 
-// 持ち運んでいる家具をマルチプレイで送り、ほかの参加者が持っている家具を表示する
-pluginHost.hooks.filter('multiplayer:action', (action) => ({ ...action, carry: furniture.getCarry() }));
-pluginHost.hooks.filter('multiplayer:receive-action', (action, raw) => ({
-  ...action,
-  carry: furniture.validateCarry(raw.carry)
-}));
-pluginHost.hooks.on('multiplayer:remotes', (remotes, dt) => {
-  const carried = [];
-  const now = performance.now();
-  for (const remote of remotes) {
-    const carry = remote.action?.carry;
-    // 送り主がその家具のロックを持っている間だけ表示する
-    if (
-      !carry ||
-      now - remote.actionAt > 1500 ||
-      mods.multiplayer?.sharedLocks.owner('furniture.' + carry.id) !== remote.id
-    ) {
-      remote.overrides.carry = null;
-      continue;
+      // 家具を持っている間は、操作は「置く」だけにする（ほかの部屋の条件より後に決める）
+      const PLACE_ACTION = { verb: '置く', name: '家具', run: furniture.placeCarry };
+      const BLOCKED_ACTION = { ...PLACE_ACTION, verb: '配置できない位置' };
+      const carryAction = () =>
+        furniture.getCarry()?.phase !== 'hold' ? null : furniture.canPlaceCarry() ? PLACE_ACTION : BLOCKED_ACTION;
+      hooks.filter('action:select', (best) => (furniture.getCarry() ? carryAction() : best), { priority: 40 });
+      // 家具を持ち上げる・置く間は移動せず、持っている間は速さを 1.6 m/s までにする
+      context.register('movement', 'furniture-carry', { active: furniture.carryBusy, update: () => false });
+      hooks.filter('player:speed', (speed) => (furniture.getCarry() ? Math.min(speed, 1.6) : speed), { priority: 100 });
+      // Esc で、持っている家具を元の位置に戻す（いちばん先に判定する）
+      hooks.filter('escape', (done) => done || furniture.cancelCarry(), { priority: 10 });
+      // 持ち運んでいる家具の上にある椅子には座らない
+      hooks.guard('player:sit', (seat) => !seat || !furniture.isSeatCarried(seat));
+      // この部屋にいる間は、置いた家具（持ち運べる物）にも当たる
+      hooks.filter('player:colliders', (list) => (here() ? [...list, ...furniture.carriedColliders()] : list));
+
+      const distanceTo = (target) => {
+        const p = player().group.position;
+        return Math.hypot(target.x - p.x, target.wz - p.z);
+      };
+      const nearestMovable = () =>
+        [...movable.values()]
+          .filter((f) => !furniture.isCarried(f.id) && distanceTo(f.target) < furniture.CARRY_REACH)
+          .sort((a, b) => distanceTo(a.target) - distanceTo(b.target))[0];
+      // 持ったり配置を変えたりできる近くの家具（なければ undefined）
+      function nearbyEditable() {
+        const p = player();
+        if (furniture.getCarry() || p.sitState.active || p.movement.isProne() || !here()) return;
+        return nearestMovable();
+      }
+      const canEditNearby = () => Boolean(nearbyEditable());
+      function editNearby() {
+        const f = nearbyEditable();
+        if (f && !modal.isOpen()) furniture.edit(f.id);
+      }
+      function toggle() {
+        if (modal.isOpen()) return;
+        if (furniture.getCarry()) return void furniture.placeCarry();
+        const f = nearestMovable();
+        if (f) void furniture.beginCarry(f.id);
+      }
+      // キー G で、近くの家具を持つ・持っている家具を置く
+      context.register('command', 'carry', toggle);
+      context.register('keybind', 'carry', { key: 'KeyG', label: '家具を持つ・置く', group: '操作' });
+      // アクションメニューの「ツール → 家具配置」から、近くの家具の位置と向きを数値で変える
+      context.menu.add('tools', () => ({
+        label: '家具配置',
+        icon: 'couch',
+        order: 20,
+        disabled: !canEditNearby(),
+        run: editNearby,
+        dialog: true
+      }));
+
+      // 上部のバーの「家具を持つ」「元に戻す」ボタン
+      const toolbarButton = (label, run) => {
+        const button = Object.assign(document.createElement('button'), { textContent: label, className: 'btn' });
+        button.style.display = 'none';
+        button.onclick = run;
+        document.querySelector('.toolbar').append(button);
+        context.onDispose(() => button.remove());
+        return button;
+      };
+      const carryButton = toolbarButton('家具を持つ', toggle);
+      carryButton.dataset.shortcut = 'carry';
+      carryButton.dataset.shortcutLabel = '家具を持つ・置く';
+      const cancelButton = toolbarButton('元に戻す', () => furniture.cancelCarry());
+      context.on('frame', () => {
+        if (!player()) return;
+        const open = modal.isOpen();
+        carryButton.style.display = !open && nearbyEditable() ? 'block' : 'none';
+        cancelButton.style.display = furniture.getCarry() && !open ? 'block' : 'none';
+      });
+      return { ...furniture, toggle, editNearby, canEditNearby };
     }
-    remote.overrides.carry = furniture.advanceRemoteCarry(carry, (now - remote.actionAt) / 1000);
-    carried.push({ ...remote.overrides.carry, position: remote.position, heading: remote.heading });
-  }
-  furniture.updateCarry(carried, dt);
-});
-pluginHost.hooks.on('multiplayer:leave', () => furniture.cancelCarry());
+  };
+}
 
-export const {
-  read: readFurniture,
-  validate: validateFurniture,
-  apply: applyFurniture,
-  CARRY_DISTANCE,
-  CARRY_REACH,
-  CARRY_LIFT,
-  getCarry: getFurnitureCarry,
-  validateCarry: validateFurnitureCarry,
-  advanceRemoteCarry,
-  carryPlacement,
-  isCarried: isFurnitureIdCarried,
-  isSeatCarried: isFurnitureCarried,
-  carriedColliders: portableFurnitureColliders,
-  carryBusy: furnitureCarryBusy,
-  sampleCarry: sampleFurnitureCarry,
-  updateCarry: updateCarriedFurniture,
-  rotateCarry: rotateCarriedFurniture,
-  canPlaceCarry: canPlaceCarriedFurniture,
-  placeCarry: placeCarriedFurniture,
-  cancelCarry: cancelFurnitureCarry
-} = furniture;
-export const editFurniture = ready(furniture.edit);
-export const beginFurnitureCarry = ready(furniture.beginCarry);
+// 読み込まれていなければ undefined を返す
+function optionalPlugin(context, id) {
+  try {
+    return context.plugin(id);
+  } catch {
+    return undefined;
+  }
+}

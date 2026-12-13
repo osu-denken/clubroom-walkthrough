@@ -16,7 +16,6 @@ import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
 import './plugins/monitor/monitor.js';
-import './plugins/furniture/controls.js';
 import './plugins/pc-build/station.js';
 import debug from './plugins/debug/index.js';
 import { currentAvatarRoot, riggedBones } from './plugins/avatar/loader.js';

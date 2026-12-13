@@ -7,7 +7,6 @@ export { applyAvatarHeadLook } from 'metaroom/avatar/pose.js';
 import * as THREE from 'three';
 import { addLang, host, pluginConfig } from '../../app.js';
 import { player, playerRules, scene } from '../../rooms/common/player.js';
-import { getFurnitureCarry, sampleFurnitureCarry } from '../furniture/carry.js';
 import { currentAvatarRoot } from './loader.js';
 
 // エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）
@@ -34,13 +33,15 @@ export function updateDebugSkeleton() {
 // 部室の状態を createPlayer の pose に渡す
 const INSPECT_LOOK_Y = 0.9; // 調べる物を見るときの視線の高さ（m）
 const inspectTarget = new THREE.Vector3();
+// 家具の持ち運び（furniture-carry プラグイン）
+const carrying = () => host.plugins.get('furniture-carry');
 Object.assign(playerRules.pose, {
-  context: () => ({ carry: getFurnitureCarry(), debugGrip: debugPose.grip }),
+  context: () => ({ carry: carrying()?.getCarry() ?? null, debugGrip: debugPose.grip }),
   // context.carry（家具を持っている状態）から、持つ姿勢を求めて渡す
   apply: (phase, walk, run, sprint, sit, dt, context) =>
     applyPose(phase, walk, run, sprint, sit, dt, {
       ...context,
-      carryPose: sampleFurnitureCarry(context.carry, context.actor.position, context.actor.rotation.y)
+      carryPose: carrying()?.sampleCarry(context.carry, context.actor.position, context.actor.rotation.y) ?? null
     }),
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）
   lookAt: () => {

@@ -12,6 +12,11 @@ import {
   roomLightBarMat,
   roomLightSwitch,
   roomLightSwitchMat,
+  ROOM_Z_OFFSET,
+  halfD,
+  halfW,
+  objects,
+  seats,
   toWorldZ,
   whiteboardTex
 } from './structure.js';
@@ -23,7 +28,8 @@ import collect from '../../plugins/collect/index.js';
 import items from './items.json';
 import { buildState, pcBuild, pcSelectionOpen, resetPcBuild } from '../../plugins/pc-build/station.js';
 import { distToPlayer, player, playerGroup, roomArea } from '../common/player.js';
-import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
+import furnitureCarry from '../../plugins/furniture/carry.js';
+import { lang as objectMoveLang } from 'metaroom/plugins/object-move';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
 host.hooks.filter(
@@ -42,7 +48,7 @@ host.use(
   fan({
     rotor: fanRotor,
     target: movableFurniture.get('fan').target,
-    isCarried: () => isFurnitureIdCarried('fan'),
+    isCarried: () => host.plugins.get('furniture-carry').isCarried('fan'),
     sharedKey: 'room.8.fan'
   })
 );
@@ -56,6 +62,30 @@ host.use(
     // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
     playSfx: (name) => playSfxAt(`doors/${name}`, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
     sharedKey: 'room.8.fridge'
+  })
+);
+
+// 家具の持ち運び。部室の中だけで持てる。入口の前（奥行きの端から 0.85 m）には置けない
+addLang(objectMoveLang);
+host.use(
+  furnitureCarry({
+    movable: movableFurniture,
+    seats,
+    colliders: objects.colliders,
+    area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
+    room: 'room8',
+    // ドアを使っている間は持たない
+    canCarry: () => !host.plugins.get('doors').isUsingDoor(),
+    // 扇風機を持っている間も羽根を回す
+    syncCarry: (id, model) => {
+      if (id !== 'fan') return;
+      const rotor = model.getObjectByName('portable-fan-rotor');
+      if (!rotor) return;
+      rotor.rotation.z = fanRotor.rotation.z;
+      rotor.updateMatrix();
+    },
+    // 家具の位置の共有キーは、移行前の版と通信できるよう furniture.<家具の ID> のままにする
+    keyPrefix: 'furniture.'
   })
 );
 
