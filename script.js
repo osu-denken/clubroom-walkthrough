@@ -19,6 +19,7 @@ import './ui/debug.js';
 import './player/player.js';
 import './rooms/common/camera.js';
 import { updateKeyHints } from './player/key-bindings.js';
+import './player/gamepad.js';
 import './player/movement.js';
 import './avatar/pose.js';
 import './audio.js';
