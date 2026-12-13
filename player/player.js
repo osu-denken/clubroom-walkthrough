@@ -95,7 +95,6 @@ export const player = createPlayer(app, {
   radius: 0.26,
   ceiling: ROOM_H,
   commands: false,
-  settings: false,
   world: {
     clampToArea: (pos, r) => rules.world.clampToArea(pos, r),
     colliders: () => rules.world.colliders(),

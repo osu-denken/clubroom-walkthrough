@@ -25,7 +25,7 @@ import {
 import { photoMode, togglePhotoMode } from './photo.js';
 import { buildState, handlePcSelectionKey, pcSelectionOpen } from '../plugins/pc-build/station.js';
 import { startSwing } from '../avatar/pose.js';
-import { moveRadialCursor, radial, radialBack, toggleRadialMenu } from '../ui/radial-menu.js';
+import { radial, radialBack } from '../ui/radial-menu.js';
 import { openChat } from '../plugins/chat/chat.js';
 import { closeDialog, isDialogOpen } from '../ui/dialog.js';
 import { toggleInventory } from '../plugins/collect/inventory.js';
@@ -142,10 +142,7 @@ window.addEventListener(
   },
   true
 );
-// 上部のバーの表示は app.js（metaroom の createMetaroom）が行う
-window.addEventListener('pointermove', (e) => {
-  if (radial.open) moveRadialCursor(e);
-});
+// 上部のバーの表示とアクションメニューのカーソルは app.js（metaroom の createMetaroom）が動かす
 
 // 2本指ピンチでズーム
 const pinch = createPinchZoom(canvas, applyZoom, { onEnd: () => look.cancel() });
@@ -191,7 +188,6 @@ const COMMANDS = {
   prone: toggleProne,
   jump: startJump,
   photo: togglePhotoMode,
-  menu: toggleRadialMenu,
   brow: toggleBrowOverlay,
   inventory: toggleInventory,
   carry: toggleFurnitureCarry,

@@ -18,7 +18,9 @@ const levels = {
 host.use(
   audio({
     effects: Object.fromEntries(Object.entries(levels).map(([name, gain]) => [name, { url: url(name), gain }])),
-    footsteps: ['footstep-1', 'footstep-2', 'footstep-3'].map(url)
+    footsteps: ['footstep-1', 'footstep-2', 'footstep-3'].map(url),
+    // 設定画面で音量を変えたときに鳴らす音
+    testSound: 'click'
   })
 );
 const api = host.plugins.get('audio');
