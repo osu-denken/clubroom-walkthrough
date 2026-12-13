@@ -3,7 +3,9 @@
 import { createMetaroom } from 'metaroom';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
+import achievements from 'metaroom/plugins/achievements';
 import audio from 'metaroom/plugins/audio';
+import chat, { lang as chatLang } from 'metaroom/plugins/chat';
 import assets from 'virtual:metaroom-assets';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
@@ -80,3 +82,11 @@ export const playSfxAt = (name, at, options = {}) => host.plugins.get('audio').p
 // 自分の画面だけで鳴らす効果音。spatial（{ gain, pan }）で音量と左右を変える
 export const playSfx = (name, delay = 0, spatial) =>
   host.plugins.get('audio').playSfx(name, { delay, spatial, share: false });
+
+// 実績（アイテムの全回収と、自作PCの初回起動）。通知の表示は metaroom の achievements プラグインが行う
+host.use(
+  achievements({ onShow: ({ icon }) => playSfx('achievements/achievement', icon === 'computer' ? 0.63 : 0.025) })
+);
+// チャット。送信した発言はフック chat:send で multiplayer プラグインに渡る
+addLang(chatLang);
+host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector('.toolbar') }));

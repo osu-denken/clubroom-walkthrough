@@ -7,7 +7,6 @@ export { applyAvatarHeadLook } from 'metaroom/avatar/pose.js';
 import * as THREE from 'three';
 import { addLang, host, pluginConfig } from '../../app.js';
 import { player, playerRules, scene } from '../../rooms/common/player.js';
-import { inspecting } from '../inspect/card.js';
 import { getFurnitureCarry, sampleFurnitureCarry } from '../furniture/carry.js';
 import { currentAvatarRoot } from './loader.js';
 
@@ -44,7 +43,10 @@ Object.assign(playerRules.pose, {
       carryPose: sampleFurnitureCarry(context.carry, context.actor.position, context.actor.rotation.y)
     }),
   // 調べている物があればそれを見る（顔の向き連動の設定によらない）
-  lookAt: () => (inspecting ? inspectTarget.set(inspecting.x, INSPECT_LOOK_Y, inspecting.wz) : null)
+  lookAt: () => {
+    const it = host.plugins.get('inspect')?.current();
+    return it ? inspectTarget.set(it.x, INSPECT_LOOK_Y, it.wz) : null;
+  }
 });
 
 export const emoteState = player.emote;

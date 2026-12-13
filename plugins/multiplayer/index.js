@@ -18,12 +18,10 @@ import {
 } from '../avatar/loader.js';
 import { AvatarController } from '../avatar/controller.js';
 import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } from '../avatar/pose.js';
-import { removeChatBubble, showChatBubble, showChatMessage } from '../chat/chat.js';
 import { addLang, t } from '../../app.js';
 import { pluginConfig } from '../../app.js';
 import { modal, host as pluginHost } from '../../app.js';
 import { camera, player, playerGroup, scene } from '../../rooms/common/player.js';
-import { hideInspect } from '../inspect/card.js';
 
 addLang(lang);
 
@@ -88,13 +86,12 @@ pluginHost.use(
         height: ref.height,
         humanoid: ref.humanoid
       }),
-    chat: { show: showChatMessage, bubble: showChatBubble, removeBubble: removeChatBubble },
+    chat: (({ overlay, bubbles }) => ({ show: overlay.show, bubble: bubbles.show, removeBubble: bubbles.remove }))(
+      pluginHost.plugins.get('chat')
+    ),
     ui: {
       isOpen: () => modal.isOpen('multiplayer'),
-      open: () => {
-        hideInspect();
-        modal.open('multiplayer');
-      },
+      open: () => modal.open('multiplayer'),
       close: () => modal.close('multiplayer')
     },
     toolbar: document.querySelector('.toolbar'),

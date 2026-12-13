@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { VIEW, createElement, wrapAngle } from 'metaroom';
 import { showToast } from '../../app.js';
 import { objects, toWorldZ } from '../../rooms/room8/structure.js';
-import { showAchievement } from '../achievements/achievement.js';
 import { playerGroup, roomArea } from '../../rooms/common/player.js';
 import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js';
 import { playSfx } from '../../app.js';
@@ -453,7 +452,7 @@ export function updateBuild(dt, wantsToMove) {
     else if (result.done) showToast(`${result.done}を取り付けました`);
     if (result.power && !buildState.celebrated) {
       buildState.celebrated = true;
-      showAchievement('computer', '自作PC、無事に起動！', '組み立て完了');
+      pluginHost.plugins.get('achievements').show('computer', '自作PC、無事に起動！', '組み立て完了');
     } else if (result.power !== undefined) showToast(result.power ? 'PCが起動しました' : 'PCの電源を切りました');
   }
   return false;

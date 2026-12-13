@@ -46,7 +46,9 @@ export default function lights({ switches, currentArea, canUse = () => true, rea
         stage: 'first',
         action: () => {
           if (!canUse()) return null;
-          const s = switches.find((candidate) => candidate.area === currentArea() && distanceTo(candidate.target) < reach);
+          const s = switches.find(
+            (candidate) => candidate.area === currentArea() && distanceTo(candidate.target) < reach
+          );
           return s ? actions.get(s.key)[Number(isOn(s.key))] : null;
         }
       });

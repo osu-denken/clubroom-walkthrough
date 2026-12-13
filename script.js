@@ -9,10 +9,8 @@ import * as corridorModule from './rooms/corridor/structure.js';
 import * as room7Module from './rooms/room7/structure.js';
 import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, mergeStaticMeshes } from 'metaroom/static-batch.js';
-import './plugins/chat/chat.js';
 import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
-import './plugins/achievements/achievement.js';
 import './plugins/debug/log.js';
 import './plugins/debug/index.js';
 import './rooms/common/player.js';
@@ -29,12 +27,7 @@ import { setupDebugPanel } from './plugins/debug/index.js';
 import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/player.js';
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
-import {
-  isInCorridor,
-  isUsingEmptyDoor,
-  getAdjacentRoomNumber,
-  updateDoors
-} from './rooms/common/doors.js';
+import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } from './rooms/common/doors.js';
 import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
 import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station.js';

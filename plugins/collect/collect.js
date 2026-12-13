@@ -6,7 +6,6 @@ import COLLECTIBLE_DATA from '../../rooms/room8/items.json' with { type: 'json' 
 import { host as pluginHost } from '../../app.js';
 import { avatarHeight, defaultAvatarParts, riggedBones } from '../avatar/loader.js';
 import { pickupEmote, playEmote } from '../avatar/pose.js';
-import { showAchievement } from '../achievements/achievement.js';
 import { distToPlayer, player, playerGroup, roomArea } from '../../rooms/common/player.js';
 const isProne = () => player.movement.isProne();
 import { showToast } from '../../app.js';
@@ -193,7 +192,9 @@ export function resetCollectibles(confirmReset) {
 }
 function announceCollected(c) {
   if (collected.size >= COLLECTIBLES.length) {
-    showAchievement('trophy', '隠しアイテム、全部見つけた！', `回収数 ${collected.size} / ${COLLECTIBLES.length}`);
+    pluginHost.plugins
+      .get('achievements')
+      .show('trophy', '隠しアイテム、全部見つけた！', `回収数 ${collected.size} / ${COLLECTIBLES.length}`);
   } else {
     showToast(`${c.name}を見つけました（${collected.size}/${COLLECTIBLES.length}）`);
   }

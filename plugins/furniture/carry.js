@@ -1,5 +1,13 @@
 import objectMove, { lang } from 'metaroom/plugins/object-move';
-import { movableFurniture, objects, seats, halfW, halfD, ROOM_Z_OFFSET, fanRotor } from '../../rooms/room8/structure.js';
+import {
+  movableFurniture,
+  objects,
+  seats,
+  halfW,
+  halfD,
+  ROOM_Z_OFFSET,
+  fanRotor
+} from '../../rooms/room8/structure.js';
 import { addLang } from '../../app.js';
 import { wrapAngle } from 'metaroom';
 import { showToast } from '../../app.js';
@@ -11,9 +19,8 @@ const mods = {};
 const loaded = Promise.all([
   import('../multiplayer/index.js'),
   import('../../rooms/common/player.js'),
-  import('../../rooms/common/doors.js'),
-  import('../inspect/card.js')
-]).then(([multiplayer, scene, doors, inspect]) => Object.assign(mods, { multiplayer, scene, doors, inspect }));
+  import('../../rooms/common/doors.js')
+]).then(([multiplayer, scene, doors]) => Object.assign(mods, { multiplayer, scene, doors }));
 const ready =
   (fn) =>
   (...args) =>
@@ -44,10 +51,7 @@ pluginHost.use(
     },
     ui: {
       isOpen: () => modal.isOpen('furniture'),
-      open: () => {
-        mods.inspect.hideInspect();
-        modal.open('furniture');
-      },
+      open: () => modal.open('furniture'),
       close: () => modal.close('furniture')
     },
     // 扇風機を持っている間も羽根を回す

@@ -10,7 +10,6 @@ import { VIEW, createElement } from 'metaroom';
 import { showToast } from '../../app.js';
 import { camera, player, playerRules, roomArea } from '../../rooms/common/player.js';
 import { findNearbyPickup } from '../collect/collect.js';
-import { hideInspect } from '../inspect/card.js';
 
 // ==========================================
 // 8. モニター（座った状態で右クリック）
@@ -523,7 +522,6 @@ export function openMonitor() {
   monitorBar.style.display = 'flex';
   document.body.classList.add('monitor-open');
   if (currentAvatarRoot) currentAvatarRoot.visible = false;
-  hideInspect();
   setMonitorTab(screenCaptureStream ? 'capture' : 'site');
 }
 export function closeMonitor() {
