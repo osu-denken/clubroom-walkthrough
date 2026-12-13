@@ -24,7 +24,7 @@ import { pluginConfig } from '../app.js';
 import { modal, host as pluginHost } from '../app.js';
 import { camera, player, playerGroup, scene } from '../player/player.js';
 import { jumpTuck, movementState } from '../player/movement.js';
-import { setSeatOccupiedCheck, sitState } from '../player/sitting.js';
+import { sitState } from '../player/sitting.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 
 addLang(lang);
@@ -108,7 +108,7 @@ pluginHost.use(
 );
 const mp = pluginHost.plugins.get('multiplayer');
 // ほかの参加者が座っている椅子には座らない
-setSeatOccupiedCheck(mp.isSeatOccupied);
+hooks.filter('player:seat-occupied', (taken, seat) => taken || mp.isSeatOccupied(seat));
 
 export const sharedLocks = mp.locks;
 export const { flush: flushSharedState, shareScreen, memberLabel } = mp;

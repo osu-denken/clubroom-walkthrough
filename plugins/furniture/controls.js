@@ -25,7 +25,7 @@ export function carryAction() {
   return canPlaceCarriedFurniture() ? PLACE_ACTION : BLOCKED_ACTION;
 }
 // 持ち運んでいる家具の上にある椅子には座らない
-hooks.guard('player:sit', (seat) => !isFurnitureCarried(seat));
+hooks.guard('player:sit', (seat) => !seat || !isFurnitureCarried(seat));
 hooks.on('frame', () => {
   const open = modal.isOpen();
   carryButton.style.display = !open && nearbyEditableFurniture() ? 'block' : 'none';

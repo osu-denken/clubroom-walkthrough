@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { projectQuad, quadTransform } from 'metaroom/plugins/screen';
 import { pluginConfig } from '../../app.js';
-import { modal, host as pluginHost } from '../../app.js';
+import { hooks, modal, host as pluginHost } from '../../app.js';
 import { monitorScreens } from '../../rooms/room8/structure.js';
 import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
@@ -687,12 +687,10 @@ window.addEventListener('multiplayer-display', ({ detail: url }) => {
 });
 
 // モニターを見ている間は、アバターと1人称の腕を隠し、カメラをモニターの前に置く（createPlayer の view）
-playerRules.view = {
-  hideAvatar: () => monitorOpen,
-  override: (dt) => {
-    if (!monitorOpen) return false;
-    updateMonitorCamera(dt);
-    return true;
-  },
-  showArms: () => !monitorOpen
+playerRules.viewOverride = (dt) => {
+  if (!monitorOpen) return false;
+  updateMonitorCamera(dt);
+  return true;
 };
+hooks.guard('view:avatar', () => !monitorOpen);
+hooks.guard('view:arms', () => !monitorOpen);

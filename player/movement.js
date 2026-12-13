@@ -58,14 +58,14 @@ playerRules.world = {
     pos.x = THREE.MathUtils.clamp(pos.x, center - halfW + r, center + halfW - r);
     pos.z = THREE.MathUtils.clamp(pos.z, worldMinZ + r, worldMaxZ - r);
     return !isInEmptyRoom();
-  },
-  colliders: () => [...colliders, ...portableFurnitureColliders()],
-  supports: () => (isInCorridor() || isInEmptyRoom() ? [] : colliders)
+  }
 };
-Object.assign(playerRules, {
-  canChangePosture: () => !isUsingDoor() && !modal.isOpen() && buildState.phase === 'none',
-  canLieDown: () => !modal.isOpen() && !isUsingDoor() && buildState.phase === 'none'
-});
+hooks.filter('player:colliders', (list) => [...list, ...colliders, ...portableFurnitureColliders()]);
+hooks.filter('player:supports', (list) => (isInCorridor() || isInEmptyRoom() ? list : [...list, ...colliders]));
+// 扉の通過中・画面を開いている間・PC の作業中は、姿勢を変えない
+const canChangePosture = () => !isUsingDoor() && !modal.isOpen() && buildState.phase === 'none';
+hooks.guard('player:posture', canChangePosture);
+hooks.guard('player:lie-down', canChangePosture);
 
 // 姿勢の量（crouchBlend・deepCrouchBlend・proneBlend）と、選んでいる速さ（speedLevel）
 export const movementState = movement.state;

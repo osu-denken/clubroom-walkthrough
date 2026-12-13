@@ -61,33 +61,17 @@ scene.add(roomArea, entranceGroup, corridorGroup);
 // 部室の条件（扉・PCの作業・モニターなど）は、後から読み込まれるモジュールが playerRules に設定する。
 // ここで直接読み込むと循環して初期化前の値を参照するため、関数を通して呼ぶ
 export const playerRules = {
-  world: { clampToArea: () => true, colliders: () => [], supports: () => [] },
-  canChangePosture: () => true,
-  canLieDown: () => true,
-  canStandFromProne: () => true,
-  canSit: () => true,
-  canStand: () => true,
-  isSeatOccupied: () => false,
-  playFootstep: () => {},
-  showCrouch: () => {},
-  showProne: () => {},
-  lookBlocked: () => false,
-  isPinching: () => false,
+  world: { clampToArea: () => true },
   onAltClick: null,
-  onLookClick: () => {},
-  onLockChange: () => {},
-  canPress: () => true,
   sprintTapActions: () => ['forward', 'backward', 'left', 'right'],
   preventDefault: () => false,
   photo: {
     render: () => {},
-    bounds: () => ({ minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity }),
-    canStart: () => true,
-    onChange: () => {}
+    bounds: () => ({ minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity })
   },
   clampCamera: () => {},
   pose: {},
-  view: { hideAvatar: () => false, override: () => false, showArms: () => true }
+  viewOverride: () => false
 };
 const rules = playerRules;
 export const player = createPlayer(app, {
@@ -105,11 +89,8 @@ export const player = createPlayer(app, {
   commands: { sit: () => (player.sitState.active ? player.sitting.standUp() : player.sitting.sitOnFloor()) },
   // タッチの「座る」ボタンは、近くの椅子にも座れるよう部室の player/input.js が扱う
   input: { touchButtons: { sit: null } },
-  world: {
-    clampToArea: (pos, r) => rules.world.clampToArea(pos, r),
-    colliders: () => rules.world.colliders(),
-    supports: () => rules.world.supports()
-  },
+  // 当たり判定・乗れる箱・座れるか・姿勢を変えられるかなどは、各モジュールがフックで渡す
+  world: { clampToArea: (pos, r) => rules.world.clampToArea(pos, r) },
   seats: () => seats,
   // 近くの操作の案内は、画面中央の下のボタン（btn-sit）に出す。座ったまま手が届く距離は 0.9 m
   interaction: { button: 'btn-sit', reach: 1.0, seatedReach: 0.9 },
@@ -121,11 +102,6 @@ export const player = createPlayer(app, {
     session: { dbName: 'clubroom-walkthrough', cookieName: 'clubroom_avatar_session' },
     onChange: (info) => onAvatarChange(info)
   },
-  movement: {
-    canChangePosture: () => rules.canChangePosture(),
-    canLieDown: () => rules.canLieDown(),
-    canStandFromProne: () => rules.canStandFromProne()
-  },
   sitting: {
     walkSpeed: () => player.movement.WALK_SPEED * 0.7,
     movement: {
@@ -134,17 +110,12 @@ export const player = createPlayer(app, {
       leaveProne: () => player.movement.leaveProne(),
       resolveCollisions: (pos) => player.movement.resolveCollisions(pos),
       advanceGait: (dt, speed) => player.gait.advance(dt, speed)
-    },
-    canSit: (seat) => rules.canSit(seat),
-    canStand: () => rules.canStand(),
-    isSeatOccupied: (seat) => rules.isSeatOccupied(seat)
+    }
   },
   look: {
-    blocked: () => rules.lookBlocked(),
     onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null
   },
   keyboard: {
-    canPress: (e) => rules.canPress(e),
     sprintTapActions: () => rules.sprintTapActions(),
     preventDefault: (e) => rules.preventDefault(e)
   },
@@ -153,15 +124,9 @@ export const player = createPlayer(app, {
     bounds: () => rules.photo.bounds(),
     filePrefix: 'clubroom',
     maxHeight: 2.6,
-    keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`,
-    canStart: () => rules.photo.canStart(),
-    onChange: (state) => rules.photo.onChange(state)
+    keyHint: (binding, key) => `<span class="key-hint">（<span data-binding="${binding}">${key}</span>）</span>`
   },
-  view: {
-    hideAvatar: () => rules.view.hideAvatar(),
-    override: (dt) => rules.view.override(dt),
-    showArms: () => rules.view.showArms()
-  },
+  view: { override: (dt) => rules.viewOverride(dt) },
   pose: {
     context: () => rules.pose.context?.() ?? {},
     apply: (...args) => rules.pose.apply(...args),

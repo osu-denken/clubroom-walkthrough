@@ -4,6 +4,7 @@ import { PHOTO_LIFT_SPEED } from 'metaroom/player/photo.js';
 import { corrNorthZ, corrSouthZ, halfCorrL } from '../rooms/common/layout.js';
 import { halfW, worldMinZ, worldMaxZ } from '../rooms/room8/structure.js';
 import { camera, player, playerRules } from './player.js';
+import { hooks } from '../app.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
@@ -24,15 +25,15 @@ playerRules.photo = {
   bounds: () =>
     isInCorridor()
       ? { minX: -halfCorrL, maxX: halfCorrL, minZ: corrNorthZ, maxZ: corrSouthZ }
-      : { minX: -halfW, maxX: halfW, minZ: worldMinZ, maxZ: worldMaxZ },
-  onChange(state) {
-    const started = state.active && !photoMode;
-    photoMode = state.active;
-    photoMovesAvatar = state.movesAvatar;
-    updateKeyHints();
-    if (started) hideInspect();
-  }
+      : { minX: -halfW, maxX: halfW, minZ: worldMinZ, maxZ: worldMaxZ }
 };
+hooks.on('photo:change', (state) => {
+  const started = state.active && !photoMode;
+  photoMode = state.active;
+  photoMovesAvatar = state.movesAvatar;
+  updateKeyHints();
+  if (started) hideInspect();
+});
 // 写真モードでカメラを上下・水平に動かした量（m）
 export const photoState = photo.state;
 export const photoShift = photo.state.shift;

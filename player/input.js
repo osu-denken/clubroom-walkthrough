@@ -31,7 +31,6 @@ Object.assign(playerRules, {
   sprintTapActions: () =>
     player.view.state.mode === VIEW.FIRST ? ['forward'] : ['forward', 'backward', 'left', 'right'],
   preventDefault: (e) => !photoMode && matchesBinding(e.code, bindings.sprint),
-  lookBlocked: () => monitorOpen || pcSelectionOpen || radial.open,
   onAltClick: debugPickAvatar
 });
 export function setSprintHeld(v) {
@@ -50,6 +49,8 @@ for (const type of ['keydown', 'keyup'])
     if (e.key === 'Alt' && photoMode) e.preventDefault();
   });
 
+// モニター・選択画面・メニューを開いている間は、視点を回さない
+hooks.guard('look:enabled', () => !monitorOpen && !pcSelectionOpen && !radial.open);
 // インベントリを開いている間は、同じキーで閉じる。パーツの選択画面を開いている間は、選択画面がキーを受け取る
 hooks.guard('input:keydown', (e) => {
   if (isDialogOpen()) {
