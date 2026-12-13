@@ -44,29 +44,33 @@ function sync() {
   defaultAvatarParts = loader.defaultParts;
 }
 
-const avatarNameLabel = document.getElementById('avatar-name-label');
-const btnResetAvatar = document.getElementById('btn-reset-avatar');
-const btnCycleClothTex = document.getElementById('btn-cycle-cloth-tex');
+// 上部のバーの要素（createMetaroom が画面の枠を作った後に、initAvatarLoader で探す）
+let avatarNameLabel = null;
+let btnResetAvatar = null;
+let btnCycleClothTex = null;
 
 // アバターの読み込みは player プラグイン（plugins/player）が作る。読み込むたびに onAvatarChange を呼ぶ
 export function initAvatarLoader(avatarLoader) {
   loader = avatarLoader;
   sync();
+  avatarNameLabel = document.getElementById('avatar-name-label');
+  btnResetAvatar = document.getElementById('btn-reset-avatar');
+  btnCycleClothTex = document.getElementById('btn-cycle-cloth-tex');
+  btnResetAvatar.addEventListener('click', () => loader.reset());
+  btnCycleClothTex.addEventListener('click', () => loader.cycleClothTexture());
+  bindFileInputs(
+    [document.getElementById('avatar-file-input'), document.getElementById('avatar-folder-input')],
+    (files) => loader.loadFiles(files)
+  );
+  bindFileDrop({ overlay: document.getElementById('drop-overlay'), onFiles: (files) => loader.loadFiles(files) });
 }
 export function onAvatarChange({ name, isDefault, hasClothVariants }) {
   sync();
+  if (!avatarNameLabel) return;
   avatarNameLabel.textContent = name;
   btnResetAvatar.classList.toggle('hidden', isDefault);
   btnCycleClothTex.classList.toggle('hidden', !hasClothVariants);
 }
-
-btnResetAvatar.addEventListener('click', () => loader.reset());
-btnCycleClothTex.addEventListener('click', () => loader.cycleClothTexture());
-bindFileInputs(
-  [document.getElementById('avatar-file-input'), document.getElementById('avatar-folder-input')],
-  (files) => loader.loadFiles(files)
-);
-bindFileDrop({ overlay: document.getElementById('drop-overlay'), onFiles: (files) => loader.loadFiles(files) });
 
 export const restoreAvatarSession = () => loader.restore();
 export const hasAvatarSource = (root) => loader.hasSource(root);

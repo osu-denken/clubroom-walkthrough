@@ -16,7 +16,7 @@ import {
   hiddenAvatarParts
 } from '../../../plugins/avatar/loader.js';
 import { AvatarController } from '../../../plugins/avatar/controller.js';
-import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } from '../../../plugins/avatar/pose.js';
+import { getHandTrackingState, getHeadLookState, isSharedEmote } from '../../../plugins/avatar/pose.js';
 import { addLang, t } from '../../../app.js';
 import { pluginConfig } from '../../../app.js';
 import { modal, host as pluginHost } from '../../../app.js';
@@ -64,10 +64,10 @@ pluginHost.use(
       ],
       action: {
         steps: Math.floor(player.gait.state.cycle / Math.PI) >>> 0,
-        id: emoteState.id,
-        params: emoteState.params,
-        t: emoteState.t,
-        blend: emoteState.blend,
+        id: player.emote.id,
+        params: player.emote.params,
+        t: player.emote.t,
+        blend: player.emote.blend,
         floor: !!player.sitState.seat?.floor,
         tuck: player.movement.jumpTuck(),
         blink: getAutoBlinkEnabled(),

@@ -9,7 +9,6 @@ import { player } from '../player/index.js';
 // エモートの登録先（avatar プラグインの setup で決まる）
 export let emoteRegistry = null;
 export const setEmoteRegistry = (registry) => (emoteRegistry = registry);
-export const emoteState = player.emote;
 export const applyBodyPose = (...args) => player.applyPose(...args);
 export const getHeadLookState = () => player.sharedLook();
 export const getHandTrackingState = () => trackedHandsMessage(player.trackedHands);

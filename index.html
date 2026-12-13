@@ -91,7 +91,7 @@
   <script type="module">
   function showStartupError(error) {
     if (document.documentElement.dataset.roomReady === 'true') return;
-    console.error('Room startup failed', error);
+    console.error('Room startup failed', error?.stack ?? error);
     let notice = document.getElementById('room-startup-error');
     if (!notice) {
       notice = document.createElement('div');
