@@ -31,12 +31,6 @@ export function toggleSitKey() {
   if (modal.isOpen()) return;
   sitting.toggle({ allowSeats: !isInCorridor() });
 }
-// 座るキーでは、その場の床に座る（座っていれば立つ）
-export function toggleFloorSit() {
-  if (modal.isOpen()) return;
-  if (sitState.active) standUp();
-  else sitOnFloor();
-}
 // 座る・立つ動作を進める。歩いて椅子へ向かっている間は true を返す（歩行ポーズに使う）
 export function updateSitting(dt, wantsToMove) {
   return sitting.update(dt, wantsToMove);

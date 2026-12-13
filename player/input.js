@@ -5,8 +5,8 @@ import { cancelFurnitureCarry } from '../plugins/furniture/carry.js';
 import { VIEW } from '../util.js';
 import { debugPickAvatar } from '../ui/debug.js';
 import { player, playerRules } from './player.js';
-import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
-import { toggleFloorSit, toggleSitKey } from './sitting.js';
+import { isProne, isUsingDoor } from './movement.js';
+import { toggleSitKey } from './sitting.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 import { toggleFurnitureCarry } from '../plugins/furniture/controls.js';
 import {
@@ -16,7 +16,7 @@ import {
   monitorOpen,
   setMonitorFullscreen
 } from '../plugins/monitor/monitor.js';
-import { photoMode, togglePhotoMode } from './photo.js';
+import { photoMode } from './photo.js';
 import { buildState, handlePcSelectionKey, pcSelectionOpen } from '../plugins/pc-build/station.js';
 import { radial } from '../ui/radial-menu.js';
 import { openChat } from '../plugins/chat/chat.js';
@@ -86,20 +86,11 @@ hooks.guard('player:swing', () => !isProne() && !isUsingDoor() && buildState.pha
 document.getElementById('btn-touch-sit').addEventListener('click', toggleSitKey);
 
 // キーやゲームコントローラーから ID で呼ぶ操作（metaroom の command レジストリ）
+// 視点・姿勢・写真などの標準の操作は createPlayer が登録する
 const COMMANDS = {
-  firstView: () => player.view.setMode(VIEW.FIRST),
-  secondView: () => player.view.setMode(VIEW.SECOND),
-  thirdView: () => player.view.setMode(VIEW.THIRD),
-  cycleView: () => player.view.cycle(),
-  prone: toggleProne,
-  jump: startJump,
-  photo: togglePhotoMode,
-  brow: () => player.toggleBrowOverlay(),
   inventory: toggleInventory,
   carry: toggleFurnitureCarry,
   // チャットの入力欄を開く（chat-overlay.js）
-  chat: openChat,
-  sit: toggleFloorSit,
-  crouch: toggleDeepCrouch
+  chat: openChat
 };
 for (const [id, run] of Object.entries(COMMANDS)) host.registries.register('command', id, run);

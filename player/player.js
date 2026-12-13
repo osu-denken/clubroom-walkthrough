@@ -94,7 +94,15 @@ export const player = createPlayer(app, {
   spawn: [0, 0, 3.0 + ROOM_Z_OFFSET],
   radius: 0.26,
   ceiling: ROOM_H,
-  commands: false,
+  // キーの割り当てと操作は metaroom の既定を使い、部室で違うところだけ変える
+  keys: {
+    sprint: 'Control',
+    sneak: { key: 'Shift', label: 'スニーク・写真で下降' },
+    jump: { label: 'ジャンプ・写真で上昇' },
+    prone: { label: 'うつ伏せ・起きる' }
+  },
+  // 座るキーでは、その場の床に座る（座っていれば立つ）。近くの椅子には操作の案内から座る
+  commands: { sit: () => (player.sitState.active ? player.sitting.standUp() : player.sitting.sitOnFloor()) },
   // タッチの「座る」ボタンは、近くの椅子にも座れるよう部室の player/input.js が扱う
   input: { touchButtons: { sit: null } },
   world: {
