@@ -1,3 +1,5 @@
 {
-  "homeUrl": "https://osu-denken.net/"
+  "homeUrl": "https://osu-denken.net/",
+  "area": "room8",
+  "shared": "room.8.display"
 }

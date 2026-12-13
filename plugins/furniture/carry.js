@@ -24,11 +24,12 @@ export default function furnitureCarry({
     id: 'furniture-carry',
     lang,
     requires: ['furniture'],
+    optional: ['multiplayer'],
     setup(context) {
       const { hooks, modal, showToast } = context;
       const player = () => context.player;
       // マルチプレイ（読み込まれていなければ undefined）
-      const multiplayer = () => optionalPlugin(context, 'multiplayer');
+      const multiplayer = () => context.plugin('multiplayer', { optional: true });
       const here = () => player()?.areas.currentId() === room;
       const furniture = objectMove({
         objects: movable,
@@ -157,13 +158,4 @@ export default function furnitureCarry({
       return { ...furniture, toggle, editNearby, canEditNearby };
     }
   };
-}
-
-// 読み込まれていなければ undefined を返す
-function optionalPlugin(context, id) {
-  try {
-    return context.plugin(id);
-  } catch {
-    return undefined;
-  }
 }

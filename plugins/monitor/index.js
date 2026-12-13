@@ -2,30 +2,31 @@ import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { projectQuad, quadTransform, safeUrl } from 'metaroom/plugins/screen';
 import { VIEW, createElement } from 'metaroom';
+import { monitorScreens } from '../furniture/types.js';
 
 // 部室のモニター（座った状態で右クリック）。3D のモニター画面の位置にブラウザの画面要素を重ね、カメラを画面の正面へ寄せる。
-// createPlayer の後で使う（context.player を利用する）
 //
-// options
-//   config: metaroom の monitor プラグインの既定値に重ねる設定（config/monitor.json）
-//   screens: モニターの画面（furniture の monitorScreens）/ area: モニターのあるエリアの ID（表示されている間だけ画面を映す）
-//   sharedKey: モニターで開いている URL を参加者と共有する状態のキー
+// options（config/monitor.json）: metaroom の monitor プラグインの設定（homeUrl など）に加え、
+//   area: モニターのあるエリアの ID（表示されている間だけ画面を映す）/ shared: 開いている URL を参加者と共有する状態のキー
+// 画面は、furniture プラグインの机が作るモニターの画面（monitorScreens）を使う
 // API: isOpen()・open()・close()・placeScreenFrame()・projectLiveScreen(camera)・renderWithMonitorTexture(render)
 export default function monitor(options = {}) {
-  const { screens, area, sharedKey } = options;
+  const { area, shared: sharedKey } = options;
+  const screens = monitorScreens;
   return {
     id: 'monitor',
+    requires: ['furniture'],
+    optional: ['multiplayer', 'collect'],
     setup(context) {
-      const { hooks, modal, showToast, camera, player } = context;
-      const multiplayer = () => optionalPlugin(context, 'multiplayer');
-      const optionalPluginOf = (id) => optionalPlugin(context, id);
-      const isShown = () => player.areas.get(area)?.group?.visible ?? true;
+      const { hooks, modal, showToast, camera } = context;
+      const multiplayer = () => context.plugin('multiplayer', { optional: true });
+      const isShown = () => context.player.areas.get(area)?.group?.visible ?? true;
       // ==========================================
       // 8. モニター（座った状態で右クリック）
       // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
       // ==========================================
       // 設定は metaroom の monitor プラグインの既定値に config/monitor.json を重ねたもの
-      const config = monitorConfig(options.config);
+      const config = monitorConfig(options);
       const SITE_URL = config.homeUrl;
       const CODE_URL = config.editorUrl;
       const CODE_ORIGIN = new URL(CODE_URL).origin;
@@ -114,7 +115,7 @@ export default function monitor(options = {}) {
           await captureVideo.play();
           stream.getVideoTracks()[0]?.addEventListener('ended', () => stopScreenCapture(true), { once: true });
           setMonitorTab('capture');
-          multiplayer().shareScreen(stream);
+          multiplayer()?.shareScreen(stream);
           refreshScreenSelector();
         } catch (error) {
           if (screenCaptureStream) stopScreenCapture(false);
@@ -127,7 +128,7 @@ export default function monitor(options = {}) {
         const stream = screenCaptureStream;
         if (!stream) return;
         screenCaptureStream = null;
-        multiplayer().shareScreen(null);
+        multiplayer()?.shareScreen(null);
         remoteScreenId = null;
         refreshScreenSelector();
         captureVideo.pause();
@@ -492,15 +493,15 @@ export default function monitor(options = {}) {
       hooks.filter(
         'action:select',
         (best) =>
-          player.sitState.active && player.sitState.seat.hasMonitor
-            ? optionalPluginOf('collect')?.findNearbyPickup(false) || MONITOR_ACTION
+          context.player.sitState.active && context.player.sitState.seat.hasMonitor
+            ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || MONITOR_ACTION
             : best,
         { priority: 30 }
       );
       function openMonitor() {
-        if (!player.sitState.active) return;
+        if (!context.player.sitState.active) return;
         // 座っている椅子に一番近い画面を使う
-        const seatPos = new THREE.Vector3(player.sitState.seat.x, 1, player.sitState.seat.wz);
+        const seatPos = new THREE.Vector3(context.player.sitState.seat.x, 1, context.player.sitState.seat.wz);
         let best = null;
         let bestD = Infinity;
         const wp = new THREE.Vector3();
@@ -532,7 +533,7 @@ export default function monitor(options = {}) {
         modal.open('monitor');
         monitorBar.style.display = 'flex';
         document.body.classList.add('monitor-open');
-        if (player.avatar.root) player.avatar.root.visible = false;
+        if (context.player.avatar.root) context.player.avatar.root.visible = false;
         setMonitorTab(screenCaptureStream ? 'capture' : 'site');
       }
       function closeMonitor() {
@@ -547,7 +548,8 @@ export default function monitor(options = {}) {
         monitorBar.style.display = 'none';
         document.body.classList.remove('monitor-open');
         showLiveScreen(monitorView.screen);
-        if (player.avatar.root) player.avatar.root.visible = player.view.state.mode !== VIEW.FIRST;
+        if (context.player.avatar.root)
+          context.player.avatar.root.visible = context.player.view.state.mode !== VIEW.FIRST;
       }
       // ------------------------------------------
       // モニターから離れても、最後に見ていたページをその画面に表示し続ける。
@@ -661,7 +663,7 @@ export default function monitor(options = {}) {
       function refreshScreenSelector() {
         screenSelector.replaceChildren(new Option('共有画面を選択', ''));
         if (screenCaptureStream) screenSelector.add(new Option('自分の画面', 'local'));
-        for (const id of remoteScreens.keys()) screenSelector.add(new Option(multiplayer().memberLabel(id), id));
+        for (const id of remoteScreens.keys()) screenSelector.add(new Option(multiplayer()?.memberLabel(id), id));
         screenSelector.value = remoteScreenId || (screenCaptureStream ? 'local' : '');
         screenSelector.hidden = !remoteScreens.size;
       }
@@ -766,13 +768,4 @@ export default function monitor(options = {}) {
       };
     }
   };
-}
-
-// 読み込まれていなければ undefined を返す
-function optionalPlugin(context, id) {
-  try {
-    return context.plugin(id);
-  } catch {
-    return undefined;
-  }
 }

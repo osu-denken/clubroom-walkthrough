@@ -76,7 +76,7 @@ export default defineConfig({
     metaroomAssets(),
     // 部屋の側で設定を渡して使うプラグインは、自動では読み込まない
     metaroomPlugins({
-      exclude: ['collect', 'debug', 'doors', 'lights', 'monitor', 'multiplayer', 'pc-build']
+      exclude: ['collect', 'debug', 'doors', 'lights', 'multiplayer', 'pc-build']
     }),
     {
       name: 'copy-static-files',
