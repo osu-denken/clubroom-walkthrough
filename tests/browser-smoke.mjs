@@ -175,7 +175,7 @@ try{
   assert.deepEqual(fridgeResult, { moving: true, upperOnly: true, lowerOnly: true, dynamic: true });
   const carryResult=await page.evaluate(async()=>{
     const { movableFurniture }=await import('/rooms/room8/structure.js');
-    const { playerGroup }=await import('/rooms/common/player.js');
+    const playerGroup=(await import('/plugins/player/index.js')).player.group;
     const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture, sampleFurnitureCarry, advanceRemoteCarry }=await import('/plugins/furniture/carry.js');
     const f=[...movableFurniture.values()].find(f=>f.seat),before=readFurniture(f.id);
     const oldPosition=playerGroup.position.clone(),oldYaw=playerGroup.rotation.y;

@@ -20,7 +20,10 @@ import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } fro
 import { addLang, t } from '../../../app.js';
 import { pluginConfig } from '../../../app.js';
 import { modal, host as pluginHost } from '../../../app.js';
-import { camera, player, playerGroup, scene } from '../player.js';
+import { player } from '../../../plugins/player/index.js';
+import { camera, scene } from '../../../app.js';
+
+const playerGroup = player.group;
 
 addLang(lang);
 

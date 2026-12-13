@@ -1,0 +1,16 @@
+{
+  "spawn": [0, 0, 3.0],
+  "heading": 180,
+  "radius": 0.26,
+  "ceiling": 2.85,
+  "keys": {
+    "sprint": "Control",
+    "sneak": { "key": "Shift", "label": "スニーク・写真で下降" },
+    "jump": { "label": "ジャンプ・写真で上昇" },
+    "prone": { "label": "うつ伏せ・起きる" },
+    "crouch": { "key": "KeyC", "label": "深くしゃがむ", "group": "姿勢" }
+  },
+  "interaction": { "button": "btn-sit", "reach": 1.0, "seatedReach": 0.9 },
+  "session": { "dbName": "clubroom-walkthrough", "cookieName": "clubroom_avatar_session" },
+  "photo": { "filePrefix": "clubroom", "maxHeight": 2.6 }
+}

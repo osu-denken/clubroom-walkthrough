@@ -2,6 +2,9 @@
 // ほかのモジュールが画面の要素を探す前に作るため、script.js の最初に読み込む
 import { createMetaroom, loadPlugins } from 'metaroom';
 import plugins from 'virtual:metaroom-plugins';
+import gamepad from 'metaroom/plugins/gamepad';
+import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
+import vr, { lang as vrLang } from 'metaroom/plugins/vr';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
 import achievements from 'metaroom/plugins/achievements';
@@ -97,3 +100,20 @@ host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector
 loadPlugins(host, plugins, {
   config: Object.fromEntries(plugins.map(({ name }) => [name, pluginConfig(name)]))
 });
+
+// ゲームコントローラーと VR（metaroom の gamepad・vr プラグイン）。ボタンの操作・走る・VR のカメラはプラグインが扱う
+addLang(gamepadLang);
+addLang(vrLang);
+host.use(gamepad());
+host.use(
+  vr({
+    renderer: app.renderer,
+    camera: app.camera,
+    scene: app.scene,
+    follow: () => {
+      const player = host.plugins.get('player');
+      return { position: player.group.position, yaw: player.view.state.yaw };
+    },
+    button: document.getElementById('top-bar') ?? document.body
+  })
+);

@@ -6,7 +6,8 @@ import { applyBodyPose as applyPose, trackedHandsMessage } from 'metaroom/avatar
 export { applyAvatarHeadLook } from 'metaroom/avatar/pose.js';
 import * as THREE from 'three';
 import { addLang, host, pluginConfig } from '../../app.js';
-import { player, playerRules, scene } from '../../rooms/common/player.js';
+import { player, playerRules } from '../player/index.js';
+import { scene } from '../../app.js';
 import { currentAvatarRoot, riggedBones } from './loader.js';
 import { debugButton } from 'metaroom/debug.js';
 

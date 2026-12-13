@@ -11,11 +11,15 @@ import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, freezeStatic, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './rooms/room8/plugins.js';
 import { app, hooks } from './app.js';
-import './rooms/common/player.js';
+import './rooms/common/scene.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
-import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/player.js';
+import { updateRoomLighting } from './rooms/common/scene.js';
+import { player } from './plugins/player/index.js';
+import { camera } from './app.js';
+
+const playerGroup = player.group;
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
 import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } from './rooms/common/doors.js';

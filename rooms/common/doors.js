@@ -8,7 +8,9 @@ import { entranceDoor, entranceHandle, rackDoor, rackHandle, worldMaxZ } from '.
 import { advanceGait, playEmote } from '../../plugins/avatar/pose.js';
 import { playSfxAt } from '../../app.js';
 import { hooks, host } from '../../app.js';
-import { player, playerGroup } from './player.js';
+import { player } from '../../plugins/player/index.js';
+
+const playerGroup = player.group;
 import { VIEW, wrapAngle } from 'metaroom';
 
 const PLAYER_RADIUS = 0.26;

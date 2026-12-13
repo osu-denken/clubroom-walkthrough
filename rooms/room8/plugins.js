@@ -15,7 +15,7 @@ import {
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
 import items from './items.json';
-import { player } from '../common/player.js';
+import { player } from '../../plugins/player/index.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
 host.hooks.filter(
@@ -58,6 +58,9 @@ host.registries.register('carry-room', 'room8', {
     rotor.updateMatrix();
   }
 });
+
+// 部室の座れる場所（player プラグイン）
+host.registries.register('seats', 'room8', () => seats);
 
 // 拾う物（隠しアイテムと PC パーツの置き場所。collect プラグイン）
 for (const item of items) host.registries.register('collectible', item.id, item);
