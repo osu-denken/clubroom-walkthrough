@@ -702,3 +702,18 @@ playerRules.viewOverride = (dt) => {
 };
 hooks.guard('view:avatar', () => !monitorOpen);
 hooks.guard('view:arms', () => !monitorOpen);
+
+// モニターを開いている間は、視点を回さず、右クリックで近くの物を操作しない。
+// Esc は全画面を戻し、全画面でなければモニターを閉じる（家具を持つ操作より後、調べる画面より先）
+hooks.guard('look:enabled', () => !monitorOpen);
+hooks.guard('input:interact-click', () => !monitorOpen);
+hooks.filter(
+  'escape',
+  (done) => {
+    if (done || !monitorOpen) return done;
+    if (monitorFullscreen && !fullscreenByPage) setMonitorFullscreen(false);
+    else closeMonitor();
+    return true;
+  },
+  { priority: 30 }
+);

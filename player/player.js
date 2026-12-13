@@ -62,8 +62,6 @@ scene.add(roomArea, entranceGroup, corridorGroup);
 // ここで直接読み込むと循環して初期化前の値を参照するため、関数を通して呼ぶ
 export const playerRules = {
   onAltClick: null,
-  sprintTapActions: () => ['forward', 'backward', 'left', 'right'],
-  preventDefault: () => false,
   photo: { render: () => {} },
   pose: {},
   viewOverride: () => false
@@ -82,8 +80,6 @@ export const player = createPlayer(app, {
   },
   // 座るキーでは、その場の床に座る（座っていれば立つ）。近くの椅子には操作の案内から座る
   commands: { sit: () => (player.sitState.active ? player.sitting.standUp() : player.sitting.sitOnFloor()) },
-  // タッチの「座る」ボタンは、近くの椅子にも座れるよう部室の player/input.js が扱う
-  input: { touchButtons: { sit: null } },
   // 歩ける範囲・当たり判定・カメラの範囲は、各部屋（rooms/）のエリアで決める。
   // 座れるか・姿勢を変えられるかなどは、各モジュールがフックで渡す
   seats: () => seats,
@@ -108,10 +104,6 @@ export const player = createPlayer(app, {
   },
   look: {
     onAltClick: DEBUG ? (e) => rules.onAltClick?.(e) : null
-  },
-  keyboard: {
-    sprintTapActions: () => rules.sprintTapActions(),
-    preventDefault: (e) => rules.preventDefault(e)
   },
   photo: {
     render: () => rules.photo.render(),

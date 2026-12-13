@@ -560,3 +560,14 @@ pluginHost.shared.define('room.8.pc', {
     }
   }
 });
+
+// パーツの選択画面を開いている間は、選択画面がキーを受け取り、視点を回さず、右クリックで操作しない。
+// 組み立ての動作中は、クリックで腕を振らない
+hooks.guard('input:keydown', (e) => {
+  if (!pcSelectionOpen) return true;
+  handlePcSelectionKey(e);
+  return false;
+});
+hooks.guard('look:enabled', () => !pcSelectionOpen);
+hooks.guard('input:interact-click', () => !pcSelectionOpen);
+hooks.guard('player:swing', () => buildState.phase === 'none');

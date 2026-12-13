@@ -1,10 +1,14 @@
 import { createElement } from '../../util.js';
+import { host } from '../../app.js';
 import { inventoryEntries } from './collect.js';
 import { closeDialog, dialogIcon, isDialogOpen, openDialog } from '../../ui/dialog.js';
 
 // ==========================================
 // インベントリ（拾ったアイテムの一覧）と、アイテムを元に戻すときの確認
 // ==========================================
+// キー E でインベントリを開く（開いている間は、同じキーで createPlayer が閉じる）
+host.registries.register('command', 'inventory', () => toggleInventory());
+host.registries.register('keybind', 'inventory', { key: 'KeyE', label: 'インベントリ', group: '操作' });
 export function toggleInventory() {
   if (isDialogOpen('inventory')) return closeDialog();
   const { items, total } = inventoryEntries();

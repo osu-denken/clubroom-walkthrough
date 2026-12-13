@@ -1,7 +1,6 @@
 import { dialog, hooks, modal } from '../app.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 import { buildState } from '../plugins/pc-build/station.js';
-import { releaseKeys } from '../player/input.js';
 import { radial } from './radial-menu.js';
 
 // ==========================================
@@ -9,7 +8,6 @@ import { radial } from './radial-menu.js';
 // ==========================================
 hooks.guard('dialog:open', () => !modal.isOpen() && !radial.open && buildState.phase === 'none');
 hooks.on('dialog:open', () => {
-  releaseKeys();
   hideInspect();
 });
 

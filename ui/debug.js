@@ -4,9 +4,11 @@ import { createDebugPanel, debugButton, pickObject } from 'metaroom/debug.js';
 import { DEBUG, showToast } from '../util.js';
 import { t } from '../app.js';
 import { getDebugLog } from './debug-log.js';
-import { camera } from '../player/player.js';
+import { camera, playerRules } from '../player/player.js';
 import { debugPose, emoteRegistry, playEmote, updateDebugSkeleton } from '../avatar/pose.js';
 
+// Alt を押しながらクリックすると、アバターの材質を調べる
+playerRules.onAltClick = debugPickAvatar;
 export function setupDebugPanel() {
   if (!DEBUG) return;
   const log = getDebugLog();

@@ -6,7 +6,6 @@ import { camera, player, playerGroup, renderer, scene } from './player.js';
 import { showToast } from '../util.js';
 import { addLang } from '../app.js';
 import { hooks, host, modal } from '../app.js';
-import { setSprintHeld } from './input.js';
 import { radial } from '../ui/radial-menu.js';
 import { closeDialog, isDialogOpen } from '../ui/dialog.js';
 
@@ -50,6 +49,6 @@ hooks.on('gamepad:connect', ({ connected }) =>
 let sprinting = false;
 hooks.on('frame', () => {
   const held = pad.held('sprint');
-  if (held !== sprinting) setSprintHeld(held);
+  if (held !== sprinting) player.keyboard.state.sprintHeld = held;
   sprinting = held;
 });

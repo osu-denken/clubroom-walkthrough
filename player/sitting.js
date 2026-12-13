@@ -1,5 +1,5 @@
 // 部室の椅子と床に座る動作。処理は metaroom の createSitting が行い、ここでは部室の椅子・扉・PCの作業などの条件を渡す
-import { hooks, modal } from '../app.js';
+import { hooks, } from '../app.js';
 import { defaultAvatarParts, riggedBones, avatarHeight } from '../avatar/avatar-loader.js';
 import { player } from './player.js';
 import { isInCorridor, isUsingDoor } from './movement.js';
@@ -18,10 +18,6 @@ hooks.guard('player:stand', () => buildState.phase !== 'work');
 export const sitOnFloor = sitting.sitOnFloor;
 export const sitDown = sitting.sitDown;
 export const standUp = sitting.standUp;
-export function toggleSitKey() {
-  if (modal.isOpen()) return;
-  sitting.toggle({ allowSeats: !isInCorridor() });
-}
 // 座る・立つ動作を進める。歩いて椅子へ向かっている間は true を返す（歩行ポーズに使う）
 export function updateSitting(dt, wantsToMove) {
   return sitting.update(dt, wantsToMove);

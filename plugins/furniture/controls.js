@@ -12,7 +12,7 @@ import {
   cancelFurnitureCarry,
   portableFurnitureColliders
 } from './carry.js';
-import { hooks, modal } from '../../app.js';
+import { hooks, host, modal } from '../../app.js';
 import { distToPlayer, player } from '../../player/player.js';
 import { isInEmptyRoom, isInCorridor, isProne } from '../../player/movement.js';
 import { sitState } from '../../player/sitting.js';
@@ -27,6 +27,11 @@ export function carryAction() {
 }
 // 家具を持っている間は、操作は「置く」だけにする（ほかの部屋の条件より後に決める）
 hooks.filter('action:select', (best) => (getFurnitureCarry() ? carryAction() : best), { priority: 40 });
+// Esc で、持っている家具を元の位置に戻す（いちばん先に判定する）
+hooks.filter('escape', (done) => done || cancelFurnitureCarry(), { priority: 10 });
+// キー G で、近くの家具を持つ・持っている家具を置く
+host.registries.register('command', 'carry', () => toggleFurnitureCarry());
+host.registries.register('keybind', 'carry', { key: 'KeyG', label: '家具を持つ・置く', group: '操作' });
 // 持ち運んでいる家具の上にある椅子には座らない
 hooks.guard('player:sit', (seat) => !seat || !isFurnitureCarried(seat));
 // 部室にいる間は、置いた家具（持ち運べる物）にも当たる

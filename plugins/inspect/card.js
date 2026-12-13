@@ -42,3 +42,5 @@ pluginHost.registries.register('interactable', 'inspectables', { action: inspect
 pluginHost.hooks.on('frame', () => {
   if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
 });
+// Esc で説明カードを閉じる（ほかに開いているものがなければ）
+pluginHost.hooks.filter('escape', (done) => done || (inspecting ? (hideInspect(), true) : false), { priority: 60 });

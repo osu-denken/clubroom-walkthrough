@@ -2,16 +2,10 @@ import { updateKeyHints as updateHints } from 'metaroom';
 import { keyLabel } from 'metaroom/input/key-bindings.js';
 import { controls, hooks, host } from '../app.js';
 
-// 部室で加えるキーの割り当て（移動・姿勢・視点などの標準のキーと、メニューのキーは metaroom が登録する）。
-// 同じ ID の command（input.js など）を、そのキーで実行する
+// 部室で加えるキーの割り当て（標準のキーは metaroom、インベントリ・家具・チャットのキーは各プラグインが登録する）。
+// 同じ ID の command を、そのキーで実行する
 const KEYBINDS = {
-  姿勢: { crouch: ['KeyC', '深くしゃがむ'] },
-  操作: {
-    inventory: ['KeyE', 'インベントリ'],
-    carry: ['KeyG', '家具を持つ・置く'],
-    chat: ['KeyT', 'チャット'],
-    help: ['KeyH', '操作ガイド']
-  }
+  姿勢: { crouch: ['KeyC', '深くしゃがむ'] }
 };
 for (const [group, items] of Object.entries(KEYBINDS)) {
   for (const [id, [key, label]] of Object.entries(items))
