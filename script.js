@@ -1,5 +1,5 @@
 import './app.js';
-import { initMultiplayer, updateMultiplayer } from './plugins/multiplayer/index.js';
+import { updateMultiplayer } from './plugins/multiplayer/index.js';
 import { restoreAvatarSession } from './plugins/avatar/loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
@@ -15,7 +15,6 @@ import './rooms/common/player.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
-import './plugins/monitor/monitor.js';
 import './plugins/pc-build/station.js';
 import debug from './plugins/debug/index.js';
 import { currentAvatarRoot, riggedBones } from './plugins/avatar/loader.js';
@@ -24,7 +23,6 @@ import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
 import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } from './rooms/common/doors.js';
-import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
 import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station.js';
 
 // ==========================================
@@ -65,8 +63,9 @@ hooks.on(
   (dt, renderCamera) => {
     if (document.documentElement.dataset.roomReady !== 'true') document.documentElement.dataset.roomReady = 'true';
     playerGroup.visible = playerVisible;
-    if (monitorOpen) placeScreenFrame();
-    else projectLiveScreen(renderCamera);
+    const monitor = pluginHost.plugins.get('monitor');
+    if (monitor.isOpen()) monitor.placeScreenFrame();
+    else monitor.projectLiveScreen(renderCamera);
   },
   { priority: 1000 }
 );
@@ -93,7 +92,6 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 }
 
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
-initMultiplayer();
 pluginHost.plugins.get('collect').init();
 pluginHost.use(
   debug({

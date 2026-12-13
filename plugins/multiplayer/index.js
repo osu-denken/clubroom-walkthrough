@@ -1,7 +1,6 @@
 // マルチプレイ。処理は metaroom の multiplayer プラグインが行い、ここでは部室のアバター・姿勢・画面を渡す
 import { getLocalBlinkClock } from '@metaroom/avatar/avatar-expression.js';
 import multiplayer, { lang } from 'metaroom/plugins/multiplayer';
-import { safeUrl } from 'metaroom/plugins/screen';
 import {
   annotateSharedVrm,
   avatarHeight,
@@ -115,29 +114,4 @@ pluginHost.hooks.guard(
   (remote) => !remote.action?.area || (player.areas.get(remote.action.area)?.group?.visible ?? true)
 );
 
-export const sharedLocks = mp.locks;
-export const { flush: flushSharedState, shareScreen, memberLabel } = mp;
 export const updateMultiplayer = mp.update;
-export function initMultiplayer() {}
-
-// モニターで開いている URL を参加者と共有する（共有されたら、モニターに開くか確かめる）
-let sharedDisplay = null;
-pluginHost.shared.define('room.8.display', {
-  read: () => sharedDisplay,
-  apply: (value) => {
-    sharedDisplay = value;
-    if (value) window.dispatchEvent(new CustomEvent('multiplayer-display', { detail: value }));
-  },
-  validate: (v) => v === null || safeUrl(v) === v
-});
-pluginHost.hooks.on('multiplayer:leave', () => {
-  sharedDisplay = null;
-});
-// 共有したときは 'ok'、未接続のときは 'offline'、共有できない URL のときは 'invalid' を返す
-export function shareDisplayUrl(url) {
-  if (!mp.isConnected()) return 'offline';
-  const safe = safeUrl(url);
-  if (!safe) return 'invalid';
-  sharedDisplay = safe;
-  return 'ok';
-}

@@ -20,11 +20,13 @@ import {
   toWorldZ,
   whiteboardTex
 } from './structure.js';
-import { playSfxAt } from '../../app.js';
+import { pluginConfig, playSfxAt } from '../../app.js';
 import { addLang } from '../../app.js';
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
 import collect from '../../plugins/collect/index.js';
+import monitor from '../../plugins/monitor/index.js';
+import { monitorScreens } from '../../plugins/furniture/types.js';
 import items from './items.json';
 import { buildState, pcBuild, pcSelectionOpen, resetPcBuild } from '../../plugins/pc-build/station.js';
 import { distToPlayer, player, playerGroup, roomArea } from '../common/player.js';
@@ -103,6 +105,11 @@ host.use(
     },
     sharedKey: 'room.8.items'
   })
+);
+
+// モニター（座って右クリック）。開いているページの URL は参加者と共有する
+host.use(
+  monitor({ config: pluginConfig('monitor'), screens: monitorScreens, area: 'room8', sharedKey: 'room.8.display' })
 );
 
 // ホワイトボード。絵は参加者と共有する

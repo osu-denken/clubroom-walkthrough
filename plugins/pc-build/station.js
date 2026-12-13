@@ -1,4 +1,3 @@
-import { sharedLocks, flushSharedState } from '../multiplayer/index.js';
 import { createPcBuild, lang } from './index.js';
 import { addLang, t } from '../../app.js';
 import { hooks, modal, host as pluginHost } from '../../app.js';
@@ -277,14 +276,14 @@ let pcLockPending = false,
 async function moveToBuildWork(id) {
   if (pcLockPending || pcLockHeld) return;
   pcLockPending = true;
-  const granted = await sharedLocks.acquire('room.8.pc');
+  const granted = await pluginHost.plugins.get('multiplayer').locks.acquire('room.8.pc');
   pcLockPending = false;
   if (!granted) {
     showToast('他の参加者がPCを操作中です');
     return;
   }
   if (pcBuild.busy || buildState.phase !== 'none') {
-    sharedLocks.release('room.8.pc');
+    pluginHost.plugins.get('multiplayer').locks.release('room.8.pc');
     return;
   }
   pcLockHeld = true;
@@ -387,17 +386,19 @@ function beginBuildWork() {
 export function updateBuild(dt, wantsToMove) {
   if (pcLockHeld && !pcLockFinishing && buildState.phase === 'none' && !pcBuild.busy) {
     pcLockFinishing = true;
-    flushSharedState('room.8.pc')
+    pluginHost.plugins
+      .get('multiplayer')
+      .flush('room.8.pc')
       .then((ok) => {
         if (!ok) showToast('PCの同期確認がタイムアウトしました');
       })
       .finally(() => {
-        sharedLocks.release('room.8.pc');
+        pluginHost.plugins.get('multiplayer').locks.release('room.8.pc');
         pcLockHeld = false;
         pcLockFinishing = false;
       });
   }
-  if (pcLockHeld) sharedLocks.renew('room.8.pc');
+  if (pcLockHeld) pluginHost.plugins.get('multiplayer').locks.renew('room.8.pc');
   if (buildState.phase === 'seat') {
     if (!player.sitState.active || wantsToMove || player.sitState.phase === 'rise') {
       buildState.phase = 'none';
@@ -459,7 +460,7 @@ export function updateBuild(dt, wantsToMove) {
 export async function resetPcBuild() {
   if (pcBuild.busy || pcLockPending || pcLockHeld) return;
   pcLockPending = true;
-  const granted = await sharedLocks.acquire('room.8.pc');
+  const granted = await pluginHost.plugins.get('multiplayer').locks.acquire('room.8.pc');
   pcLockPending = false;
   if (!granted) {
     showToast('他の参加者がPCを操作中です');
@@ -492,7 +493,7 @@ pluginHost.registries.register('interactable', 'pc', { action: () => PC_ACTION }
 let remoteJob = null;
 let remoteBuildDef = null;
 hooks.on('multiplayer:event', (name, data, { id }) => {
-  if (name !== 'pc-build:start' || sharedLocks.owner('room.8.pc') !== id) return;
+  if (name !== 'pc-build:start' || pluginHost.plugins.get('multiplayer').locks.owner('room.8.pc') !== id) return;
   if (pcBuild.busy || buildState.phase !== 'none') return;
   const part = typeof data?.part === 'string' && pcBuild.partIds.includes(data.part) ? data.part : undefined;
   const job = pcBuild.start(part, { replay: true });
