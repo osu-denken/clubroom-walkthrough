@@ -1,13 +1,9 @@
-import fan, { lang as fanLang } from '../../plugins/fan/index.js';
-import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
 import lights, { lang as lightsLang } from '../../plugins/lights/index.js';
 import whiteboard, { lang as whiteboardLang } from '../../plugins/whiteboard/index.js';
 import { lang as paintLang } from 'metaroom/plugins/paint';
 import { adjacentRooms } from '../common/adjacent-rooms.js';
 import {
   fanRotor,
-  fridgeDoors,
-  fridgeTarget,
   movableFurniture,
   roomLightBarMat,
   roomLightSwitch,
@@ -20,7 +16,7 @@ import {
   toWorldZ,
   whiteboardTex
 } from './structure.js';
-import { pluginConfig, playSfxAt } from '../../app.js';
+import { pluginConfig } from '../../app.js';
 import { addLang } from '../../app.js';
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
@@ -43,30 +39,7 @@ host.hooks.filter(
   { priority: 10 }
 );
 // 部室に固有のプラグイン（plugins/）を登録する。共有状態のキーは、移行前の版と通信できるよう同じものを使う
-addLang(fanLang);
-addLang(fridgeLang);
 addLang(lightsLang);
-host.use(
-  fan({
-    rotor: fanRotor,
-    target: movableFurniture.get('fan').target,
-    isCarried: () => host.plugins.get('furniture-carry').isCarried('fan'),
-    sharedKey: 'room.8.fan'
-  })
-);
-host.use(
-  fridge({
-    doors: fridgeDoors,
-    target: fridgeTarget,
-    currentArea: () => player.areas.currentId(),
-    canUse: () => !player.sitState.active && !player.movement.jump.active && playerGroup.position.y <= 0,
-    part: () => (player.movement.state.crouchBlend > 0.45 ? 'lower' : 'upper'),
-    // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
-    playSfx: (name) => playSfxAt(`doors/${name}`, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
-    sharedKey: 'room.8.fridge'
-  })
-);
-
 // 家具の持ち運び。部室の中だけで持てる。入口の前（奥行きの端から 0.85 m）には置けない
 addLang(objectMoveLang);
 host.use(

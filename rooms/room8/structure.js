@@ -16,9 +16,11 @@ import {
   CORRIDOR_WALL_THICKNESS
 } from '../common/layout.js';
 import { createObjects } from 'metaroom';
-import { host } from '../../app.js';
+import { addLang, host } from '../../app.js';
 import furniture from '../../plugins/furniture/index.js';
 import inspect from '../../plugins/inspect/index.js';
+import fan, { lang as fanLang } from '../../plugins/fan/index.js';
+import fridge, { lang as fridgeLang } from '../../plugins/fridge/index.js';
 import room8 from './index.js';
 import corridor from '../corridor/index.js';
 import { corridorGroup } from '../corridor/structure.js';
@@ -330,6 +332,10 @@ function mergeStaticMeshes(container, skip) {
 // 部室の家具の種類を登録し、objects.json の物を置く
 host.use(furniture());
 host.use(inspect());
+addLang(fanLang);
+addLang(fridgeLang);
+host.use(fan());
+host.use(fridge());
 objects.loadRoom(room8);
 // 廊下の物は廊下のグループに置く（廊下ごと表示を切り替えるため）
 objects.loadRoom(corridor, { parent: corridorGroup });
@@ -340,7 +346,6 @@ export const rackDoor = placed('server-rack').userData.door;
 export const rackHandle = placed('server-rack').userData.handle;
 export const fanRotor = placed('fan').userData.rotor;
 export const fridgeDoors = placed('fridge').userData.doors;
-export const fridgeTarget = { x: 1.29, wz: placed('fridge').position.z + roomGroup.position.z };
 
 Object.values(wallSides).forEach((side) => mergeStaticMeshes(side, new Set()));
 mergeStaticMeshes(entranceGroup, new Set([entranceDoor]));

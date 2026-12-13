@@ -6,67 +6,89 @@ import ja_jp from './lang/ja_jp.json';
 
 export const lang = { ja_jp, en_us };
 
-// doors: { upper, lower } の扉 / target: 操作の対象の位置
-// canUse(): 操作できる状態か / part(): しゃがんでいれば 'lower'、立っていれば 'upper' / playSfx(name)
-export default function fridge({
-  doors,
-  target,
-  reach = 0.72,
-  canUse,
-  part,
-  playSfx = () => {},
-  sharedKey = 'fridge'
-}) {
+// 性質 fridge を付けた物（扉は userData.doors の { upper, lower }）を冷蔵庫にする。objects.json で次のように書く。
+//   "fridge": { "shared": 共有状態のキー, "area": 操作できるエリア, "target": [x, z]（操作の対象の位置。物からの差・m）, "reach": 0.72 }
+// 座っている・跳んでいる・床より上にいる間は使わない。しゃがんでいれば下段、立っていれば上段を開け閉めする。
+// 扉の音は audio プラグインがあれば、冷蔵庫の位置で鳴らす
+export default function fridge() {
   return {
     id: 'fridge',
+    optional: ['audio'],
     setup(context) {
       const { t } = context;
-      const isOpen = (name) => !!doors[name]?.userData.open;
-      const setOpen = (name, open) => {
-        if (!Object.hasOwn(doors, name) || typeof open !== 'boolean') return;
-        doors[name].userData.open = open;
-      };
+      const allDoors = [];
       const update = (dt) => {
-        for (const door of Object.values(doors)) {
+        for (const door of allDoors) {
           const goal = door.userData.open ? Math.PI / 2 : 0;
           door.rotation.y += THREE.MathUtils.clamp(goal - door.rotation.y, -dt * 3, dt * 3);
         }
       };
       context.on('frame', update);
-      // 扉ごとに、開ける・閉める操作を用意しておく
-      const actions = Object.fromEntries(
-        Object.keys(doors).map((name) => [
-          name,
-          [false, true].map((open) => ({
-            target,
-            margin: 0,
-            verb: t(open ? 'fridge.close' : 'fridge.open'),
-            name: t(`fridge.${name}`),
-            reach,
-            run: () => {
-              setOpen(name, !open);
-              playSfx(open ? 'rack-close' : 'rack-open');
-            }
-          }))
-        ])
-      );
-      context.register('interactable', 'fridge', {
-        // 冷蔵庫の前では、近くのほかの物より優先する
-        stage: 'override',
-        action: () => {
-          if (!canUse()) return null;
-          const name = part();
-          return actions[name][Number(isOpen(name))];
+      const canUse = () => {
+        const { player } = context;
+        return !player.sitState.active && !player.movement.jump.active && player.group.position.y <= 0;
+      };
+      const part = () => (context.player.movement.state.crouchBlend > 0.45 ? 'lower' : 'upper');
+      context.register('object-trait', 'fridge', {
+        apply({ id, value = {}, object }) {
+          const { shared, area, target: [dx, dz] = [0, 0], reach = 0.72 } = value === true ? {} : value;
+          const doors = object.userData.doors;
+          allDoors.push(...Object.values(doors));
+          const point = object.localToWorld(new THREE.Vector3(dx, 0, dz));
+          const target = { x: point.x, z: point.z, wz: point.z };
+          const isOpen = (name) => !!doors[name]?.userData.open;
+          const setOpen = (name, open) => {
+            if (!Object.hasOwn(doors, name) || typeof open !== 'boolean') return;
+            doors[name].userData.open = open;
+          };
+          const playSfx = (name) =>
+            context
+              .plugin('audio', { optional: true })
+              ?.playSfx(`doors/${name}`, { at: { x: target.x, y: 1, z: target.z } });
+          // 扉ごとに、開ける・閉める操作を用意しておく
+          const actions = Object.fromEntries(
+            Object.keys(doors).map((name) => [
+              name,
+              [false, true].map((open) => ({
+                target,
+                margin: 0,
+                verb: t(open ? 'fridge.close' : 'fridge.open'),
+                name: t(`fridge.${name}`),
+                reach,
+                run: () => {
+                  setOpen(name, !open);
+                  playSfx(open ? 'rack-close' : 'rack-open');
+                }
+              }))
+            ])
+          );
+          const offs = [
+            context.register('interactable', `fridge.${id}`, {
+              // 冷蔵庫の前では、近くのほかの物より優先する
+              stage: 'override',
+              action: () => {
+                if (!canUse() || (area && context.player.areas.currentId() !== area)) return null;
+                const name = part();
+                return actions[name][Number(isOpen(name))];
+              }
+            })
+          ];
+          if (shared)
+            for (const name of Object.keys(doors))
+              offs.push(
+                context.shared.define(`${shared}.${name}`, {
+                  read: () => isOpen(name),
+                  apply: (open) => setOpen(name, open),
+                  validate: (open) => typeof open === 'boolean'
+                })
+              );
+          return () => {
+            for (const off of offs) if (typeof off === 'function') off();
+            for (const door of Object.values(doors)) allDoors.splice(allDoors.indexOf(door), 1);
+          };
         }
       });
-      for (const name of Object.keys(doors)) {
-        context.shared.define(`${sharedKey}.${name}`, {
-          read: () => isOpen(name),
-          apply: (value) => setOpen(name, value),
-          validate: (value) => typeof value === 'boolean'
-        });
-      }
-      return { isOpen, setOpen, update };
+      return { update };
     }
   };
 }
