@@ -56,6 +56,8 @@ function whiteboardStand() {
   );
   board.position.set(0, 0.78, 0);
   g.add(board);
+  // 板に貼る絵（whiteboard プラグインが描けるようにする）
+  g.userData.texture = whiteboardTex;
   return g;
 }
 

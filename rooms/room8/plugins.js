@@ -1,5 +1,4 @@
 import lights from '../../plugins/lights/index.js';
-import whiteboard from '../../plugins/whiteboard/index.js';
 import { adjacentRooms } from '../common/adjacent-rooms.js';
 import {
   fanRotor,
@@ -12,8 +11,7 @@ import {
   halfW,
   objects,
   seats,
-  toWorldZ,
-  whiteboardTex
+  toWorldZ
 } from './structure.js';
 import { pluginConfig } from '../../app.js';
 import { dialog, host } from '../../app.js';
@@ -79,9 +77,6 @@ host.use(
 host.use(
   monitor({ config: pluginConfig('monitor'), screens: monitorScreens, area: 'room8', sharedKey: 'room.8.display' })
 );
-
-// ホワイトボード。絵は参加者と共有する
-host.use(whiteboard({ texture: whiteboardTex, sharedKey: 'room.8.whiteboard' }));
 
 // 部室（8）と隣の空き部屋（7・9）の照明
 host.use(

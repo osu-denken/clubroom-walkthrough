@@ -10,26 +10,39 @@ export const lang = {
   en_us: { ...paintLang.en_us, ...en_us }
 };
 
-// options: texture（板に貼る CanvasTexture）・sharedKey（参加者と共有する状態のキー）
-export default function whiteboard(options) {
+// 性質 whiteboard を付けた物（板の絵は userData.texture の CanvasTexture）に、絵を描けるようにする。objects.json で
+//   "whiteboard": { "shared": 共有状態のキー, "storage": 保存先の名前（既定 whiteboard:<物の ID>） }
+// と書く。操作 whiteboard.open（command）で、最後に置いたホワイトボードを開く（調べる物の command から呼ぶ）
+export default function whiteboard() {
   return {
     id: 'whiteboard',
     lang,
     setup(context) {
       const { t, dialog, showToast } = context;
-      // 文言と画面の部品は context から渡す（paint は options で受け取る）
-      const api = paint({
-        id: 'whiteboard',
-        dialogId: 'whiteboard',
-        storageKey: 'clubroom-walkthrough:whiteboard',
-        title: () => t('whiteboard.title'),
-        openDialog: dialog.openDialog,
-        onDialogClose: dialog.onDialogClose,
-        showToast,
-        ...options
-      }).setup(context);
-      context.register('command', 'whiteboard.open', () => api.open());
-      return api;
+      let latest = null;
+      context.register('object-trait', 'whiteboard', {
+        apply({ id, value = {}, object }) {
+          const { shared, storage = `whiteboard:${id}` } = value === true ? {} : value;
+          // 文言と画面の部品は context から渡す（paint は options で受け取る）
+          const api = paint({
+            id: 'whiteboard',
+            dialogId: 'whiteboard',
+            storageKey: storage,
+            sharedKey: shared,
+            texture: object.userData.texture,
+            title: () => t('whiteboard.title'),
+            openDialog: dialog.openDialog,
+            onDialogClose: dialog.onDialogClose,
+            showToast
+          }).setup(context);
+          latest = api;
+          return () => {
+            if (latest === api) latest = null;
+          };
+        }
+      });
+      context.register('command', 'whiteboard.open', () => latest?.open());
+      return { open: () => latest?.open(), current: () => latest };
     }
   };
 }

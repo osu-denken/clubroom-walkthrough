@@ -22,7 +22,6 @@ import corridor from '../corridor/index.js';
 import { corridorGroup } from '../corridor/structure.js';
 import { monitorScreens } from '../../plugins/furniture/types.js';
 export { monitorScreens };
-export { whiteboardTex } from '../../plugins/furniture/textures.js';
 import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from '../common/geometry.js';
 
 // ==========================================

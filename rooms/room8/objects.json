@@ -1,7 +1,7 @@
 {
   "drawers": {"type": "drawers", "position": [-1.55, 3.9], "collider": true},
   "blue-container": {"type": "blue-container", "position": [-1.62, 3.4], "label": "青い収納箱"},
-  "whiteboard": {"type": "whiteboard-stand", "position": [-1.42, 3.15], "rotation": 12.605},
+  "whiteboard": {"type": "whiteboard-stand", "position": [-1.42, 3.15], "rotation": 12.605, "whiteboard": {"shared": "room.8.whiteboard", "storage": "clubroom-walkthrough:whiteboard"}},
   "desk-front": {"type": "desk", "position": [-1.52, 2.0], "params": {"width": 1.52, "depth": 0.74, "monitors": [{"x": -0.14, "z": 0.38, "rotation": -3.43775, "width": 0.56, "height": 0.34, "screen": "code"}, {"x": -0.14, "z": -0.36, "rotation": 3.43775, "width": 0.56, "height": 0.34, "screen": "code"}], "cases": [{"z": -0.58, "color": "#f8fafc"}, {"z": 0.58, "color": "#111827"}]}, "collider": {"top": 0.7375}},
   "network-table": {"type": "network-table", "position": [-1.58, 0.89], "collider": {"top": 0.454}},
   "desk-back": {"type": "desk", "position": [-1.52, -0.35], "params": {"width": 1.78, "depth": 0.76, "monitors": [{"x": -0.14, "z": 0.58, "rotation": -4.58366, "width": 0.56, "height": 0.34, "screen": "wallpaper"}, {"x": -0.14, "z": 0, "rotation": 0, "width": 0.48, "height": 0.3, "screen": "legacyCode"}, {"x": -0.14, "z": -0.58, "rotation": 4.58366, "width": 0.58, "height": 0.35, "screen": "kode"}], "webcam": [-0.12, 1.24, 0.58], "cases": [{"z": 0.56, "color": "#111827"}]}, "collider": {"top": 0.7375}},
