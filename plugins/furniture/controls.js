@@ -1,0 +1,75 @@
+// 部室の家具を持ち運ぶ操作：近くの家具を持つ・置く・元に戻すボタン、「置く」の操作、ラジアルメニューの家具配置
+import { movableFurniture } from '../../rooms/room8/structure.js';
+import {
+  editFurniture,
+  beginFurnitureCarry,
+  getFurnitureCarry,
+  isFurnitureCarried,
+  isFurnitureIdCarried,
+  CARRY_REACH,
+  canPlaceCarriedFurniture,
+  placeCarriedFurniture,
+  cancelFurnitureCarry
+} from './carry.js';
+import { hooks, modal } from '../../app.js';
+import { distToPlayer } from '../../player/player.js';
+import { isInEmptyRoom, isInCorridor, isProne } from '../../player/movement.js';
+import { sitState } from '../../player/sitting.js';
+import { photoMode } from '../../player/photo.js';
+export { getFurnitureCarry };
+
+const PLACE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
+const BLOCKED_ACTION = { ...PLACE_ACTION, verb: '配置できない位置' };
+// 家具を持っている間の操作（持ち上げている途中は null）
+export function carryAction() {
+  if (getFurnitureCarry()?.phase !== 'hold') return null;
+  return canPlaceCarriedFurniture() ? PLACE_ACTION : BLOCKED_ACTION;
+}
+// 持ち運んでいる家具の上にある椅子には座らない
+hooks.guard('player:sit', (seat) => !isFurnitureCarried(seat));
+hooks.on('frame', () => {
+  const open = modal.isOpen();
+  carryButton.style.display = !open && nearbyEditableFurniture() ? 'block' : 'none';
+  for (const b of carryControls) b.style.display = getFurnitureCarry() && !open ? 'block' : 'none';
+});
+
+function nearestMovable() {
+  return [...movableFurniture.values()]
+    .filter((f) => !isFurnitureIdCarried(f.id) && distToPlayer(f.target) < CARRY_REACH)
+    .sort((a, b) => distToPlayer(a.target) - distToPlayer(b.target))[0];
+}
+// 持ったり配置を変えたりできる近くの家具（なければ undefined）
+function nearbyEditableFurniture() {
+  if (getFurnitureCarry() || sitState.active || isProne() || isInCorridor() || isInEmptyRoom() || photoMode) return;
+  return nearestMovable();
+}
+export function canEditNearbyFurniture() {
+  return Boolean(nearbyEditableFurniture());
+}
+// アクションメニューの「ツール → 家具配置」から、近くの家具の位置と向きを数値で変える
+export function editNearbyFurniture() {
+  const f = nearbyEditableFurniture();
+  if (f && !modal.isOpen()) editFurniture(f.id);
+}
+function furnitureToolbarButton(label, run) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.className = 'btn';
+  button.style.display = 'none';
+  button.onclick = run;
+  document.querySelector('.toolbar').append(button);
+  return button;
+}
+export function toggleFurnitureCarry() {
+  if (modal.isOpen() || photoMode) return;
+  if (getFurnitureCarry()) {
+    void placeCarriedFurniture();
+    return;
+  }
+  const f = nearestMovable();
+  if (f) void beginFurnitureCarry(f.id);
+}
+const carryButton = furnitureToolbarButton('家具を持つ', toggleFurnitureCarry);
+carryButton.dataset.shortcut = 'carry';
+carryButton.dataset.shortcutLabel = '家具を持つ・置く';
+const carryControls = [furnitureToolbarButton('元に戻す', cancelFurnitureCarry)];

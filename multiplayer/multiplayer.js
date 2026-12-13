@@ -25,7 +25,7 @@ import { modal, host as pluginHost } from '../app.js';
 import { camera, player, playerGroup, scene } from '../player/player.js';
 import { jumpTuck, movementState } from '../player/movement.js';
 import { setSeatOccupiedCheck, sitState } from '../player/sitting.js';
-import { hideInspect } from '../player/interact.js';
+import { hideInspect } from '../plugins/inspect/card.js';
 
 addLang(lang);
 

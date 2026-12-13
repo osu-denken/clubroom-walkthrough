@@ -1,5 +1,5 @@
 import { dialog, hooks, modal } from '../app.js';
-import { hideInspect } from '../player/interact.js';
+import { hideInspect } from '../plugins/inspect/card.js';
 import { buildState } from '../plugins/pc-build/station.js';
 import { releaseKeys } from '../player/input.js';
 import { radial } from './radial-menu.js';

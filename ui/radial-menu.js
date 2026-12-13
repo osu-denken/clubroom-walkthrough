@@ -2,7 +2,7 @@
 // アバター・座る・全画面の項目は createPlayer が加える。ここでは部室の項目と、開ける条件を加える
 import { app, hooks, host } from '../app.js';
 import { toggleInventory } from '../plugins/collect/inventory.js';
-import { canEditNearbyFurniture, editNearbyFurniture } from '../player/interact.js';
+import { canEditNearbyFurniture, editNearbyFurniture } from '../plugins/furniture/controls.js';
 import { photoMode } from '../player/photo.js';
 import { openSettings } from './settings.js';
 

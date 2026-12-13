@@ -4,7 +4,7 @@ import { PHOTO_LIFT_SPEED } from 'metaroom/player/photo.js';
 import { corrNorthZ, corrSouthZ, halfCorrL } from '../rooms/common/layout.js';
 import { halfW, worldMinZ, worldMaxZ } from '../rooms/room8/structure.js';
 import { camera, player, playerRules } from './player.js';
-import { hideInspect } from './interact.js';
+import { hideInspect } from '../plugins/inspect/card.js';
 import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
 import { monitorOpen, renderWithMonitorTexture } from '../plugins/monitor/monitor.js';

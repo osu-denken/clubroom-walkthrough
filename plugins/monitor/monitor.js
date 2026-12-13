@@ -9,7 +9,7 @@ import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
 import { camera, player, playerRules, roomArea } from '../../player/player.js';
 import { sitState } from '../../player/sitting.js';
-import { hideInspect } from '../../player/interact.js';
+import { hideInspect } from '../inspect/card.js';
 
 // ==========================================
 // 8. モニター（座った状態で右クリック）

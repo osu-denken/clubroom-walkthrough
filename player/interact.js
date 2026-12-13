@@ -1,35 +1,19 @@
 // 部室の操作の選び方。近くの操作の案内と実行・椅子・「立つ」は createPlayer（metaroom）が行い、
-// ここでは家具の持ち運び・ドア・廊下・伏せている間・モニター席など、部室の条件をフック action:select で加える
-import { movableFurniture } from '../rooms/room8/structure.js';
-import {
-  editFurniture,
-  beginFurnitureCarry,
-  getFurnitureCarry,
-  isFurnitureCarried,
-  isFurnitureIdCarried,
-  CARRY_REACH,
-  canPlaceCarriedFurniture,
-  placeCarriedFurniture,
-  cancelFurnitureCarry
-} from '../plugins/furniture/carry.js';
+// ここでは家具を持っている間・ドア・廊下・伏せている間・モニター席など、部室の条件をフック action:select で加える
+import { getFurnitureCarry, carryAction } from '../plugins/furniture/controls.js';
 // ホワイトボード（調べる物の command whiteboard.open を登録する）
 import '../plugins/whiteboard/setup.js';
 import { findNearbyPickup } from '../plugins/collect/collect.js';
 import { hideInspect, inspecting } from '../plugins/inspect/card.js';
-import { hooks, modal } from '../app.js';
+import { hooks } from '../app.js';
 import { distToPlayer, player } from './player.js';
 import { isInEmptyRoom, isInCorridor, isProne, isUsingDoor } from './movement.js';
 import { sitState } from './sitting.js';
 import { openMonitor } from '../plugins/monitor/monitor.js';
 import { photoMode } from './photo.js';
 import { buildState, PC_ACTION } from '../plugins/pc-build/station.js';
-export { hideInspect };
 
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: openMonitor };
-const PLACE_FURNITURE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
-const BLOCKED_FURNITURE_ACTION = { ...PLACE_FURNITURE_ACTION, verb: '配置できない位置' };
-// 持ち運んでいる家具の上にある椅子には座らない
-hooks.guard('player:sit', (seat) => !isFurnitureCarried(seat));
 hooks.filter(
   'action:select',
   (best, list) => {
@@ -40,11 +24,7 @@ hooks.filter(
   { priority: 100 }
 );
 function selectAction(best, list) {
-  const carry = getFurnitureCarry();
-  if (carry) {
-    if (carry.phase !== 'hold') return null;
-    return canPlaceCarriedFurniture() ? PLACE_FURNITURE_ACTION : BLOCKED_FURNITURE_ACTION;
-  }
+  if (getFurnitureCarry()) return carryAction();
   if (isUsingDoor() || buildState.phase !== 'none') return null;
   // stage: 'first' の操作（ドアの出入口など）は、ほかより先に判定する
   const first = list.find(([entry]) => entry.stage === 'first');
@@ -61,51 +41,7 @@ function selectAction(best, list) {
 }
 export const runAction = () => player.interaction.run();
 
-// 家具を持つ・元に戻すボタンと、離れたときに説明カードを閉じる処理
+// 離れたら説明カードを閉じる
 hooks.on('frame', () => {
-  const carrying = !!getFurnitureCarry();
-  carryButton.style.display = !modal.isOpen() && nearbyEditableFurniture() ? 'block' : 'none';
-  for (const b of carryControls) b.style.display = carrying && !modal.isOpen() ? 'block' : 'none';
   if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
 });
-
-function nearestMovable() {
-  return [...movableFurniture.values()]
-    .filter((f) => !isFurnitureIdCarried(f.id) && distToPlayer(f.target) < CARRY_REACH)
-    .sort((a, b) => distToPlayer(a.target) - distToPlayer(b.target))[0];
-}
-// 持ったり配置を変えたりできる近くの家具（なければ undefined）
-function nearbyEditableFurniture() {
-  if (getFurnitureCarry() || sitState.active || isProne() || isInCorridor() || isInEmptyRoom() || photoMode) return;
-  return nearestMovable();
-}
-export function canEditNearbyFurniture() {
-  return Boolean(nearbyEditableFurniture());
-}
-// アクションメニューの「ツール → 家具配置」から、近くの家具の位置と向きを数値で変える
-export function editNearbyFurniture() {
-  const f = nearbyEditableFurniture();
-  if (f && !modal.isOpen()) editFurniture(f.id);
-}
-function furnitureToolbarButton(label, run) {
-  const button = document.createElement('button');
-  button.textContent = label;
-  button.className = 'btn';
-  button.style.display = 'none';
-  button.onclick = run;
-  document.querySelector('.toolbar').append(button);
-  return button;
-}
-export function toggleFurnitureCarry() {
-  if (modal.isOpen() || photoMode) return;
-  if (getFurnitureCarry()) {
-    void placeCarriedFurniture();
-    return;
-  }
-  const f = nearestMovable();
-  if (f) void beginFurnitureCarry(f.id);
-}
-const carryButton = furnitureToolbarButton('家具を持つ', toggleFurnitureCarry);
-carryButton.dataset.shortcut = 'carry';
-carryButton.dataset.shortcutLabel = '家具を持つ・置く';
-const carryControls = [furnitureToolbarButton('元に戻す', cancelFurnitureCarry)];

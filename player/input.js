@@ -7,7 +7,8 @@ import { debugPickAvatar } from '../ui/debug.js';
 import { player, playerRules } from './player.js';
 import { isProne, isUsingDoor, startJump, toggleDeepCrouch, toggleProne } from './movement.js';
 import { toggleFloorSit, toggleSitKey } from './sitting.js';
-import { hideInspect, toggleFurnitureCarry } from './interact.js';
+import { hideInspect } from '../plugins/inspect/card.js';
+import { toggleFurnitureCarry } from '../plugins/furniture/controls.js';
 import {
   closeMonitor,
   fullscreenByPage,

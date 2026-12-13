@@ -12,10 +12,10 @@ const loaded = Promise.all([
   import('../../player/sitting.js'),
   import('../../player/player.js'),
   import('../../player/movement.js'),
-  import('../../player/interact.js'),
+  import('../inspect/card.js'),
   import('../../player/photo.js')
-]).then(([multiplayer, sitting, scene, movement, interaction, photo]) =>
-  Object.assign(mods, { multiplayer, sitting, scene, movement, interaction, photo })
+]).then(([multiplayer, sitting, scene, movement, inspect, photo]) =>
+  Object.assign(mods, { multiplayer, sitting, scene, movement, inspect, photo })
 );
 const ready =
   (fn) =>
@@ -48,7 +48,7 @@ pluginHost.use(
     ui: {
       isOpen: () => modal.isOpen('furniture'),
       open: () => {
-        mods.interaction.hideInspect();
+        mods.inspect.hideInspect();
         modal.open('furniture');
       },
       close: () => modal.close('furniture')
