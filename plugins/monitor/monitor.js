@@ -8,7 +8,6 @@ import { monitorScreens } from '../../rooms/room8/structure.js';
 import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
 import { camera, player, playerRules, roomArea } from '../../player/player.js';
-import { sitState } from '../../player/sitting.js';
 import { findNearbyPickup } from '../collect/collect.js';
 import { hideInspect } from '../inspect/card.js';
 
@@ -482,13 +481,14 @@ const tmpScreenNormal = new THREE.Vector3();
 const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: () => openMonitor() };
 hooks.filter(
   'action:select',
-  (best) => (sitState.active && sitState.seat.hasMonitor ? findNearbyPickup(false) || MONITOR_ACTION : best),
+  (best) =>
+    player.sitState.active && player.sitState.seat.hasMonitor ? findNearbyPickup(false) || MONITOR_ACTION : best,
   { priority: 30 }
 );
 export function openMonitor() {
-  if (!sitState.active) return;
+  if (!player.sitState.active) return;
   // 座っている椅子に一番近い画面を使う
-  const seatPos = new THREE.Vector3(sitState.seat.x, 1, sitState.seat.wz);
+  const seatPos = new THREE.Vector3(player.sitState.seat.x, 1, player.sitState.seat.wz);
   let best = null;
   let bestD = Infinity;
   const wp = new THREE.Vector3();
@@ -717,3 +717,5 @@ hooks.filter(
   },
   { priority: 30 }
 );
+// 写真を撮るときは、モニターの画面を映した状態で描画する
+hooks.filter('photo:render', (draw) => () => renderWithMonitorTexture(draw));

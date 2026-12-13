@@ -23,8 +23,6 @@ import { addLang, t } from '../app.js';
 import { pluginConfig } from '../app.js';
 import { modal, host as pluginHost } from '../app.js';
 import { camera, player, playerGroup, scene } from '../player/player.js';
-import { jumpTuck, movementState } from '../player/movement.js';
-import { sitState } from '../player/sitting.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 
 addLang(lang);
@@ -55,10 +53,10 @@ pluginHost.use(
     avatar,
     localState: () => ({
       pose: [
-        sitState.blend,
-        movementState.crouchBlend,
-        movementState.deepCrouchBlend,
-        movementState.proneBlend,
+        player.sitState.blend,
+        player.movement.state.crouchBlend,
+        player.movement.state.deepCrouchBlend,
+        player.movement.state.proneBlend,
         player.gait.state.walk,
         player.gait.state.run,
         player.gait.state.sprint,
@@ -70,8 +68,8 @@ pluginHost.use(
         params: emoteState.params,
         t: emoteState.t,
         blend: emoteState.blend,
-        floor: !!sitState.seat?.floor,
-        tuck: jumpTuck(),
+        floor: !!player.sitState.seat?.floor,
+        tuck: player.movement.jumpTuck(),
         blink: getAutoBlinkEnabled(),
         blinkClock: getLocalBlinkClock(),
         expression: getActiveExpression(),

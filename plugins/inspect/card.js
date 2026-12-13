@@ -44,3 +44,5 @@ pluginHost.hooks.on('frame', () => {
 });
 // Esc で説明カードを閉じる（ほかに開いているものがなければ）
 pluginHost.hooks.filter('escape', (done) => done || (inspecting ? (hideInspect(), true) : false), { priority: 60 });
+// 写真モードを始めたら、説明カードを閉じる
+pluginHost.hooks.on('photo:change', (state) => state.active && hideInspect());

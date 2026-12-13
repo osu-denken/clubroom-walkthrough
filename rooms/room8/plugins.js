@@ -14,16 +14,8 @@ import {
 import { playSfxAt } from '../../audio.js';
 import { addLang } from '../../app.js';
 import { host } from '../../app.js';
-import { distToPlayer, playerGroup } from '../../player/player.js';
-import {
-  movementState,
-  getAdjacentRoomNumber,
-  isInCorridor,
-  isInEmptyRoom,
-  isProne,
-  jump
-} from '../../player/movement.js';
-import { sitState } from '../../player/sitting.js';
+import { distToPlayer, player, playerGroup } from '../../player/player.js';
+import { getAdjacentRoomNumber, isInCorridor, isInEmptyRoom } from '../common/doors.js';
 import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
@@ -51,8 +43,8 @@ host.use(
   fridge({
     doors: fridgeDoors,
     target: fridgeTarget,
-    canUse: () => !sitState.active && !jump.active && playerGroup.position.y <= 0,
-    part: () => (movementState.crouchBlend > 0.45 ? 'lower' : 'upper'),
+    canUse: () => !player.sitState.active && !player.movement.jump.active && playerGroup.position.y <= 0,
+    part: () => (player.movement.state.crouchBlend > 0.45 ? 'lower' : 'upper'),
     // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
     playSfx: (name) => playSfxAt(`doors/${name}`, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
     sharedKey: 'room.8.fridge'
@@ -78,7 +70,7 @@ host.use(
         isHere: () => isInEmptyRoom() && getAdjacentRoomNumber() === n
       }))
     ],
-    canUse: () => !sitState.active && !isProne() && playerGroup.position.y <= 0,
+    canUse: () => !player.sitState.active && !player.movement.isProne() && playerGroup.position.y <= 0,
     distanceTo: distToPlayer
   })
 );

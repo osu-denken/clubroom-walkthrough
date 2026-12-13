@@ -20,14 +20,12 @@ import './player/player.js';
 import './rooms/common/camera.js';
 import { updateKeyHints } from './player/key-bindings.js';
 import './player/gamepad.js';
-import './player/movement.js';
+import './rooms/common/doors.js';
 import './avatar/pose.js';
 import './audio.js';
-import './player/sitting.js';
 // ホワイトボード（調べる物の command whiteboard.open を登録する）
 import './plugins/whiteboard/setup.js';
 import './plugins/monitor/monitor.js';
-import './player/photo.js';
 import './ui/radial-menu.js';
 import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './ui/debug.js';
@@ -40,8 +38,7 @@ import {
   isUsingEmptyDoor,
   getAdjacentRoomNumber,
   updateDoors
-} from './player/movement.js';
-import { sitState } from './player/sitting.js';
+} from './rooms/common/doors.js';
 import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
 import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station.js';
@@ -58,7 +55,7 @@ hooks.filter('player:walking', (walking, dt) => {
   updateCollectibles(timer.getElapsed());
   updatePickups(dt);
   const walkingToPc = updateBuild(dt, walking);
-  return sitState.active ? walking : walking || walkingToPc;
+  return player.sitState.active ? walking : walking || walkingToPc;
 });
 hooks.on('player:update', (dt) => updateMultiplayer(dt));
 let playerVisible = true;

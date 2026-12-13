@@ -6,12 +6,10 @@ import * as THREE from 'three';
 import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '../../util.js';
 import { showAchievement } from '../achievements/achievement.js';
 import { playerGroup, roomArea } from '../../player/player.js';
-import { WALK_SPEED } from '../../player/movement.js';
 import { advanceGait, foregroundHandTarget, playEmote } from '../../avatar/pose.js';
 import { playSfx } from '../../audio.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import { camera, player } from '../../player/player.js';
-import { sitOnFloor, sitState, standUp } from '../../player/sitting.js';
 import { hasPcPart } from '../collect/collect.js';
 import { app } from '../../app.js';
 
@@ -143,6 +141,10 @@ partPicker.addEventListener('keydown', (e) => {
   }
 });
 
+// PC を組み立てている間は、姿勢を変えず、作業中は立たない
+hooks.guard('player:posture', () => buildState.phase === 'none');
+hooks.guard('player:lie-down', () => buildState.phase === 'none');
+hooks.guard('player:stand', () => buildState.phase !== 'work');
 // PC を組み立てている間は、近くの操作を選ばない
 hooks.guard('action:find', () => buildState.phase === 'none');
 // PC の作業中は移動しない。パーツの選択画面を開いている間は作業台のカメラで描画する
@@ -230,7 +232,7 @@ export function handlePcSelectionKey(e) {
 
 export function startBuildStep() {
   if (pcBuild.busy || buildState.phase !== 'none' || pcSelectionOpen) return;
-  if (!sitState.active && playerGroup.position.y > 0) return;
+  if (!player.sitState.active && playerGroup.position.y > 0) return;
   const remaining = pcBuild.remainingParts;
   const ready = pcBuild.canPower();
   if (pcBuild.powered || (ready && remaining.length === 0)) {
@@ -286,7 +288,7 @@ async function moveToBuildWork(id) {
   pcLockHeld = true;
   selectedPart = id;
   seatedForWork = false;
-  if (sitState.phase === 'seated') {
+  if (player.sitState.phase === 'seated') {
     workYaw = playerGroup.rotation.y;
     beginBuildWork();
     return;
@@ -310,7 +312,7 @@ async function moveToBuildWork(id) {
 function restoreWorkPosture() {
   buildState.phase = 'none';
   selectedPart = undefined;
-  if (seatedForWork && sitState.active) standUp();
+  if (seatedForWork && player.sitState.active) player.sitting.standUp();
   seatedForWork = false;
 }
 
@@ -395,11 +397,11 @@ export function updateBuild(dt, wantsToMove) {
   }
   if (pcLockHeld) sharedLocks.renew('room.8.pc');
   if (buildState.phase === 'seat') {
-    if (!sitState.active || wantsToMove || sitState.phase === 'rise') {
+    if (!player.sitState.active || wantsToMove || player.sitState.phase === 'rise') {
       buildState.phase = 'none';
       selectedPart = undefined;
       seatedForWork = false;
-    } else if (sitState.phase === 'seated') {
+    } else if (player.sitState.phase === 'seated') {
       beginBuildWork();
     }
     return false;
@@ -411,25 +413,25 @@ export function updateBuild(dt, wantsToMove) {
       selectedPart = undefined;
       return false;
     }
-    if (sitState.active) return false;
+    if (player.sitState.active) return false;
     const dx = pcWorkSpot.x - playerGroup.position.x;
     const dz = pcWorkSpot.z - playerGroup.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.04) {
       playerGroup.position.x = pcWorkSpot.x;
       playerGroup.position.z = pcWorkSpot.z;
-      const seat = sitOnFloor({ faceYaw: workYaw, back: 0 });
+      const seat = player.sitting.sitOnFloor({ faceYaw: workYaw, back: 0 });
       if (seat) {
         seatedForWork = true;
         buildState.phase = 'seat';
       } else restoreWorkPosture();
       return false;
     }
-    const step = Math.min(dist, WALK_SPEED * 0.7 * dt);
+    const step = Math.min(dist, player.movement.WALK_SPEED * 0.7 * dt);
     playerGroup.position.x += (dx / dist) * step;
     playerGroup.position.z += (dz / dist) * step;
     playerGroup.rotation.y += wrapAngle(Math.atan2(dx, dz) - playerGroup.rotation.y) * Math.min(1, dt * 12);
-    advanceGait(dt, WALK_SPEED * 0.7);
+    advanceGait(dt, player.movement.WALK_SPEED * 0.7);
     return true;
   }
   if (buildState.phase === 'work') workElapsed += dt;
@@ -479,7 +481,8 @@ export const PC_ACTION = {
   },
   name: '',
   run: () => startBuildStep(),
-  available: () => !pcBuild.busy && buildState.phase === 'none' && (sitState.active || playerGroup.position.y <= 0)
+  available: () =>
+    !pcBuild.busy && buildState.phase === 'none' && (player.sitState.active || playerGroup.position.y <= 0)
 };
 pluginHost.registries.register('interactable', 'pc', { action: () => PC_ACTION });
 

@@ -10,12 +10,12 @@ import {
   canPlaceCarriedFurniture,
   placeCarriedFurniture,
   cancelFurnitureCarry,
+  furnitureCarryBusy,
   portableFurnitureColliders
 } from './carry.js';
 import { hooks, host, modal } from '../../app.js';
 import { distToPlayer, player } from '../../player/player.js';
-import { isInEmptyRoom, isInCorridor, isProne } from '../../player/movement.js';
-import { sitState } from '../../player/sitting.js';
+import { isInEmptyRoom, isInCorridor } from '../../rooms/common/doors.js';
 export { getFurnitureCarry };
 
 const PLACE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
@@ -27,6 +27,9 @@ export function carryAction() {
 }
 // 家具を持っている間は、操作は「置く」だけにする（ほかの部屋の条件より後に決める）
 hooks.filter('action:select', (best) => (getFurnitureCarry() ? carryAction() : best), { priority: 40 });
+// 家具を持ち上げる・置く間は移動せず、持っている間は速さを 1.6 m/s までにする
+host.registries.register('movement', 'furniture-carry', { active: furnitureCarryBusy, update: () => false });
+hooks.filter('player:speed', (speed) => (getFurnitureCarry() ? Math.min(speed, 1.6) : speed), { priority: 100 });
 // Esc で、持っている家具を元の位置に戻す（いちばん先に判定する）
 hooks.filter('escape', (done) => done || cancelFurnitureCarry(), { priority: 10 });
 // キー G で、近くの家具を持つ・持っている家具を置く
@@ -51,7 +54,8 @@ function nearestMovable() {
 }
 // 持ったり配置を変えたりできる近くの家具（なければ undefined）
 function nearbyEditableFurniture() {
-  if (getFurnitureCarry() || sitState.active || isProne() || isInCorridor() || isInEmptyRoom()) return;
+  if (getFurnitureCarry() || player.sitState.active || player.movement.isProne() || isInCorridor() || isInEmptyRoom())
+    return;
   return nearestMovable();
 }
 export function canEditNearbyFurniture() {

@@ -9,13 +9,10 @@ import { modal, host as pluginHost } from '../../app.js';
 const mods = {};
 const loaded = Promise.all([
   import('../../multiplayer/multiplayer.js'),
-  import('../../player/sitting.js'),
   import('../../player/player.js'),
-  import('../../player/movement.js'),
+  import('../../rooms/common/doors.js'),
   import('../inspect/card.js')
-]).then(([multiplayer, sitting, scene, movement, inspect]) =>
-  Object.assign(mods, { multiplayer, sitting, scene, movement, inspect })
-);
+]).then(([multiplayer, scene, doors, inspect]) => Object.assign(mods, { multiplayer, scene, doors, inspect }));
 const ready =
   (fn) =>
   (...args) =>
@@ -32,15 +29,16 @@ pluginHost.use(
     player: () => mods.scene.playerGroup,
     locks: () => mods.multiplayer.sharedLocks,
     flush: (key) => mods.multiplayer.flushSharedState(key),
-    isSeated: () => mods.sitting.sitState.active,
+    isSeated: () => mods.scene.player.sitState.active,
     canCarry: () => {
-      const { movement } = mods;
+      const { movement } = mods.scene.player;
+      const { doors } = mods;
       return !(
         movement.isProne() ||
         movement.jump.active ||
-        movement.isUsingDoor() ||
-        movement.isInCorridor() ||
-        movement.isInEmptyRoom()
+        doors.isUsingDoor() ||
+        doors.isInCorridor() ||
+        doors.isInEmptyRoom()
       );
     },
     ui: {

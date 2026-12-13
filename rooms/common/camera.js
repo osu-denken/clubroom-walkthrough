@@ -1,7 +1,7 @@
 import { adjacentRooms } from './adjacent-rooms.js';
 import { corridorSurfaces } from '../corridor/structure.js';
 import { roomSurfaces, entranceGroup, wallSides, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../room8/structure.js';
-import { isInCorridor, isUsingEntrance } from '../../player/movement.js';
+import { isInCorridor, isUsingEntrance } from './doors.js';
 
 const adjacentRoomList = Object.values(adjacentRooms);
 
