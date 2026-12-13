@@ -40,6 +40,7 @@ export default function furnitureCarry({
         objects: movable,
         area,
         areas,
+        home: room,
         currentArea: currentId,
         seats,
         colliders,

@@ -16,7 +16,7 @@ import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
 import items from './items.json';
 import { player } from '../common/player.js';
-import furnitureCarry from '../../plugins/furniture/carry.js';
+import furnitureCarry from '../../plugins/furniture-carry/index.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
 host.hooks.filter(
@@ -27,7 +27,7 @@ host.hooks.filter(
       : null,
   { priority: 10 }
 );
-// 部室に固有のプラグイン（plugins/）を登録する。共有状態のキーは、移行前の版と通信できるよう同じものを使う
+// 部室に固有のプラグイン（plugins/）を登録する
 // 家具の持ち運び。持ったまま廊下・隣の部屋へ出られ、そこにも置ける。入口の前（部屋の奥行きの端から 0.85 m、
 // 廊下では各部屋の入口から 0.9 m）には置けない
 const roomXs = [0, ...Object.values(adjacentRooms).map((room) => room.group.position.x)];
@@ -60,7 +60,7 @@ host.use(
       rotor.rotation.z = fanRotor.rotation.z;
       rotor.updateMatrix();
     },
-    // 家具の位置の共有キーは、移行前の版と通信できるよう furniture.<家具の ID> のままにする
+    // 家具の位置の共有キーは furniture.<家具の ID>
     keyPrefix: 'furniture.'
   })
 );

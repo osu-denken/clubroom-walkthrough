@@ -45,12 +45,10 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         context.camera.updateWorldMatrix(true, false);
         soundRight.setFromMatrixColumn(context.camera.matrixWorld, 0);
         const at = { x: pcStationPos.x, y: 0.3, z: pcStationPos.z };
-        context
-          .plugin('audio', { optional: true })
-          ?.playSfx(`pc-build/${name}`, {
-            spatial: spatialFootstep(at, context.player.group.position, soundRight),
-            share: false
-          });
+        context.plugin('audio', { optional: true })?.playSfx(`pc-build/${name}`, {
+          spatial: spatialFootstep(at, context.player.group.position, soundRight),
+          share: false
+        });
       }
       const pcBuild = createPcBuild({
         sfx: (name) => playStationSfx(name),
