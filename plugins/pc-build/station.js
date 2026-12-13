@@ -143,6 +143,8 @@ partPicker.addEventListener('keydown', (e) => {
   }
 });
 
+// PC を組み立てている間は、近くの操作を選ばない
+hooks.guard('action:find', () => buildState.phase === 'none');
 // PC の作業中は移動しない。パーツの選択画面を開いている間は作業台のカメラで描画する
 hooks.filter('input:move', (move) => (buildState.phase === 'work' ? { forward: 0, right: 0 } : move));
 hooks.filter('render:camera', (camera) => updatePcSelectionView() || camera);

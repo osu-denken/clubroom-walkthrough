@@ -7,13 +7,12 @@ import { showToast } from '../util.js';
 import { addLang } from '../app.js';
 import { hooks, host, modal } from '../app.js';
 import { setSprintHeld } from './input.js';
-import { runAction } from './interact.js';
 import { radial } from '../ui/radial-menu.js';
 import { closeDialog, isDialogOpen } from '../ui/dialog.js';
 
 // jump・menu・crouch などキーと同じ操作は input.js が登録する
 const COMMANDS = {
-  action: () => runAction(),
+  action: () => player.interaction.run(),
   back: () => (isDialogOpen() ? closeDialog() : window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))),
   settings: () => import('../ui/settings.js').then((m) => m.openSettings())
 };

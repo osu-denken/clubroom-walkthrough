@@ -26,6 +26,15 @@ import {
 import { sitState } from '../../player/sitting.js';
 import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
 
+// 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
+host.hooks.filter(
+  'action:select',
+  (best, list) =>
+    (!isInCorridor() && !isInEmptyRoom()) || list.some(([entry, action]) => entry.stage === 'first' && action === best)
+      ? best
+      : null,
+  { priority: 10 }
+);
 // 部室に固有のプラグイン（plugins/）を登録する。共有状態のキーは、移行前の版と通信できるよう同じものを使う
 addLang(fanLang);
 addLang(fridgeLang);

@@ -9,6 +9,7 @@ import { currentAvatarRoot } from '../../avatar/avatar-loader.js';
 import { VIEW, createElement, showToast } from '../../util.js';
 import { camera, player, playerRules, roomArea } from '../../player/player.js';
 import { sitState } from '../../player/sitting.js';
+import { findNearbyPickup } from '../collect/collect.js';
 import { hideInspect } from '../inspect/card.js';
 
 // ==========================================
@@ -477,6 +478,13 @@ const monitorView = {
 const tmpCorner = new THREE.Vector3();
 const tmpScreenQuat = new THREE.Quaternion();
 const tmpScreenNormal = new THREE.Vector3();
+// モニター席に座っている間は「モニターを見る」を出す（手の届くアイテムがあれば、先に拾える）
+const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: () => openMonitor() };
+hooks.filter(
+  'action:select',
+  (best) => (sitState.active && sitState.seat.hasMonitor ? findNearbyPickup(false) || MONITOR_ACTION : best),
+  { priority: 30 }
+);
 export function openMonitor() {
   if (!sitState.active) return;
   // 座っている椅子に一番近い画面を使う

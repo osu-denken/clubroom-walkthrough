@@ -298,6 +298,8 @@ export default function doors(options) {
     setup(context) {
       const api = createDoors(context, options);
       context.register('movement', 'rack', api.rackController);
+      // 扉を開け閉めしている間は、近くの操作を選ばない
+      context.hooks.guard('action:find', () => !api.isUsingDoor());
       context.register('interactable', 'rack', { action: api.rackAction });
       const shared = options.shared;
       if (shared?.rack)

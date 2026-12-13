@@ -25,6 +25,8 @@ export function carryAction() {
   if (getFurnitureCarry()?.phase !== 'hold') return null;
   return canPlaceCarriedFurniture() ? PLACE_ACTION : BLOCKED_ACTION;
 }
+// 家具を持っている間は、操作は「置く」だけにする（ほかの部屋の条件より後に決める）
+hooks.filter('action:select', (best) => (getFurnitureCarry() ? carryAction() : best), { priority: 40 });
 // 持ち運んでいる家具の上にある椅子には座らない
 hooks.guard('player:sit', (seat) => !seat || !isFurnitureCarried(seat));
 // 部室にいる間は、置いた家具（持ち運べる物）にも当たる

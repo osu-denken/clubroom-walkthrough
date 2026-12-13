@@ -24,7 +24,8 @@ import './player/movement.js';
 import './avatar/pose.js';
 import './audio.js';
 import './player/sitting.js';
-import './player/interact.js';
+// ホワイトボード（調べる物の command whiteboard.open を登録する）
+import './plugins/whiteboard/setup.js';
 import './plugins/monitor/monitor.js';
 import './player/photo.js';
 import './ui/radial-menu.js';

@@ -7,7 +7,8 @@ import { host as pluginHost } from '../../app.js';
 import { avatarHeight, defaultAvatarParts, riggedBones } from '../../avatar/avatar-loader.js';
 import { pickupEmote, playEmote } from '../../avatar/pose.js';
 import { showAchievement } from '../achievements/achievement.js';
-import { distToPlayer, playerGroup, roomArea } from '../../player/player.js';
+import { distToPlayer, player, playerGroup, roomArea } from '../../player/player.js';
+const isProne = () => player.movement.isProne();
 import { showToast, toWorldZ } from '../../util.js';
 import { buildState, pcBuild, pcSelectionOpen } from '../pc-build/station.js';
 
@@ -201,6 +202,8 @@ const pickupShoulder = new THREE.Vector3();
 const pickupWorldPosition = new THREE.Vector3();
 const collectibleActions = [];
 // 手の届くアイテムを拾う操作（prone: 伏せているときは右肩からの距離で選ぶ）
+// 伏せている間は、床に落ちているアイテムを拾うことだけができる
+pluginHost.hooks.filter('action:select', (best) => (isProne() ? findNearbyPickup(true) : best), { priority: 20 });
 export function findNearbyPickup(prone) {
   const rig = riggedBones || defaultAvatarParts;
   const shoulder = rig?.rightUpperArm?.bone;

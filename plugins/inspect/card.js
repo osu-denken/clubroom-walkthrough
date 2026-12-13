@@ -1,5 +1,6 @@
 // 調べたときの説明カードと、調べる操作。調べられる物は部屋の objects.json で inspect を付けた物（index.js が集める）
 import { host as pluginHost } from '../../app.js';
+import { distToPlayer } from '../../player/player.js';
 import { playEmote, resolveSharedEmote } from '../../avatar/pose.js';
 import { createElement } from '../../util.js';
 
@@ -36,3 +37,8 @@ const inspectActions = () =>
     }
   }));
 pluginHost.registries.register('interactable', 'inspectables', { action: inspectActions });
+
+// 離れたら説明カードを閉じる
+pluginHost.hooks.on('frame', () => {
+  if (inspecting && distToPlayer(inspecting) > 1.6) hideInspect();
+});
