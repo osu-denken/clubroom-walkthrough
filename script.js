@@ -15,7 +15,6 @@ import './rooms/common/player.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
-import './plugins/pc-build/station.js';
 import debug from './plugins/debug/index.js';
 import { currentAvatarRoot, riggedBones } from './plugins/avatar/loader.js';
 import { debugPose, emoteRegistry, playEmote, updateDebugSkeleton } from './plugins/avatar/pose.js';
@@ -23,7 +22,6 @@ import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
 import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } from './rooms/common/doors.js';
-import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station.js';
 
 // ==========================================
 // 12. メインループ
@@ -32,10 +30,6 @@ import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
 hooks.on('player:before-update', (dt) => updateDoors(dt));
 // PC の前へ歩く動作（歩いている間は歩行のポーズにする）
-hooks.filter('player:walking', (walking, dt) => {
-  const walkingToPc = updateBuild(dt, walking);
-  return player.sitState.active ? walking : walking || walkingToPc;
-});
 hooks.on('player:update', (dt) => updateMultiplayer(dt));
 let playerVisible = true;
 // 開いたドアの向こうのエリアも表示する（廊下からは両隣の部屋も見える）
@@ -51,7 +45,6 @@ hooks.filter('area:visible', (visible, id) => {
 hooks.on('player:render', (renderCamera) => {
   updateRoomLighting(pluginHost.plugins.get('lights').isLit(player.areas.currentId()));
   updateWallCutaway(renderCamera.position);
-  updatePcAssemblyOutline();
   // 作業台のカメラで描画する間は、自分のアバターを隠す
   playerVisible = playerGroup.visible;
   if (renderCamera !== camera) playerGroup.visible = false;

@@ -9,15 +9,12 @@ import {
   halfD,
   halfW,
   objects,
-  seats,
-  toWorldZ
+  seats
 } from './structure.js';
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';
-import collect from '../../plugins/collect/index.js';
 import items from './items.json';
-import { buildState, pcBuild, pcSelectionOpen, resetPcBuild } from '../../plugins/pc-build/station.js';
-import { player, roomArea } from '../common/player.js';
+import { player } from '../common/player.js';
 import furnitureCarry from '../../plugins/furniture/carry.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
@@ -53,21 +50,8 @@ host.use(
   })
 );
 
-// 拾う物（隠しアイテムと PC パーツ）。集めた PC パーツは参加者と共有する
-host.use(
-  collect({
-    items,
-    parent: roomArea,
-    toWorldZ,
-    pcParts: {
-      ids: () => pcBuild.partIds,
-      clone: (id) => pcBuild.clonePart(id),
-      isInstalled: (id) => pcBuild.isInstalled(id),
-      busy: () => pcBuild.busy || pcSelectionOpen || buildState.phase !== 'none'
-    },
-    sharedKey: 'room.8.items'
-  })
-);
+// 拾う物（隠しアイテムと PC パーツの置き場所。collect プラグイン）
+for (const item of items) host.registries.register('collectible', item.id, item);
 
 // 部室（8）と隣の空き部屋（7・9）の照明のスイッチ（lights プラグイン）
 host.registries.register('light-switch', 'room.8.light', {
@@ -105,7 +89,7 @@ host.settings.add({
         label: 'PCを分解する',
         run: () => {
           dialog.closeDialog();
-          void resetPcBuild();
+          void host.plugins.get('pc-build').reset();
         }
       }
     ];

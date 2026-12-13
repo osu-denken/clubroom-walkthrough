@@ -2,10 +2,11 @@
 // 集めた記録はブラウザーに保存し、集めた PC パーツは参加者と共有する。
 //
 // options
-//   items: 拾う物の配列（rooms/room8/items.json。y は置く高さ、size は箱の幅・高さ・奥行き。pcPart を持つ物は PC パーツの置き場所）
-//   parent: アイテムを置く three.js のグループ / toWorldZ(z): 部屋の z をワールド座標にする
-//   pcParts: PC パーツの情報。{ ids(), clone(id), isInstalled(id), busy() }
-//   sharedKey: 集めた PC パーツを共有する状態のキー / seatedReach: 座ったまま手が届く距離（既定 0.9 m）
+// 拾う物は登録先 collectible に登録する（部屋の側が、置く物の一覧を登録する）。
+//   host.registries.register('collectible', ID, { x, y, z, size, color, name, pcPart? })
+//   y は置く高さ、size は箱の幅・高さ・奥行き。pcPart を持つ物は PC パーツの置き場所（パーツは pc-build プラグインが選ぶ）
+// options（config/collect.json）: area（アイテムを置くエリアの ID）・shared（集めた PC パーツを共有する状態のキー）・
+//   seatedReach（座ったまま手が届く距離。既定 0.9 m）
 // API: init()（アイテムを置く。PC パーツの情報が使えるようになってから呼ぶ）・hasPcPart(id)・findNearbyPickup(prone)・
 //      reset()（確かめてから元に戻す）・toggleInventory()
 import * as THREE from 'three';
@@ -33,19 +34,29 @@ const ITEM_ICONS = {
 };
 const PICKUP_GRAB = 0.45; // 手が届く時刻（秒）
 
-export default function collect({ items, parent, toWorldZ = (z) => z, pcParts, sharedKey, seatedReach = 0.9 }) {
+export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } = {}) {
   return {
     id: 'collect',
+    requires: ['pc-build'],
     setup(context) {
       const { showToast, dialog } = context;
+      context.defineRegistry('collectible');
+      // PC パーツの情報（ids・clone・isInstalled・busy）
+      const pcParts = {
+        ids: () => context.plugin('pc-build').partIds,
+        clone: (id) => context.plugin('pc-build').clonePart(id),
+        isInstalled: (id) => context.plugin('pc-build').isInstalled(id),
+        busy: () => context.plugin('pc-build').busy()
+      };
       const player = () => context.player;
       const rig = () => player().avatar.bones || player().avatar.defaultParts;
       const COLLECTIBLES = [];
       const missingPcParts = new Set();
-      // 通常の隠しアイテムの記録を引き継ぎ、PCパーツの回収はプレイごとに管理する
-      const persistentItems = items.filter((item) => !item.pcPart);
-      const persistentIds = new Set(persistentItems.map((item) => item.id));
-      const collected = new Set(loadPref('collected', [], Array.isArray).filter((id) => persistentIds.has(id)));
+      // 通常の隠しアイテムの記録を引き継ぎ、PCパーツの回収はプレイごとに管理する（一覧は init のときに登録先から読む）
+      let items = [];
+      let persistentItems = [];
+      const persistentIds = new Set();
+      const collected = new Set();
       const saveCollected = () =>
         savePref(
           'collected',
@@ -53,9 +64,8 @@ export default function collect({ items, parent, toWorldZ = (z) => z, pcParts, s
         );
       const hasPcPart = (id) => !missingPcParts.has(id) || collected.has('pc-' + id);
 
-      // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く
+      // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く（area のエリアのグループの中）
       const group = new THREE.Group();
-      parent.add(group);
       const sparkleMat = new THREE.MeshBasicMaterial({
         color: 0xfff7cc,
         transparent: true,
@@ -65,7 +75,7 @@ export default function collect({ items, parent, toWorldZ = (z) => z, pcParts, s
       const sparkleGeo = new THREE.OctahedronGeometry(0.03);
       function addCollectible(c, model) {
         const g = new THREE.Group();
-        g.position.set(c.x, c.y + 0.04, toWorldZ(c.z));
+        g.position.set(c.x, c.y + 0.04, c.z);
         const body =
           model ||
           new THREE.Mesh(
@@ -86,6 +96,14 @@ export default function collect({ items, parent, toWorldZ = (z) => z, pcParts, s
       }
       const actions = [];
       function init() {
+        items = context
+          .registry('collectible')
+          .entries()
+          .map(([id, item]) => ({ id, ...item }));
+        persistentItems = items.filter((item) => !item.pcPart);
+        for (const item of persistentItems) persistentIds.add(item.id);
+        for (const id of loadPref('collected', [], Array.isArray)) if (persistentIds.has(id)) collected.add(id);
+        (context.player.areas.get(area)?.group ?? context.scene).add(group);
         for (const item of persistentItems) addCollectible({ ...item });
         const slots = items.filter((item) => item.pcPart);
         const candidates = [...pcParts.ids()];

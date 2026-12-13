@@ -10,7 +10,6 @@ import { playSfxAt } from '../../app.js';
 import { hooks, host } from '../../app.js';
 import { player, playerGroup } from './player.js';
 import { VIEW, wrapAngle } from 'metaroom';
-import { buildState } from '../../plugins/pc-build/station.js';
 
 const PLAYER_RADIUS = 0.26;
 const posture = {
@@ -19,7 +18,7 @@ const posture = {
   isSitting: () => player.sitState.active
 };
 // PC の組み立て中は、ドアを使わない
-const canUseDoors = () => buildState.phase === 'none';
+const canUseDoors = () => host.plugins.get('pc-build').phase() === 'none';
 host.use(
   portal({
     area: 'room8',
