@@ -24,11 +24,11 @@ export default function playerPlugin({
   return {
     id: 'player',
     setup(context) {
-      context.registries.define('seats');
+      context.defineRegistry('seats');
       const rules = playerRules;
       const seats = () =>
-        context.registries
-          .of('seats')
+        context
+          .registry('seats')
           .entries()
           .flatMap(([, list]) => list());
       player = createPlayer(context.app, {

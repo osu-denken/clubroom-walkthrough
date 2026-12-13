@@ -18,7 +18,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
     optional: ['multiplayer'],
     setup(context) {
       const { hooks, modal, showToast } = context;
-      context.registries.define('carry-room');
+      context.defineRegistry('carry-room');
       const player = () => context.player;
       // マルチプレイ（読み込まれていなければ undefined）
       const multiplayer = () => context.plugin('multiplayer', { optional: true });
@@ -34,7 +34,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
       const inCurrentArea = (f) => (f.target.area ?? room) === currentId();
       function init() {
         if (furniture) return;
-        const entry = context.registries.of('carry-room').entries()[0];
+        const entry = context.registry('carry-room').entries()[0];
         if (!entry) return;
         let options;
         [room, options] = entry;

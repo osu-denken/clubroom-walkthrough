@@ -16,7 +16,7 @@ export default function avatar() {
     requires: ['player'],
     optional: ['debug'],
     setup(context) {
-      const emotes = context.registries.of('emote');
+      const emotes = context.registry('emote');
       setEmoteRegistry(emotes);
       const inspectTarget = new THREE.Vector3();
       // 家具の持ち運び（furniture-carry プラグイン）・調べる（inspect プラグイン）
@@ -39,7 +39,7 @@ export default function avatar() {
         }
       });
 
-      if (!context.registries.has('debug-bar')) return {};
+      if (!context.plugin('debug', { optional: true })) return {};
       // ボーンを線で表示する（指のボーンが正しく見つかっているかの確認用）
       function updateSkeleton() {
         if (debugPose.helper) {

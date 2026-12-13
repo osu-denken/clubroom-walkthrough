@@ -12,15 +12,15 @@ export default function debug() {
   return {
     id: 'debug',
     setup(context) {
-      context.registries.define('debug-bar');
-      context.registries.define('debug-pick');
+      context.defineRegistry('debug-bar');
+      context.defineRegistry('debug-pick');
       setDebugRenderer(context.renderer);
       const log = getDebugLog();
       if (!DEBUG) return { log };
       const { t, showToast } = context;
       context.hooks.filter('input:alt-click', (done, event) => {
         if (done) return done;
-        for (const [, root] of context.registries.of('debug-pick').entries()) {
+        for (const [, root] of context.registry('debug-pick').entries()) {
           const object = root();
           if (object) pickObject({ root: object, camera: context.camera, event, log, showToast, t });
         }
@@ -30,8 +30,8 @@ export default function debug() {
       context.on('frame', () => {
         if (created) return;
         created = true;
-        const bars = context.registries
-          .of('debug-bar')
+        const bars = context
+          .registry('debug-bar')
           .entries()
           .map(([, bar]) => bar(log));
         createDebugPanel({ log, t, bars });
