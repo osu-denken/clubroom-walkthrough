@@ -7,7 +7,7 @@ import { VIEW, colliders, createElement, showToast, toWorldZ, wrapAngle } from '
 import { showAchievement } from '../achievements/achievement.js';
 import { playerGroup, roomArea } from '../../rooms/common/player.js';
 import { advanceGait, foregroundHandTarget, playEmote } from '../avatar/pose.js';
-import { playSfx } from '../../audio.js';
+import { playSfx } from '../../app.js';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import { camera, player } from '../../rooms/common/player.js';
 import { hasPcPart } from '../collect/collect.js';

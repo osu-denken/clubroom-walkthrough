@@ -11,7 +11,7 @@ import {
   roomLightSwitch,
   roomLightSwitchMat
 } from './structure.js';
-import { playSfxAt } from '../../audio.js';
+import { playSfxAt } from '../../app.js';
 import { addLang } from '../../app.js';
 import { dialog, host } from '../../app.js';
 import { buildSettingRow } from 'metaroom';

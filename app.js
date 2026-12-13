@@ -3,6 +3,7 @@
 import { createMetaroom } from 'metaroom';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
+import audio from 'metaroom/plugins/audio';
 import assets from 'virtual:metaroom-assets';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
@@ -72,3 +73,11 @@ export function pluginConfig(id) {
 
 // アプリとしてのインストールとオフライン表示（metaroom の Service Worker を使用する）。キャッシュの名前は以前の版と同じにする
 registerPwa({ name: 'clubroom-walkthrough' });
+
+// 効果音（metaroom の audio プラグイン）。音は各プラグインの assets/ に置き、音ごとの音量は config/audio.json で決める
+host.use(audio(pluginConfig('audio')));
+// 部屋の中で鳴る効果音。at（{ x, y, z }）の位置の音として、参加者の画面でも鳴らす
+export const playSfxAt = (name, at, options = {}) => host.plugins.get('audio').playSfx(name, { ...options, at });
+// 自分の画面だけで鳴らす効果音。spatial（{ gain, pan }）で音量と左右を変える
+export const playSfx = (name, delay = 0, spatial) =>
+  host.plugins.get('audio').playSfx(name, { delay, spatial, share: false });

@@ -6,7 +6,7 @@ import { adjacentRooms } from './adjacent-rooms.js';
 import { corrNorthZ, doorHingeX, doorPassageX, doorPivotZ, doorSeamX } from './layout.js';
 import { entranceDoor, entranceHandle, rackDoor, rackHandle, worldMaxZ } from '../room8/structure.js';
 import { advanceGait, playEmote } from '../../plugins/avatar/pose.js';
-import { playSfxAt } from '../../audio.js';
+import { playSfxAt } from '../../app.js';
 import { addLang, hooks, host } from '../../app.js';
 import { player, playerGroup } from './player.js';
 import { VIEW, wrapAngle } from '../../util.js';

@@ -1,0 +1,34 @@
+{
+  "effects": {
+    "doors/rack-open": {
+      "gain": 1
+    },
+    "doors/rack-close": {
+      "gain": 1
+    },
+    "doors/entrance-open": {
+      "gain": 0.65
+    },
+    "doors/entrance-close": {
+      "gain": 0.72
+    },
+    "pc-build/click": {
+      "gain": 0.42
+    },
+    "pc-build/screw": {
+      "gain": 0.36
+    },
+    "pc-build/thunk": {
+      "gain": 0.52
+    },
+    "pc-build/beep": {
+      "gain": 0.35
+    },
+    "pc-build/power": {
+      "gain": 0.43
+    },
+    "achievements/achievement": {
+      "gain": 0.48
+    }
+  }
+}

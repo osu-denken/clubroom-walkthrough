@@ -20,7 +20,6 @@ import './rooms/common/player.js';
 import './rooms/common/camera.js';
 import './rooms/common/doors.js';
 import './plugins/avatar/pose.js';
-import './audio.js';
 // ホワイトボード（調べる物の command whiteboard.open を登録する）
 import './plugins/whiteboard/setup.js';
 import './plugins/monitor/monitor.js';
