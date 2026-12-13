@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defineConfig } from 'vite';
 import { servePwaWorker } from 'metaroom/pwa/vite-plugin.js';
@@ -92,6 +92,15 @@ export default defineConfig({
       generateBundle() {
         for (const [fileName, file] of Object.entries(STATIC_FILES))
           this.emitFile({ type: 'asset', fileName, source: readFileSync(file) });
+      },
+      // manifest はルートの manifest.webmanifest を使う（Vite が assets/ へ移すと、中のアイコンの相対パスが変わるため）
+      writeBundle({ dir }) {
+        const file = `${dir}/index.html`;
+        const html = readFileSync(file, 'utf8');
+        writeFileSync(
+          file,
+          html.replace(/href="[^"]*assets\/manifest-[^"]+\.webmanifest"/, 'href="./manifest.webmanifest"')
+        );
       }
     }
   ]
