@@ -131,8 +131,8 @@ npm run preview  # ビルドした dist/ を配信する
 | --- | --- |
 | `index.html`・`script.js` | ページと起動処理（メインループ） |
 | `app.js` | アプリの土台（metaroom の createMetaroom。言語・プラグインのホスト・描画・画面の枠・通知・ダイアログ・キー操作・PWA・プラグインの設定の読み込み） |
-| `rooms/` | 部屋ごとの形状・置いた物・エリア（歩ける範囲とカメラの範囲）。`room8/` が部室、`corridor/` が廊下と隣の部屋（7・9）。`common/` は共通の寸法と部品、プレイヤー（`player.js`。metaroom の createPlayer）、部屋どうしのつながりと扉（`doors.js`）、壁を消す演出（`camera.js`） |
-| `plugins/` | 部室の機能（ドア・照明・扇風機・冷蔵庫・家具とその持ち運び・モニター・調べる・拾う・所持品・PCの組み立て・ホワイトボード・チャット・実績）と、アバター（`avatar/`）・マルチプレイ（`multiplayer/`）・デバッグ表示（`debug/`）。モニター内に表示するサイトが読み込むスクリプトは `monitor/fullscreen.js` に置き、公開URLはルートの `monitor-fullscreen.js` のままとする（`vite.config.js` の `STATIC_FILES`）。各機能の条件（扉を通る間は座らないなど）は、その機能のプラグインがフックで渡す |
+| `rooms/` | 部屋ごとの形状・置いた物・エリア（歩ける範囲とカメラの範囲）。`room8/` が部室、`corridor/` が廊下と隣の部屋（7・9）。`common/` は共通の寸法と部品、プレイヤー（`player.js`。metaroom の createPlayer）、部屋どうしのつながりと扉（`doors.js`）、壁を消す演出（`camera.js`）、マルチプレイでアバターと姿勢を渡す接続（`multiplayer/`） |
+| `plugins/` | 部室の機能（ドア・照明・扇風機・冷蔵庫・家具とその持ち運び・モニター・調べる・拾う・所持品・PCの組み立て・ホワイトボード・チャット・実績）と、アバター（`avatar/`）・デバッグ表示（`debug/`）。モニター内に表示するサイトが読み込むスクリプトは `monitor/fullscreen.js` に置き、公開URLはルートの `monitor-fullscreen.js` のままとする（`vite.config.js` の `STATIC_FILES`）。各機能の条件（扉を通る間は座らないなど）は、その機能のプラグインがフックで渡す |
 | `config/` | プラグインの設定の上書き（`<プラグインの ID>.json`。効果音の音量は `audio.json`） |
 | `sw.js` | Service Worker。スコープをサイト全体にするため、ルートに置く |
 

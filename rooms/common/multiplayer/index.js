@@ -14,13 +14,13 @@ import {
   getFaceTrackingState,
   hasAvatarSource,
   hiddenAvatarParts
-} from '../avatar/loader.js';
-import { AvatarController } from '../avatar/controller.js';
-import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } from '../avatar/pose.js';
-import { addLang, t } from '../../app.js';
-import { pluginConfig } from '../../app.js';
-import { modal, host as pluginHost } from '../../app.js';
-import { camera, player, playerGroup, scene } from '../../rooms/common/player.js';
+} from '../../../plugins/avatar/loader.js';
+import { AvatarController } from '../../../plugins/avatar/controller.js';
+import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } from '../../../plugins/avatar/pose.js';
+import { addLang, t } from '../../../app.js';
+import { pluginConfig } from '../../../app.js';
+import { modal, host as pluginHost } from '../../../app.js';
+import { camera, player, playerGroup, scene } from '../player.js';
 
 addLang(lang);
 

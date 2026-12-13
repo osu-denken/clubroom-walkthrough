@@ -1,5 +1,5 @@
 import './app.js';
-import { updateMultiplayer } from './plugins/multiplayer/index.js';
+import { updateMultiplayer } from './rooms/common/multiplayer/index.js';
 import { restoreAvatarSession } from './plugins/avatar/loader.js';
 import { entranceDoor, entranceGroup, roomGroup } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
