@@ -34,6 +34,8 @@ export const {
   modal,
   controls
 } = app;
+// ほかの画面（モニター・選択画面など）を開いている間は、ダイアログを開かない
+hooks.guard('dialog:open', () => !modal.isOpen());
 frame.toolbar.append(template('toolbar-items'));
 frame.addButton({
   area: 'toolbarEnd',

@@ -145,6 +145,8 @@ partPicker.addEventListener('keydown', (e) => {
 hooks.guard('player:posture', () => buildState.phase === 'none');
 hooks.guard('player:lie-down', () => buildState.phase === 'none');
 hooks.guard('player:stand', () => buildState.phase !== 'work');
+// PC を組み立てている間は、ダイアログを開かない
+hooks.guard('dialog:open', () => buildState.phase === 'none');
 // PC を組み立てている間は、近くの操作を選ばない
 hooks.guard('action:find', () => buildState.phase === 'none');
 // PC の作業中は移動しない。パーツの選択画面を開いている間は作業台のカメラで描画する

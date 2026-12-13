@@ -4,7 +4,9 @@ import { whiteboardTex } from '../../rooms/room8/structure.js';
 import { addLang, t } from '../../app.js';
 import { host as pluginHost } from '../../app.js';
 import { showToast } from '../../util.js';
-import { onDialogClose, openDialog } from '../../ui/dialog.js';
+import { dialog } from '../../app.js';
+
+const { onDialogClose, openDialog } = dialog;
 
 // 部室のホワイトボード（plugins/whiteboard）を登録する。絵は参加者と共有する
 addLang(paintLang);

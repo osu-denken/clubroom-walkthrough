@@ -13,7 +13,11 @@ import {
 } from './structure.js';
 import { playSfxAt } from '../../audio.js';
 import { addLang } from '../../app.js';
-import { host } from '../../app.js';
+import { dialog, host } from '../../app.js';
+import { buildSettingRow } from 'metaroom';
+import { resetCollectibles } from '../../plugins/collect/collect.js';
+import { resetPcBuild } from '../../plugins/pc-build/station.js';
+import { confirmItemReset } from '../../plugins/collect/inventory.js';
 import { distToPlayer, player, playerGroup } from '../../player/player.js';
 import { getAdjacentRoomNumber, isInCorridor, isInEmptyRoom } from '../common/doors.js';
 import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
@@ -74,3 +78,33 @@ host.use(
     distanceTo: distToPlayer
   })
 );
+
+// 設定画面の「データ」の節（拾ったアイテムと組み立てた PC を元に戻す）
+host.settings.add({
+  id: 'data',
+  order: 100,
+  label: 'データ',
+  icon: 'database',
+  build: () => {
+    const panel = document.createDocumentFragment();
+    const actions = [
+      {
+        label: 'アイテムをリセット',
+        // 確認のダイアログを開くため、先に設定画面を閉じる
+        run: () => {
+          dialog.closeDialog();
+          resetCollectibles(confirmItemReset);
+        }
+      },
+      {
+        label: 'PCを分解する',
+        run: () => {
+          dialog.closeDialog();
+          void resetPcBuild();
+        }
+      }
+    ];
+    for (const action of actions) panel.append(buildSettingRow({ type: 'button', button: '実行', ...action }, []));
+    return panel;
+  }
+});

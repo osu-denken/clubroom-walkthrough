@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { createPlayer } from 'metaroom';
+import gamepad from 'metaroom/plugins/gamepad';
+import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
+import vr, { lang as vrLang } from 'metaroom/plugins/vr';
 import { entranceGroup, roomGroup, ROOM_H, ROOM_Z_OFFSET, seats } from '../rooms/room8/structure.js';
 import { corridorGroup } from '../rooms/corridor/structure.js';
 import { adjacentRooms } from '../rooms/common/adjacent-rooms.js';
@@ -12,7 +15,7 @@ import { debugLog } from '../ui/debug-log.js';
 // ==========================================
 // シーン・カメラ・レンダラーは createMetaroom（app.js）が作る
 export { scene, camera, renderer } from '../app.js';
-import { app, scene, renderer } from '../app.js';
+import { addLang, app, camera, host, scene, renderer } from '../app.js';
 scene.background = new THREE.Color(0xe2e8f0);
 // 画質：描画の解像度（metaroom の createRenderQuality）
 export const RENDER_QUALITIES = { low: '省電力', standard: '標準', high: '高画質' };
@@ -76,7 +79,8 @@ export const player = createPlayer(app, {
     sprint: 'Control',
     sneak: { key: 'Shift', label: 'スニーク・写真で下降' },
     jump: { label: 'ジャンプ・写真で上昇' },
-    prone: { label: 'うつ伏せ・起きる' }
+    prone: { label: 'うつ伏せ・起きる' },
+    crouch: { key: 'KeyC', label: '深くしゃがむ', group: '姿勢' }
   },
   // 座るキーでは、その場の床に座る（座っていれば立つ）。近くの椅子には操作の案内から座る
   commands: { sit: () => (player.sitState.active ? player.sitting.standUp() : player.sitting.sitOnFloor()) },
@@ -126,3 +130,17 @@ export const distToPlayer = (target) =>
   Math.hypot(target.x - playerGroup.position.x, target.wz - playerGroup.position.z);
 
 initAvatarLoader(player.avatar);
+
+// ゲームコントローラーと VR（metaroom の gamepad・vr プラグイン）。ボタンの操作・走る・VR のカメラはプラグインが扱う
+addLang(gamepadLang);
+addLang(vrLang);
+host.use(gamepad());
+host.use(
+  vr({
+    renderer,
+    camera,
+    scene,
+    follow: () => ({ position: playerGroup.position, yaw: player.view.state.yaw }),
+    button: document.getElementById('top-bar') ?? document.body
+  })
+);

@@ -30,6 +30,15 @@ hooks.filter('action:select', (best) => (getFurnitureCarry() ? carryAction() : b
 // 家具を持ち上げる・置く間は移動せず、持っている間は速さを 1.6 m/s までにする
 host.registries.register('movement', 'furniture-carry', { active: furnitureCarryBusy, update: () => false });
 hooks.filter('player:speed', (speed) => (getFurnitureCarry() ? Math.min(speed, 1.6) : speed), { priority: 100 });
+// アクションメニューの「ツール → 家具配置」から、近くの家具の位置と向きを数値で変える
+host.menu.add('tools', () => ({
+  label: '家具配置',
+  icon: 'couch',
+  order: 20,
+  disabled: !canEditNearbyFurniture(),
+  run: editNearbyFurniture,
+  dialog: true
+}));
 // Esc で、持っている家具を元の位置に戻す（いちばん先に判定する）
 hooks.filter('escape', (done) => done || cancelFurnitureCarry(), { priority: 10 });
 // キー G で、近くの家具を持つ・持っている家具を置く

@@ -18,15 +18,14 @@ import './ui/debug-log.js';
 import './ui/debug.js';
 import './player/player.js';
 import './rooms/common/camera.js';
-import { updateKeyHints } from './player/key-bindings.js';
-import './player/gamepad.js';
 import './rooms/common/doors.js';
 import './avatar/pose.js';
 import './audio.js';
 // ホワイトボード（調べる物の command whiteboard.open を登録する）
 import './plugins/whiteboard/setup.js';
 import './plugins/monitor/monitor.js';
-import './ui/radial-menu.js';
+import './plugins/collect/inventory.js';
+import './plugins/furniture/controls.js';
 import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './ui/debug.js';
 import { camera, player, playerGroup, roomArea, updateRoomLighting } from './player/player.js';
@@ -115,7 +114,6 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 // デバッグパネルはエモートなどを参照するため、すべての定義が終わってから作る
 initMultiplayer();
 initCollectibles();
-updateKeyHints();
 setupDebugPanel();
 app.start((dt) => player.update(dt));
 restoreAvatarSession();
