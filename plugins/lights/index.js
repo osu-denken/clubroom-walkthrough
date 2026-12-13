@@ -8,10 +8,11 @@ export const lang = { ja_jp, en_us };
 const ON = { bar: 0xffffff, switch: 0xe2e8f0 };
 const OFF = { bar: 0x777b80, switch: 0x94a3b8 };
 
-// switches: [{ key, target, barMat, switchMat, isHere() }]
-//   key: 共有状態のキー / target: スイッチの位置 / isHere(): その部屋にいるか
-// canUse(): 操作できる姿勢か / reach: スイッチに届く距離 / distanceTo(target)
-export default function lights({ switches, canUse = () => true, reach = 0.65, distanceTo }) {
+// switches: [{ key, area, target, barMat, switchMat }]
+//   key: 共有状態のキー / area: スイッチで点け消しするエリアの ID / target: スイッチの位置
+// currentArea(): 今いるエリアの ID / canUse(): 操作できる姿勢か / reach: スイッチに届く距離 / distanceTo(target)
+// isLit(areaId) で、そのエリアが明るいか（スイッチのないエリアは常に明るい）を返す
+export default function lights({ switches, currentArea, canUse = () => true, reach = 0.65, distanceTo }) {
   return {
     id: 'lights',
     setup(context) {
@@ -45,7 +46,7 @@ export default function lights({ switches, canUse = () => true, reach = 0.65, di
         stage: 'first',
         action: () => {
           if (!canUse()) return null;
-          const s = switches.find((candidate) => candidate.isHere() && distanceTo(candidate.target) < reach);
+          const s = switches.find((candidate) => candidate.area === currentArea() && distanceTo(candidate.target) < reach);
           return s ? actions.get(s.key)[Number(isOn(s.key))] : null;
         }
       });
@@ -58,7 +59,8 @@ export default function lights({ switches, canUse = () => true, reach = 0.65, di
           validate: (value) => typeof value === 'boolean'
         });
       }
-      return { isOn, toggle };
+      const isLit = (areaId) => switches.every((s) => s.area !== areaId || isOn(s.key));
+      return { isOn, isLit, toggle };
     }
   };
 }

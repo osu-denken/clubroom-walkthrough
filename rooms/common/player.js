@@ -121,6 +121,14 @@ export const player = createPlayer(app, {
   },
   showArms: false
 });
+
+// 各エリアの three.js のグループ。今いるエリアと移る先のエリアだけを表示する（開いたドア越しに見せる分は script.js の area:visible）
+for (const [id, group] of [
+  ['room8', roomArea],
+  ['corridor', corridorGroup],
+  ...Object.entries(adjacentRooms).map(([n, room]) => [`room${n}`, room.group])
+])
+  player.areas.get(id).group = group;
 export const playerGroup = player.group;
 playerGroup.rotation.y = Math.PI; // 部屋の奥(-Z)向きでスタート
 // x と wz（ワールド座標の Z）を持つ物と、プレイヤーとの水平距離

@@ -19,14 +19,13 @@ import { resetCollectibles } from '../../plugins/collect/collect.js';
 import { resetPcBuild } from '../../plugins/pc-build/station.js';
 import { confirmItemReset } from '../../plugins/collect/inventory.js';
 import { distToPlayer, player, playerGroup } from '../common/player.js';
-import { getAdjacentRoomNumber, isInCorridor, isInEmptyRoom } from '../common/doors.js';
 import { isFurnitureIdCarried } from '../../plugins/furniture/carry.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
 host.hooks.filter(
   'action:select',
   (best, list) =>
-    (!isInCorridor() && !isInEmptyRoom()) || list.some(([entry, action]) => entry.stage === 'first' && action === best)
+    player.areas.currentId() === 'room8' || list.some(([entry, action]) => entry.stage === 'first' && action === best)
       ? best
       : null,
   { priority: 10 }
@@ -47,6 +46,7 @@ host.use(
   fridge({
     doors: fridgeDoors,
     target: fridgeTarget,
+    currentArea: () => player.areas.currentId(),
     canUse: () => !player.sitState.active && !player.movement.jump.active && playerGroup.position.y <= 0,
     part: () => (player.movement.state.crouchBlend > 0.45 ? 'lower' : 'upper'),
     // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
@@ -64,16 +64,17 @@ host.use(
         target: roomLightSwitch,
         barMat: roomLightBarMat,
         switchMat: roomLightSwitchMat,
-        isHere: () => !isInCorridor() && !isInEmptyRoom()
+        area: 'room8'
       },
       ...[7, 9].map((n) => ({
         key: `room.${n}.light`,
         target: adjacentRooms[n].lightSwitch,
         barMat: adjacentRooms[n].barMat,
         switchMat: adjacentRooms[n].switchMat,
-        isHere: () => isInEmptyRoom() && getAdjacentRoomNumber() === n
+        area: `room${n}`
       }))
     ],
+    currentArea: () => player.areas.currentId(),
     canUse: () => !player.sitState.active && !player.movement.isProne() && playerGroup.position.y <= 0,
     distanceTo: distToPlayer
   })

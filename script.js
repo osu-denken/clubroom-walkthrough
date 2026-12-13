@@ -27,12 +27,11 @@ import './plugins/collect/inventory.js';
 import './plugins/furniture/controls.js';
 import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './plugins/debug/index.js';
-import { camera, player, playerGroup, roomArea, updateRoomLighting } from './rooms/common/player.js';
+import { camera, player, playerGroup, updateRoomLighting } from './rooms/common/player.js';
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
 import {
   isInCorridor,
-  isInEmptyRoom,
   isUsingEmptyDoor,
   getAdjacentRoomNumber,
   updateDoors
@@ -57,19 +56,18 @@ hooks.filter('player:walking', (walking, dt) => {
 });
 hooks.on('player:update', (dt) => updateMultiplayer(dt));
 let playerVisible = true;
-// 描画の直前に、いる場所に合わせて部屋の表示と明るさ・壁の切り抜きを決める
-hooks.on('player:render', (renderCamera) => {
-  const doorOpen = entranceDoor.rotation.y !== 0;
-  const corridor = isInCorridor();
-  const empty = isInEmptyRoom();
-  const lightKey = empty ? `room.${getAdjacentRoomNumber()}.light` : 'room.8.light';
-  updateRoomLighting(corridor || pluginHost.plugins.get('lights').isOn(lightKey));
+// 開いたドアの向こうのエリアも表示する（廊下からは両隣の部屋も見える）
+hooks.filter('area:visible', (visible, id) => {
+  if (visible) return true;
+  const entranceOpen = entranceDoor.rotation.y !== 0;
   const emptyOpen = isUsingEmptyDoor();
-  roomArea.visible = (!corridor && !empty && !emptyOpen) || doorOpen;
-  corridorGroup.visible = corridor || doorOpen || emptyOpen;
-  const adjacentNumber = getAdjacentRoomNumber();
-  for (const [n, room] of adjacentRoomEntries)
-    room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === adjacentNumber);
+  if (id === 'room8') return entranceOpen;
+  if (id === 'corridor') return entranceOpen || emptyOpen;
+  return isInCorridor() || (emptyOpen && id === `room${getAdjacentRoomNumber()}`);
+});
+// 描画の直前に、いるエリアに合わせて明るさと壁の切り抜きを決める
+hooks.on('player:render', (renderCamera) => {
+  updateRoomLighting(pluginHost.plugins.get('lights').isLit(player.areas.currentId()));
   updateWallCutaway(renderCamera.position);
   updatePcAssemblyOutline();
   // 作業台のカメラで描画する間は、自分のアバターを隠す
