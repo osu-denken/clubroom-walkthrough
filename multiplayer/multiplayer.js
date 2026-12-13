@@ -17,13 +17,7 @@ import {
   hiddenAvatarParts
 } from '../avatar/avatar-loader.js';
 import { AvatarController } from '../avatar/avatar-controller.js';
-import {
-  emoteState,
-  getHandTrackingState,
-  getHeadLookState,
-  isSharedEmote
-} from '../avatar/pose.js';
-import { playFootstep } from '../audio.js';
+import { emoteState, getHandTrackingState, getHeadLookState, isSharedEmote } from '../avatar/pose.js';
 import { removeChatBubble, showChatBubble, showChatMessage } from '../plugins/chat/chat.js';
 import { addLang, t } from '../app.js';
 import { pluginConfig } from '../app.js';
@@ -96,7 +90,6 @@ pluginHost.use(
         height: ref.height,
         humanoid: ref.humanoid
       }),
-    playFootstep,
     chat: { show: showChatMessage, bubble: showChatBubble, removeBubble: removeChatBubble },
     ui: {
       isOpen: () => uiModal,

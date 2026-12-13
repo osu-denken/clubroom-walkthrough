@@ -21,8 +21,8 @@ import {
   worldMinZ
 } from '../rooms/room8/structure.js';
 import { advanceGait, playEmote } from '../avatar/pose.js';
-import { playFootstep, playSfx } from '../audio.js';
-import { addLang, } from '../app.js';
+import { playSfxAt } from '../audio.js';
+import { addLang } from '../app.js';
 import { hooks, host } from '../app.js';
 import { player, playerGroup, playerRules } from './player.js';
 import { colliders, VIEW, wrapAngle } from '../util.js';
@@ -30,15 +30,9 @@ import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } fro
 import { uiModal } from './interact.js';
 import { buildState } from '../plugins/pc-build/station.js';
 import { camYaw, viewMode } from './camera.js';
-import {
-  bindingHeld,
-  joyVec,
-  movementKeyHeld,
-  showTouchCrouch,
-  showTouchProne,
-} from './input.js';
+import { bindingHeld, joyVec, movementKeyHeld, showTouchCrouch, showTouchProne } from './input.js';
 import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
-import { sitState, } from './sitting.js';
+import { sitState } from './sitting.js';
 
 // ==========================================
 // 5. 移動・当たり判定（metaroom の createMovement に、部室の形と入力を渡す）
@@ -75,8 +69,7 @@ Object.assign(playerRules, {
   showProne: showTouchProne,
   canChangePosture: () => !isUsingDoor() && !photoMode && !uiModal && buildState.phase === 'none',
   canLieDown: () => !(uiModal && !photoMode) && !isUsingDoor() && buildState.phase === 'none',
-  canStandFromProne: () => !photoMode,
-  playFootstep
+  canStandFromProne: () => !photoMode
 });
 
 // 姿勢の量（crouchBlend・deepCrouchBlend・proneBlend）と、選んでいる速さ（speedLevel）
@@ -166,7 +159,7 @@ host.use(
     posture,
     canUse: canUseDoors,
     playEmote,
-    playSfx,
+    playSfx: playSfxAt,
     wrapAngle,
     shared: { rack: 'room.8.rack', entrances: { 7: 'room.7.door', 8: 'room.8.door', 9: 'room.9.door' } }
   })

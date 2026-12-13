@@ -21,6 +21,9 @@ export function createDoors(
   const { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, worldMaxZ } = layout;
   const { group: player, radius: PLAYER_RADIUS } = playerApi;
   const gripPoint = new THREE.Vector3();
+  const soundPoint = new THREE.Vector3();
+  // 扉の音はドアノブの位置で鳴らす（参加者の画面でもその位置の音として鳴る）
+  const playAt = (name, handle) => playSfx(name, handle.getWorldPosition(soundPoint));
   const insideDoorStopZ = doorPivotZ - (doorHingeX - doorSeamX) - PLAYER_RADIUS - 0.05;
   let adjacentRoomNumber = 9;
   let rackPhase = 'idle';
@@ -54,6 +57,39 @@ export function createDoors(
       grip: (time) => (time >= REACH_TIME * 0.75 && time < REACH_TIME + holdTime ? 0.7 : 0)
     });
   }
+
+  // 相手のアバターがドアに手を伸ばす動き。相手にいちばん近いドアノブへ手を伸ばす
+  const allHandles = () => [
+    { handle: entranceHandle, hold: 0.18 },
+    ...Object.values(adjacentRooms).map((room) => ({ handle: room.handle, hold: 0.18 })),
+    { handle: rackHandle, hold: Math.PI / 2 / HAND_SWING_SPEED, x: 0.03 }
+  ];
+  const remoteGrip = new THREE.Vector3();
+  const nearestHandle = (actor) => {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const item of allHandles()) {
+      item.handle.getWorldPosition(remoteGrip);
+      const distance = Math.hypot(remoteGrip.x - actor.position.x, remoteGrip.z - actor.position.z);
+      if (distance < bestDistance) [best, bestDistance] = [item, distance];
+    }
+    return best;
+  };
+  const remoteOpenDoor = {
+    duration: REACH_TIME + Math.PI / 2 / HAND_SWING_SPEED + 0.18,
+    aim(time, remote) {
+      const item = remote?.actor && nearestHandle(remote.actor);
+      if (!item) return {};
+      return {
+        rightTarget: item.handle.localToWorld(remoteGrip.set(item.x ?? 0, 0, 0)),
+        rightPalm: [0, 0, 1],
+        weight: 1 - THREE.MathUtils.smoothstep(time, REACH_TIME + item.hold, REACH_TIME + item.hold + 0.18)
+      };
+    },
+    body: () => ({ lean: 12 }),
+    grip: (time) => (time >= REACH_TIME * 0.75 && time < REACH_TIME + 0.18 ? 0.7 : 0)
+  };
+  context.register('avatar-action', 'open-door', () => remoteOpenDoor);
 
   // 入口と空き部屋の扉（portal の出入口）。通る前に向きを変えて手を伸ばし、扉を開ける。通った後に閉める
   function passage({ id, areas, door, handle, name, offsetX = () => 0, start = () => {} }) {
@@ -92,7 +128,7 @@ export function createDoors(
           reachTime += dt;
           if (reachTime < REACH_TIME) return false;
           phase = 'opening';
-          playSfx('entrance-open');
+          playAt('entrance-open', handle);
         }
         door.rotation.y = Math.max(-Math.PI / 2, door.rotation.y - HAND_SWING_SPEED * dt);
         if (door.rotation.y > -Math.PI / 2) return false;
@@ -103,7 +139,7 @@ export function createDoors(
       finish(dt) {
         door.rotation.y = Math.min(0, door.rotation.y + DOOR_SPEED * dt);
         if (door.rotation.y < 0) return false;
-        playSfx('entrance-close');
+        playAt('entrance-close', handle);
         return true;
       }
     };
@@ -159,10 +195,24 @@ export function createDoors(
     faceHandle(rackHandle);
     rackPhase = 'turn';
   }
+  // ほかの参加者が開け閉めした扉は、届いた状態へ回して動かす
+  const remoteTargets = new Map();
+  function updateRemoteDoors(dt) {
+    for (const [door, target] of remoteTargets) {
+      const delta = target - door.rotation.y;
+      const step = (target < 0 ? HAND_SWING_SPEED : DOOR_SPEED) * dt;
+      if (Math.abs(delta) <= step) {
+        door.rotation.y = target;
+        remoteTargets.delete(door);
+      } else door.rotation.y += Math.sign(delta) * step;
+    }
+  }
   function updateRack(dt) {
+    updateRemoteDoors(dt);
     const unlatchTime = REACH_TIME * 0.76;
     if (rackPhase === 'reach') {
-      if (rackDoor.userData.open && reachTime < unlatchTime && reachTime + dt >= unlatchTime) playSfx('rack-open');
+      if (rackDoor.userData.open && reachTime < unlatchTime && reachTime + dt >= unlatchTime)
+        playAt('rack-open', rackHandle);
       reachTime += dt;
       if (reachTime >= REACH_TIME) rackPhase = 'swing';
     }
@@ -174,7 +224,7 @@ export function createDoors(
         rackDoor.rotation.y = target;
         rackPhase = 'idle';
         reachTime = 0;
-        if (target === 0) playSfx('rack-close');
+        if (target === 0) playAt('rack-close', rackHandle);
       } else {
         rackDoor.rotation.y += Math.sign(delta) * step;
       }
@@ -210,13 +260,13 @@ export function createDoors(
   // ほかの参加者から届いたドアの状態。自分の開け閉めの動きは始めない
   function applyRemoteRack(open) {
     rackDoor.userData.open = open;
-    if (rackPhase === 'idle') rackDoor.rotation.y = open ? -Math.PI / 2 : 0;
+    if (rackPhase === 'idle') remoteTargets.set(rackDoor, open ? -Math.PI / 2 : 0);
   }
   const doorOf = (number) => (number === 8 ? entranceDoor : adjacentRooms[number].door);
   const readEntranceOpen = (number) => doorOf(number).rotation.y < -0.01;
   function applyRemoteEntrance(number, open) {
     if (portalApi.current()?.portal.door === doorOf(number)) return;
-    doorOf(number).rotation.y = open ? -Math.PI / 2 : 0;
+    remoteTargets.set(doorOf(number), open ? -Math.PI / 2 : 0);
   }
 
   return {

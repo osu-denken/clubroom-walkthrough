@@ -10,6 +10,8 @@ import { WALK_SPEED } from '../../player/movement.js';
 import { advanceGait, foregroundHandTarget, playEmote } from '../../avatar/pose.js';
 import { viewMode } from '../../player/camera.js';
 import { playSfx } from '../../audio.js';
+import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
+import { camera } from '../../player/player.js';
 import { sitOnFloor, sitState, standUp } from '../../player/sitting.js';
 import { setActionShown, setUiModal, uiModal } from '../../player/interact.js';
 import { hasPcPart } from '../collect/collect.js';
@@ -19,8 +21,16 @@ import { app } from '../../app.js';
 // 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる）
 // ==========================================
 addLang(lang);
+// 組み立ての音は組み立て台の位置で鳴らす。ほかの参加者の画面では、届いた手順を再生して同じ音を鳴らす
+const soundRight = new THREE.Vector3();
+function playStationSfx(name) {
+  camera.updateWorldMatrix(true, false);
+  soundRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  const at = { x: pcStationPos.x, y: 0.3, z: pcStationPos.z };
+  playSfx(name, 0, spatialFootstep(at, playerGroup.position, soundRight));
+}
 export const pcBuild = createPcBuild({
-  sfx: playSfx,
+  sfx: (name) => playStationSfx(name),
   hasPart: hasPcPart,
   t,
   hooks
@@ -304,7 +314,8 @@ function restoreWorkPosture() {
 }
 
 function beginBuildWork() {
-  const job = pcBuild.start(selectedPart);
+  const partId = selectedPart;
+  const job = pcBuild.start(partId);
   selectedPart = undefined;
   buildState.phase = 'none';
   if (!job) {
@@ -313,6 +324,8 @@ function beginBuildWork() {
   }
   buildState.phase = 'work';
   buildState.job = job;
+  // ほかの参加者の画面で、同じ手順（パーツの動き・音・アバターの手の動き）を再生する
+  hooks.emit('multiplayer:send', 'pc-build:start', { part: partId ?? null });
   workElapsed = 0;
   setActionShown(null);
   const targetPos = new THREE.Vector3();
@@ -421,6 +434,12 @@ export function updateBuild(dt, wantsToMove) {
   }
   if (buildState.phase === 'work') workElapsed += dt;
   const result = pcBuild.update(dt, app.timer.getElapsed());
+  if (result && remoteJob) {
+    // ほかの参加者の手順の再生が終わった。結果は共有状態でも届く
+    remoteJob = null;
+    remoteBuildDef = null;
+    return false;
+  }
   if (result) {
     buildState.job = null;
     restoreWorkPosture();
@@ -451,6 +470,61 @@ export async function resetPcBuild() {
   setActionShown(null);
   showToast('PCを分解して、パーツをマットに戻しました');
 }
+
+// ほかの参加者が始めた手順を再生する。PCを操作している参加者（ロックを持つ参加者）からの手順だけを受け付ける
+let remoteJob = null;
+let remoteBuildDef = null;
+hooks.on('multiplayer:event', (name, data, { id }) => {
+  if (name !== 'pc-build:start' || sharedLocks.owner('room.8.pc') !== id) return;
+  if (pcBuild.busy || buildState.phase !== 'none') return;
+  const part = typeof data?.part === 'string' && pcBuild.partIds.includes(data.part) ? data.part : undefined;
+  const job = pcBuild.start(part, { replay: true });
+  if (!job) return;
+  remoteJob = job;
+  remoteBuildDef = remoteBuildEmote(job);
+});
+// 相手のアバターの組み立ての動き。手は再生しているパーツやドライバーを追いかける
+function remoteBuildEmote(job) {
+  const targetPos = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const left = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  return {
+    duration: job.duration,
+    showHands: true,
+    aim: (t, remote) => {
+      if (job.tool && t > job.tool.from && t < job.tool.to) {
+        job.tool.object.localToWorld(targetPos.set(0, 0, 0.12));
+        return { rightTarget: targetPos, rightPalm: [0, -1, 0.3] };
+      }
+      job.target.getWorldPosition(targetPos);
+      const hold = job.kind === 'power' ? t < job.pressAt + 0.3 : t < job.releaseAt;
+      if (!hold) return {};
+      const pose = { rightTarget: targetPos, rightPalm: [0, -1, 0.3] };
+      if (job.twoHands && remote?.actor) {
+        const yaw = remote.actor.rotation.y;
+        side.set(-Math.cos(yaw), 0, Math.sin(yaw));
+        right.copy(targetPos).addScaledVector(side, 0.06);
+        left.copy(targetPos).addScaledVector(side, -0.06);
+        pose.rightTarget = right;
+        pose.leftTarget = left;
+        pose.leftPalm = [0, -1, 0.3];
+      }
+      return pose;
+    },
+    body: () => {
+      job.target.getWorldPosition(targetPos);
+      return { lean: 8 + 30 * THREE.MathUtils.clamp((0.75 - targetPos.y) / 0.7, 0, 1) };
+    },
+    grip: (t) =>
+      (job.kind === 'part' && t > job.grabAt - 0.05 && t < job.releaseAt) ||
+      (job.tool && t > job.tool.from && t < job.tool.to)
+        ? 1
+        : 0,
+    hand: job.kind === 'power' ? 'point' : undefined
+  };
+}
+pluginHost.registries.register('avatar-action', 'build', () => remoteBuildDef);
 
 // 組み立て中の PC を参加者と共有する
 pluginHost.shared.define('room.8.pc', {

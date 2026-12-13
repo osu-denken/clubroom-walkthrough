@@ -11,7 +11,7 @@ import {
   roomLightSwitch,
   roomLightSwitchMat
 } from './structure.js';
-import { playSfx } from '../../audio.js';
+import { playSfxAt } from '../../audio.js';
 import { addLang } from '../../app.js';
 import { host } from '../../app.js';
 import { distToPlayer, playerGroup } from '../../player/player.js';
@@ -44,7 +44,8 @@ host.use(
     target: fridgeTarget,
     canUse: () => !sitState.active && !jump.active && playerGroup.position.y <= 0,
     part: () => (movementState.crouchBlend > 0.45 ? 'lower' : 'upper'),
-    playSfx,
+    // 扉の音は冷蔵庫の位置で鳴らし、参加者の画面でも鳴らす
+    playSfx: (name) => playSfxAt(name, { x: fridgeTarget.x, y: 1, z: fridgeTarget.wz }),
     sharedKey: 'room.8.fridge'
   })
 );

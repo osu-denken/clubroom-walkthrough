@@ -114,8 +114,7 @@ export const player = createPlayer(app, {
     input: { showCrouch: (on) => rules.showCrouch(on), showProne: (on) => rules.showProne(on) },
     canChangePosture: () => rules.canChangePosture(),
     canLieDown: () => rules.canLieDown(),
-    canStandFromProne: () => rules.canStandFromProne(),
-    playFootstep: (...args) => rules.playFootstep(...args)
+    canStandFromProne: () => rules.canStandFromProne()
   },
   sitting: {
     walkSpeed: () => player.movement.WALK_SPEED * 0.7,
@@ -157,7 +156,6 @@ export const player = createPlayer(app, {
     showArms: () => rules.view.showArms()
   },
   pose: {
-    footstep: (...args) => rules.pose.footstep?.(...args),
     context: () => rules.pose.context?.() ?? {},
     apply: (...args) => rules.pose.apply(...args),
     lookAt: () => rules.pose.lookAt?.() ?? null

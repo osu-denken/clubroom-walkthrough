@@ -7,7 +7,6 @@ export { applyAvatarHeadLook } from 'metaroom/avatar/pose.js';
 import * as THREE from 'three';
 import { addLang, host, pluginConfig } from '../app.js';
 import { player, playerRules, scene } from '../player/player.js';
-import { playFootstep } from '../audio.js';
 import { inspecting } from '../plugins/inspect/card.js';
 import { getFurnitureCarry, sampleFurnitureCarry } from '../plugins/furniture/carry.js';
 import { currentAvatarRoot } from './avatar-loader.js';
@@ -37,7 +36,6 @@ export function updateDebugSkeleton() {
 const INSPECT_LOOK_Y = 0.9; // 調べる物を見るときの視線の高さ（m）
 const inspectTarget = new THREE.Vector3();
 Object.assign(playerRules.pose, {
-  footstep: (run, side) => playFootstep(run, side),
   context: () => ({ carry: getFurnitureCarry(), debugGrip: debugPose.grip }),
   // context.carry（家具を持っている状態）から、持つ姿勢を求めて渡す
   apply: (phase, walk, run, sprint, sit, dt, context) =>

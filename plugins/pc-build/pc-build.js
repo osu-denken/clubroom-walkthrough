@@ -709,11 +709,12 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
     return remaining().some((s) => !missingPart(s)) ? tr('pc-build.choosePart') : tr('pc-build.checkMissing');
   }
 
-  // 次の手順を始める。アバターの動きに使う情報を返す
-  function start(id) {
+  // 次の手順を始める。アバターの動きに使う情報を返す。
+  // replay: true は、ほかの参加者が始めた手順を再生する。自分の手元のパーツと判定のフックは見ない
+  function start(id, { replay = false } = {}) {
     if (current || powerAnim >= 0) return null;
-    if (hooks && !hooks.check('pc-build:start', id ?? null)) return null;
-    if (id === undefined && (powered || canPower())) {
+    if (!replay && hooks && !hooks.check('pc-build:start', id ?? null)) return null;
+    if (id === undefined && (replay || powered || canPower())) {
       powerAnim = 0;
       powered = !powered;
       sfx('click');
@@ -730,7 +731,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
       };
     }
     const step = steps.find((s) => s.id === id);
-    if (powered || !step || installed.has(id) || !hasPart(id) || missingPart(step)) return null;
+    if (powered || !step || installed.has(id) || (!replay && (!hasPart(id) || missingPart(step)))) return null;
     if (id === 'gpu') gpuSlotCovers.visible = false;
     current = { step, t: 0, path: startCarry(step) };
     const pre = step.before ? step.before.dur : 0;
@@ -755,7 +756,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
   function update(dt, time) {
     let result = null;
     Object.values(parts).forEach((p) => {
-      p.object.visible = installed.has(p.id) || hasPart(p.id);
+      p.object.visible = installed.has(p.id) || hasPart(p.id) || current?.step.part === p;
     });
     if (current) {
       const prev = current.t;
