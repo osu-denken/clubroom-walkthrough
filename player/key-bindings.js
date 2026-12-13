@@ -11,8 +11,7 @@ const KEYBINDS = {
     carry: ['KeyG', '家具を持つ・置く'],
     chat: ['KeyT', 'チャット'],
     help: ['KeyH', '操作ガイド']
-  },
-  '視点・写真': { photoAvatar: ['Alt', '写真で本人を移動'] }
+  }
 };
 for (const [group, items] of Object.entries(KEYBINDS)) {
   for (const [id, [key, label]] of Object.entries(items))

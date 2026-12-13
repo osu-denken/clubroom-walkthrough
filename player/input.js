@@ -38,16 +38,6 @@ export function setSprintHeld(v) {
 }
 // ダイアログを開くと keyup が届かず、押したままの扱いになるため、すべて離した扱いにする
 export const releaseKeys = () => keyboard.releaseKeys();
-export const bindingHeld = (action) => keyboard.bindingHeld(action);
-export const movementKeyHeld = (action) => keyboard.movementKeyHeld(action);
-export const joyVec = player.joystick.vector;
-
-// 写真モードで Alt を押している間は、移動キーで本人を動かす。
-// Alt を離したときにブラウザーのメニューへ移らないよう、既定の動作を止める
-for (const type of ['keydown', 'keyup'])
-  window.addEventListener(type, (e) => {
-    if (e.key === 'Alt' && photoMode) e.preventDefault();
-  });
 
 // モニター・選択画面・メニューを開いている間は、視点を回さない
 hooks.guard('look:enabled', () => !monitorOpen && !pcSelectionOpen && !radial.open);

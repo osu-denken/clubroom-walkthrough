@@ -15,7 +15,8 @@ import {
   worldMaxZ
 } from '../room8/structure.js';
 import { getAdjacentRoomX, isInCorridor, isInEmptyRoom, isUsingEntrance } from '../../player/movement.js';
-import { player, playerRules } from '../../player/player.js';
+import { playerRules } from '../../player/player.js';
+import { hooks } from '../../app.js';
 
 // カメラが部屋の外へ出られる距離（壁が消える演出の範囲）
 const CAM_OUTSIDE_MARGIN = 1.6;
@@ -64,11 +65,10 @@ playerRules.clampCamera = (camPos) => {
     cameraFrontLimitZ + CAM_OUTSIDE_MARGIN
   );
 };
-export function updateCamera(dt) {
+hooks.on('player:before-update', (dt) => {
   // 扉の通過中は、部室と廊下で異なるカメラの可動範囲も滑らかに切り替える
   const corridor = isInCorridor() || isUsingEntrance();
   roomCenterX = THREE.MathUtils.damp(roomCenterX, !corridor && isInEmptyRoom() ? getAdjacentRoomX() : 0, 6, dt);
   cameraHalfWidth = THREE.MathUtils.damp(cameraHalfWidth, corridor ? halfCorrL : halfW, 6, dt);
   cameraFrontLimitZ = THREE.MathUtils.damp(cameraFrontLimitZ, corridor ? corrSouthZ : roomCenterZ + halfD, 6, dt);
-  player.updateCamera(dt);
-}
+});

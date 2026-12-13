@@ -13,10 +13,6 @@ import { renderWithMonitorTexture } from '../plugins/monitor/monitor.js';
 export { PHOTO_LIFT_SPEED };
 export let photoMode = false;
 export let photoMovesAvatar = false;
-export let frameDt = 1 / 60; // 直前のフレームの経過時間（秒）
-export function setFrameDt(v) {
-  return (frameDt = v);
-}
 
 const photo = player.photo;
 playerRules.photo = {
@@ -38,6 +34,5 @@ hooks.on('photo:change', (state) => {
 export const photoState = photo.state;
 export const photoShift = photo.state.shift;
 export const togglePhotoMode = photo.toggle;
-export const movePhotoCamera = (forward, right) => photo.move(forward, right, frameDt);
 export const liftPhotoCamera = photo.lift;
 document.getElementById('btn-photo').addEventListener('click', togglePhotoMode);

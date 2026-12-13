@@ -28,8 +28,6 @@ import { player, playerGroup, playerRules } from './player.js';
 import { colliders, VIEW, wrapAngle } from '../util.js';
 import { furnitureCarryBusy, getFurnitureCarry, portableFurnitureColliders } from '../plugins/furniture/carry.js';
 import { buildState } from '../plugins/pc-build/station.js';
-import { bindingHeld, joyVec, movementKeyHeld } from './input.js';
-import { movePhotoCamera, photoMode, photoMovesAvatar } from './photo.js';
 import { sitState } from './sitting.js';
 
 // ==========================================
@@ -95,38 +93,8 @@ export function startJump(...args) {
 export function jumpTuck(...args) {
   return movement.jumpTuck(...args);
 }
-export function updatePlayerMovement(...args) {
-  return movement.updatePlayerMovement(...args);
-}
-// ドアをくぐる間は高さを変えない
-export function updateCrouchJump(dt) {
-  movement.updateCrouchJump(dt, isUsingEntrance());
-}
-
-// キーボードとジョイスティックから、画面基準の前後・左右の入力量を求める
-export function readMoveInput() {
-  // モニターの操作中は移動しない
-  if (modal.isOpen()) return { forward: 0, right: 0 };
-  let forward = 0;
-  let right = 0;
-  if (movementKeyHeld('forward')) forward += 1;
-  if (movementKeyHeld('backward')) forward -= 1;
-  if (movementKeyHeld('right')) right += 1;
-  if (movementKeyHeld('left')) right -= 1;
-  if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
-    forward -= joyVec.y;
-    right += joyVec.x;
-  }
-  // ゲームコントローラーと VR のスティック（metaroom の gamepad・vr プラグイン）
-  ({ forward, right } = hooks.applyFilters('input:move', { forward, right }));
-  // 写真モードでは通常、アバターを置いたままカメラだけを動かす（設定したキーを押しながら、またはボタンで本人を動かす）
-  if (photoMode && !photoMovesAvatar && !bindingHeld('photoAvatar')) {
-    movePhotoCamera(forward, right);
-    return { forward: 0, right: 0 };
-  }
-  if (buildState.phase === 'work') return { forward: 0, right: 0 };
-  return { forward, right };
-}
+// ドアをくぐる間は、しゃがみ・ジャンプで高さを変えない
+hooks.guard('player:height', () => !isUsingEntrance());
 
 // ------------------------------------------
 // ドア（plugins/doors）。どの部屋（room8・corridor・room7・room9）にいるかは metaroom の portal が管理する

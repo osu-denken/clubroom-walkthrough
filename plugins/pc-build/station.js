@@ -143,6 +143,9 @@ partPicker.addEventListener('keydown', (e) => {
   }
 });
 
+// PC の作業中は移動しない。パーツの選択画面を開いている間は作業台のカメラで描画する
+hooks.filter('input:move', (move) => (buildState.phase === 'work' ? { forward: 0, right: 0 } : move));
+hooks.filter('render:camera', (camera) => updatePcSelectionView() || camera);
 export function updatePcSelectionView() {
   if (!pcSelectionOpen) return null;
   const aspect = window.innerWidth / window.innerHeight;

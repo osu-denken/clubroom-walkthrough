@@ -40,6 +40,8 @@ host.use(
 // host.use は host を返すため、API は host.plugins から得る
 const pad = host.plugins.get('gamepad');
 export const isVrPresenting = host.plugins.get('vr').isPresenting;
+// VR の間は、カメラを VR が動かす
+hooks.guard('camera:update', () => !isVrPresenting());
 
 hooks.on('gamepad:connect', ({ connected }) =>
   showToast(connected ? 'コントローラーを接続しました' : 'コントローラーを切断しました')

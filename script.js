@@ -1,6 +1,6 @@
 import './app.js';
 import { initMultiplayer, updateMultiplayer } from './multiplayer/multiplayer.js';
-import { restoreAvatarSession, } from './avatar/avatar-loader.js';
+import { restoreAvatarSession } from './avatar/avatar-loader.js';
 import { entranceDoor, entranceGroup, rackDoor, roomGroup, fanRotor, fridgeDoors } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
@@ -31,52 +31,37 @@ import './plugins/pc-build/station.js';
 import { setupDebugPanel } from './ui/debug.js';
 import { camera, player, playerGroup, roomArea, updateRoomLighting } from './player/player.js';
 import { host as pluginHost } from './app.js';
-import { updateCamera, updateWallCutaway } from './rooms/common/camera.js';
+import { updateWallCutaway } from './rooms/common/camera.js';
 import {
   isInCorridor,
   isInEmptyRoom,
   isUsingEmptyDoor,
   getAdjacentRoomNumber,
-  jump,
-  readMoveInput,
-  updateDoors,
-  updateCrouchJump,
-  updatePlayerMovement
+  updateDoors
 } from './player/movement.js';
-import { sitState, updateSitting } from './player/sitting.js';
+import { sitState } from './player/sitting.js';
 import { initCollectibles, updateCollectibles, updatePickups } from './plugins/collect/collect.js';
 import { monitorOpen, placeScreenFrame, projectLiveScreen } from './plugins/monitor/monitor.js';
-import { setFrameDt } from './player/photo.js';
-import { updateBuild, updatePcAssemblyOutline, updatePcSelectionView } from './plugins/pc-build/station.js';
-
-import { isVrPresenting } from './player/gamepad.js';
+import { updateBuild, updatePcAssemblyOutline } from './plugins/pc-build/station.js';
 
 // ==========================================
 // 12. メインループ
 // ==========================================
 const { timer } = app;
 
-let playerVisible = true;
-function update(dt) {
-  setFrameDt(dt);
-
-  updateDoors(dt);
-  updateCrouchJump(dt);
-  const isMoving = updatePlayerMovement(dt, readMoveInput());
-  const walkingToSeat = updateSitting(dt, isMoving);
+// 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
+hooks.on('player:before-update', (dt) => updateDoors(dt));
+// 拾える物の回転と、PC の前へ歩く動作（歩いている間は歩行のポーズにする）
+hooks.filter('player:walking', (walking, dt) => {
   updateCollectibles(timer.getElapsed());
   updatePickups(dt);
-  const walkingToPc = updateBuild(dt, isMoving);
-
-  // 歩行のポーズ・エモート・首の向き・表情は createPlayer が更新する
-  const walking = sitState.active ? walkingToSeat : (isMoving && !jump.active) || walkingToPc;
-  player.updatePose(dt, walking);
-
-  updateMultiplayer(dt);
-  if (!isVrPresenting()) updateCamera(dt);
-  player.updateFirstPersonPose(dt);
-  const workbenchCamera = updatePcSelectionView();
-  const renderCamera = workbenchCamera || camera;
+  const walkingToPc = updateBuild(dt, walking);
+  return sitState.active ? walking : walking || walkingToPc;
+});
+hooks.on('player:update', (dt) => updateMultiplayer(dt));
+let playerVisible = true;
+// 描画の直前に、いる場所に合わせて部屋の表示と明るさ・壁の切り抜きを決める
+hooks.on('player:render', (renderCamera) => {
   const doorOpen = entranceDoor.rotation.y !== 0;
   const corridor = isInCorridor();
   const empty = isInEmptyRoom();
@@ -89,13 +74,11 @@ function update(dt) {
   for (const [n, room] of adjacentRoomEntries)
     room.group.visible = corridor || ((empty || emptyOpen) && Number(n) === adjacentNumber);
   updateWallCutaway(renderCamera.position);
-  player.updateBrows();
   updatePcAssemblyOutline();
+  // 作業台のカメラで描画する間は、自分のアバターを隠す
   playerVisible = playerGroup.visible;
-  if (workbenchCamera) playerGroup.visible = false;
-  player.render(renderCamera);
-  return { camera: renderCamera, rendered: true };
-}
+  if (renderCamera !== camera) playerGroup.visible = false;
+});
 
 // 描画と frame フックの後に行う処理（ほかの frame の処理より後に呼ぶ）
 hooks.on(
@@ -135,5 +118,5 @@ initMultiplayer();
 initCollectibles();
 updateKeyHints();
 setupDebugPanel();
-app.start(update);
+app.start((dt) => player.update(dt));
 restoreAvatarSession();
