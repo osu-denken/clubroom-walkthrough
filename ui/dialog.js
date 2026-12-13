@@ -7,7 +7,7 @@ import { radial } from './radial-menu.js';
 // ==========================================
 // 共通のダイアログ（metaroom の createDialog）。部室では、ほかの画面を開いている間は開かない
 // ==========================================
-hooks.guard('dialog:open', () => !modal.isOpen() && !photoMode && !radial.open && buildState.phase === 'none');
+hooks.guard('dialog:open', () => !modal.isOpen() && !radial.open && buildState.phase === 'none');
 hooks.on('dialog:open', () => {
   releaseKeys();
   hideInspect();

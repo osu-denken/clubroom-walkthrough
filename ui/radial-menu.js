@@ -1,9 +1,8 @@
 // 部室のアクションメニュー（[R]）。表示と操作は metaroom の createMetaroom、表情・エモート・速度・視点・
 // アバター・座る・全画面の項目は createPlayer が加える。ここでは部室の項目と、開ける条件を加える
-import { app, hooks, host } from '../app.js';
+import { app, host } from '../app.js';
 import { toggleInventory } from '../plugins/collect/inventory.js';
 import { canEditNearbyFurniture, editNearbyFurniture } from '../plugins/furniture/controls.js';
-import { photoMode } from '../player/photo.js';
 import { openSettings } from './settings.js';
 
 host.menu.add('root', () => ({ label: '設定', icon: 'gear', order: 90, run: openSettings, dialog: true }));
@@ -19,8 +18,6 @@ host.menu.add('tools', () => [
   { label: 'インベントリ', icon: 'box', order: 30, run: toggleInventory, dialog: true },
   { label: '操作ガイド', icon: 'circle-question', order: 40, run: () => app.frame.toggleHelp() }
 ]);
-// 写真モードの間は開かない（画面を開いている間は createMetaroom が止める）
-hooks.guard('menu:open', () => !photoMode);
 
 export const radial = app.menu.state;
 export const toggleRadialMenu = app.menu.toggle;

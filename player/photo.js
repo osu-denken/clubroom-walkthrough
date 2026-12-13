@@ -7,7 +7,7 @@ import { camera, player, playerRules } from './player.js';
 import { hideInspect } from '../plugins/inspect/card.js';
 import { updateKeyHints } from './key-bindings.js';
 import { isInCorridor } from './movement.js';
-import { monitorOpen, renderWithMonitorTexture } from '../plugins/monitor/monitor.js';
+import { renderWithMonitorTexture } from '../plugins/monitor/monitor.js';
 
 export { PHOTO_LIFT_SPEED };
 export let photoMode = false;
@@ -25,7 +25,6 @@ playerRules.photo = {
     isInCorridor()
       ? { minX: -halfCorrL, maxX: halfCorrL, minZ: corrNorthZ, maxZ: corrSouthZ }
       : { minX: -halfW, maxX: halfW, minZ: worldMinZ, maxZ: worldMaxZ },
-  canStart: () => !monitorOpen,
   onChange(state) {
     const started = state.active && !photoMode;
     photoMode = state.active;

@@ -15,7 +15,6 @@ import { hooks, modal } from '../../app.js';
 import { distToPlayer } from '../../player/player.js';
 import { isInEmptyRoom, isInCorridor, isProne } from '../../player/movement.js';
 import { sitState } from '../../player/sitting.js';
-import { photoMode } from '../../player/photo.js';
 export { getFurnitureCarry };
 
 const PLACE_ACTION = { verb: '置く', name: '家具', run: placeCarriedFurniture };
@@ -40,7 +39,7 @@ function nearestMovable() {
 }
 // 持ったり配置を変えたりできる近くの家具（なければ undefined）
 function nearbyEditableFurniture() {
-  if (getFurnitureCarry() || sitState.active || isProne() || isInCorridor() || isInEmptyRoom() || photoMode) return;
+  if (getFurnitureCarry() || sitState.active || isProne() || isInCorridor() || isInEmptyRoom()) return;
   return nearestMovable();
 }
 export function canEditNearbyFurniture() {
@@ -61,7 +60,7 @@ function furnitureToolbarButton(label, run) {
   return button;
 }
 export function toggleFurnitureCarry() {
-  if (modal.isOpen() || photoMode) return;
+  if (modal.isOpen()) return;
   if (getFurnitureCarry()) {
     void placeCarriedFurniture();
     return;

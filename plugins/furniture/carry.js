@@ -12,10 +12,9 @@ const loaded = Promise.all([
   import('../../player/sitting.js'),
   import('../../player/player.js'),
   import('../../player/movement.js'),
-  import('../inspect/card.js'),
-  import('../../player/photo.js')
-]).then(([multiplayer, sitting, scene, movement, inspect, photo]) =>
-  Object.assign(mods, { multiplayer, sitting, scene, movement, inspect, photo })
+  import('../inspect/card.js')
+]).then(([multiplayer, sitting, scene, movement, inspect]) =>
+  Object.assign(mods, { multiplayer, sitting, scene, movement, inspect })
 );
 const ready =
   (fn) =>
@@ -41,8 +40,7 @@ pluginHost.use(
         movement.jump.active ||
         movement.isUsingDoor() ||
         movement.isInCorridor() ||
-        movement.isInEmptyRoom() ||
-        mods.photo.photoMode
+        movement.isInEmptyRoom()
       );
     },
     ui: {

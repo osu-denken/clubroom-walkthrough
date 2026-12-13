@@ -63,9 +63,8 @@ playerRules.world = {
   supports: () => (isInCorridor() || isInEmptyRoom() ? [] : colliders)
 };
 Object.assign(playerRules, {
-  canChangePosture: () => !isUsingDoor() && !photoMode && !modal.isOpen() && buildState.phase === 'none',
-  canLieDown: () => !modal.isOpen() && !isUsingDoor() && buildState.phase === 'none',
-  canStandFromProne: () => !photoMode
+  canChangePosture: () => !isUsingDoor() && !modal.isOpen() && buildState.phase === 'none',
+  canLieDown: () => !modal.isOpen() && !isUsingDoor() && buildState.phase === 'none'
 });
 
 // 姿勢の量（crouchBlend・deepCrouchBlend・proneBlend）と、選んでいる速さ（speedLevel）
@@ -134,7 +133,7 @@ export function readMoveInput() {
 // ------------------------------------------
 const posture = { isProne: () => isProne(), isJumping: () => jump.active, isSitting: () => sitState.active };
 // 写真モード・PCの組み立て中は、ドアを使わない
-const canUseDoors = () => !photoMode && buildState.phase === 'none';
+const canUseDoors = () => buildState.phase === 'none';
 addLang(doorsLang);
 host.use(
   portal({
