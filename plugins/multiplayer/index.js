@@ -106,7 +106,17 @@ pluginHost.use(
 );
 const mp = pluginHost.plugins.get('multiplayer');
 // ほかの参加者が座っている椅子には座らない
-hooks.filter('player:seat-occupied', (taken, seat) => taken || mp.isSeatOccupied(seat));
+pluginHost.hooks.filter('player:seat-occupied', (taken, seat) => taken || mp.isSeatOccupied(seat));
+// いるエリアを送り、表示していないエリアにいる参加者は隠す
+pluginHost.hooks.filter('multiplayer:action', (action) => ({ ...action, area: player.areas.currentId() }));
+pluginHost.hooks.filter('multiplayer:receive-action', (action, raw) => ({
+  ...action,
+  area: typeof raw.area === 'string' && player.areas.get(raw.area) ? raw.area : null
+}));
+pluginHost.hooks.guard(
+  'multiplayer:remote-visible',
+  (remote) => !remote.action?.area || (player.areas.get(remote.action.area)?.group?.visible ?? true)
+);
 
 export const sharedLocks = mp.locks;
 export const { flush: flushSharedState, shareScreen, memberLabel } = mp;
