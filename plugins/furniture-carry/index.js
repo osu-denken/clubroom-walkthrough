@@ -114,8 +114,6 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         active: () => furniture?.carryBusy() ?? false,
         update: () => false
       });
-        priority: 100
-      });
       // Esc で、持っている家具を元の位置に戻す（いちばん先に判定する）
       hooks.filter('escape', (done) => done || (furniture?.cancelCarry() ?? false), { priority: 10 });
       // 持ち運んでいる家具の上にある椅子には座らない
