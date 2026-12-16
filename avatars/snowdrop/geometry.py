@@ -73,7 +73,10 @@ EXPRESSIONS = {
     'joy': {'eye_smile': 1, 'mouth_smile_open': 1, 'eyebrow_smile': 1},
     'angry': {'eye_anger': 1, 'mouth_^': 1, 'eyebrow_anger': 1},
     'sorrow': {'eye_halfclose': 0.5, 'mouth_^': 0.7, 'eyebrow_sad': 1},
-    'fun': {'mouth_smile': 1, 'eyebrow_up': 0.6},
+    # アプリの「ジト目」は、VRM の fun（relaxed）を使用する
+    'fun': {'eye_jito': 1, 'eye_halfclose': 0.5, 'eyebrow_down': 0.4},
+    # package.py が標準の口の形に使う
+    'smile': {'mouth_smile': 1},
 }
 morphs = {name: sum(delta[k] * w for k, w in mix.items()) for name, mix in EXPRESSIONS.items()}
 # 涙・汗・ハートの目など、使わない表情の部品を取り除く
@@ -122,7 +125,7 @@ for obj in meshes:
 body = data.objects['Body Base']
 c = coords(body.data.vertices)
 x, z = abs(c[:, 0]), c[:, 2]
-delete_vertices(body, ((z > 0.69) & (z < 0.9) & (x < 0.36)) | ((x > 0.07) & (x < 0.36) & (z > 0.69)) | (z < 0.2))
+delete_vertices(body, ((z > 0.69) & (z < 0.9) & (x < 0.36)) | ((x > 0.07) & (x < 0.36) & (z > 0.69)) | (z < 0.1))
 skirt = data.objects['Skirt']
 tag = {g.index for g in skirt.vertex_groups if g.name.startswith('Waist Acc')}
 weight = np.array([sum(g.weight for g in v.groups if g.group in tag) for v in skirt.data.vertices])

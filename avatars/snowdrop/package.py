@@ -224,11 +224,24 @@ tip = 1 - ease(p[:, 1], 1.05, 1.24)
 thin = p[middle] * [0.62, 1, 1] + np.stack([0.02 + 0.036 * tip[middle], 0.012 * tip[middle], 0.004 * tip[middle]], 1)
 p[middle] = p[middle] * [1.12, 1, 1] + np.stack([-0.012 * tip[middle], np.zeros(middle.sum()), np.zeros(middle.sum())], 1)
 
-# アホ毛と小さな跳ねを除き、細い房と横の跳ねを加える
+# 襟足。横の後ろ寄りの房を写して首に沿わせ、髪が後ろへ流れても首が見えないように頭へ固定する
+rear = strand('Hair Side Rear')
+nape = p[rear]
+down = 1 - ease(nape[:, 1], 0.96, 1.14)
+nape = np.stack(
+    [
+        nape[:, 0] * (0.94 - 0.3 * down),
+        np.where(nape[:, 1] < 1.1, 1.1 - (1.1 - nape[:, 1]) * 1.2, nape[:, 1]),
+        0.07 + (nape[:, 2] - 0.07) * (1 + 0.5 * down),
+    ],
+    1,
+)
+
+# アホ毛と小さな跳ねを除き、細い房・横の跳ね・襟足を加える
 drop = small | strand('Hair Ahoge')
 triangles = hair['indices'].reshape(-1, 3)
 faces, points, rows = [triangles[~drop[triangles[:, 0]]]], [p], [np.arange(len(p))]
-for pick, shape in ((middle, thin), (fan, flick)):
+for pick, shape in ((middle, thin), (fan, flick), (rear, nape)):
     number = np.cumsum(pick) - 1 + sum(map(len, points))
     faces.append(number[triangles[pick[triangles[:, 0]]]])
     points.append(shape)
@@ -237,6 +250,9 @@ hair['indices'] = np.concatenate(faces).ravel()
 hair['position'] = np.concatenate(points).astype('<f4')
 for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
     hair[k] = hair[k][np.concatenate(rows)]
+fixed = slice(len(hair['weights']) - len(nape), None)
+hair['joints'][fixed] = [index['Head'], 0, 0, 0]
+hair['weights'][fixed] = [1, 0, 0, 0]
 used, again = np.unique(hair['indices'], return_inverse=True)
 hair['indices'] = again.ravel().astype(np.uint32)
 for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
@@ -276,7 +292,7 @@ for side in (-1, 1):
 for name in ('head', 'face', 'detail'):
     part = by_name[name]
     around = (1 - ease(abs(part['position'][:, :1]), 0.03, 0.05)) * (1 - ease(part['position'][:, 1:2], 1.012, 1.03))
-    smile = part['morphs']['fun'] * around * 0.45
+    smile = part['morphs']['smile'] * around * 0.45
     part['position'] += smile
     for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun'):
         part['morphs'][k] = part['morphs'][k] - smile
@@ -287,8 +303,8 @@ def axis(y, *bones):
     return np.stack([np.interp(y, points[:, 1], points[:, k]) for k in (0, 2)], 1)
 
 
-# 高さごとの太さ。タイツは靴に隠れる所をさらに細くし、靴は履き口だけ広げる。腰は元の太さに戻す
-for name, *width in (('tights', [0.22, 0.28, 0.52, 0.64], [0.5, 0.74, 0.74, 1]), ('boots', [0.12, 0.2, 0.28], [0.64, 0.66, 0.8])):
+# 高さごとの太さ。足は靴に隠れる所をさらに細くし、靴は履き口だけ広げる。腰は元の太さに戻す
+for name, *width in (('tights', [0.12, 0.17, 0.52, 0.64], [0.55, 0.72, 0.74, 1]), ('boots', [0.12, 0.2, 0.28], [0.64, 0.66, 0.8])):
     part = by_name[name]
     p = part['position']
     # 左右は、付いている骨で分ける（靴の内側は中心線をまたぐため、位置では分けられない）
@@ -302,6 +318,9 @@ for name, *width in (('tights', [0.22, 0.28, 0.52, 0.64], [0.5, 0.74, 0.74, 1]),
         center = axis(y, *(side + b for b in ('UpperLeg', 'LowerLeg', 'Foot')))
         scale = np.interp(y, *width)[:, None]
         p[half] = np.insert(center + (p[half][:, [0, 2]] - center) * scale, 1, y, axis=1)
+# 靴の筒を短くし、靴下を見せる
+p = by_name['boots']['position']
+p[:, 1] = np.where(p[:, 1] > 0.08, 0.08 + (p[:, 1] - 0.08) * 0.42, p[:, 1])
 waist = by_name['skirt']['position'][:, 1].max()
 for name in ('shirt', 'jacket', 'tie'):
     p = by_name[name]['position']
@@ -470,8 +489,16 @@ for color, part in ((WHITE, height >= -0.03), (BLUE, height < -0.03)):
     boots[..., :3][shoe & (lum(load('boots')) >= 165) & part] = color
 images['boots'] = boots
 
-tights = np.zeros((8, 8, 4)) + 255
-tights[..., :3] = (44, 44, 66)
+# 足。高さで、ショートパンツ・素肌・ひざ上までの靴下に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
+leg = by_name['tights']
+low, high = 0.09, 0.7
+leg['uv'] = np.stack([np.full(len(leg['position']), 0.5), (leg['position'][:, 1] - low) / (high - low)], 1).astype('<f4')
+tights = np.zeros((512, 8, 4)) + 255
+level = low + (np.arange(512) + 0.5) / 512 * (high - low)
+tights[..., :3] = (255, 245, 236)
+tights[level > 0.515, :, :3] = NAVY
+tights[level < 0.385, :, :3] = SKY
+tights[level < 0.373, :, :3] = (44, 50, 92)
 images['tights'] = tights
 
 # ---- 髪飾り（笑顔と窓）。前髪の表面に沿わせる ----
@@ -707,6 +734,8 @@ colliders = [
     collider('Hips', (0, 0.02, 0.01, 0.1)),
     collider('LeftUpperArm', (0, 0, 0, 0.045)),
     collider('RightUpperArm', (0, 0, 0, 0.045)),
+    # 顔。前髪が顔に埋まらないようにする（z は手前が正）
+    collider('Head', (0, 0.08, 0.055, 0.105), (0, 0.14, 0.055, 0.105), (0.07, 0.12, 0.06, 0.085), (-0.07, 0.12, 0.06, 0.085)),
 ]
 LONG = r'Hair (Back|Back Inner|Back\.[LR]|Back Inner\.[LR]|Side\.[LR]|Outer\.[LR]) 1'
 
@@ -760,9 +789,10 @@ vrm = {
     },
     'secondaryAnimation': {
         'boneGroups': [
-            # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は控えめに揺らす
+            # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は、顔に埋まらない範囲で揺らす
             springs(LONG, 1.2, 0.14, 0.35, 0.015, [0, 1, 4, 5, 6]),
-            springs(rf'(?!{LONG})Hair .* 1', 2.8, 0.2, 0.05, 0.015, [0]),
+            springs(r'Hair Fringe.* 1', 0.9, 0.12, 0.05, 0.012, [7]),
+            springs(rf'(?!{LONG}|Hair Fringe)Hair .* 1', 1.4, 0.15, 0.05, 0.015, [0]),
             springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3]),
             springs(r'Tie Tip', 1.2, 0.5, 0.1, 0.01, [1]),
         ],
