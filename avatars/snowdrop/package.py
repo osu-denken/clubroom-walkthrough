@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 source, textures, output = sys.argv[1:]
 raw = Path(source).read_bytes()
@@ -121,7 +121,7 @@ def pieces(part):
 # 耳を頭に合わせて少し大きくし、低い位置に付ける
 ears = by_name['ears']
 pivot = np.array([0, 1.25, 0])
-ears['position'] = ((ears['position'] - pivot) * [1.12, 1.3, 1.15] + pivot + [0, -0.035, 0]).astype('<f4')
+ears['position'] = ((ears['position'] - pivot) * [1.05, 1.7, 1.15] + pivot + [0, -0.045, 0]).astype('<f4')
 
 # 外へ倒れている耳を起こし、少し正面へ向ける。耳の内側の面は桃色、外側と毛の房（頂点の多い部分）は白にする
 piece = pieces(ears)
@@ -135,21 +135,115 @@ for side in (-1, 1):
     rotate = np.array([[np.cos(face), 0, np.sin(face)], [0, 1, 0], [-np.sin(face), 0, np.cos(face)]]) @ np.array(
         [[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]]
     )
-    ears['position'][half] = (ears['position'][half] - root) @ rotate.T + root
+    ears['position'][half] = (ears['position'][half] - root) @ rotate.T * [1.28, 1.22, 1.25] + root + [side * 0.026, 0.002, 0]
     ears['normal'][half] = ears['normal'][half] @ rotate.T
     toward = ears['position'][half & ~shell].mean(0) - ears['position'][half]
     toward /= np.linalg.norm(toward, axis=1, keepdims=True)
     inner[half] = np.clip((toward * ears['normal'][half]).sum(1) * 2, 0, 1)
 inner *= shell
+# 耳の後ろ側の縁を下へ伸ばし、頭とのすき間をふさぐ
+for side in (-1, 1):
+    half = (np.sign(ears['position'][:, 0]) == side) & shell
+    q = ears['position'][half]
+    middle_y, middle_z = np.median(q[:, 1]), np.median(q[:, 2])
+    low = np.clip((middle_y - q[:, 1]) / 0.04, 0, 1) * np.clip((q[:, 2] - middle_z) / 0.02, 0, 1)
+    ears['position'][half] = q - low[:, None] * [0, 0.045, 0]
 ears['uv'] = np.stack([0.06 + 0.88 * inner, np.full(len(inner), 0.5)], 1).astype('<f4')
 
-# 帽子に隠れていた前髪の付け根を、頭の髪の下に沈める
+# ---- 髪型。房ごとに形を変える ----
 hair = by_name['hair']
-ahoge = np.isin(hair['joints'], [i for i, n in enumerate(names) if 'Ahoge' in n]) & (hair['weights'] > 0.05)
-crown = np.array([0, 1.14, -0.08])
-sink = np.clip((hair['position'][:, 1] - 1.235) / 0.035, 0, 1) * ~ahoge.any(1) * hair['strand']
-hair['position'] = (crown + (hair['position'] - crown) * (1 - 0.07 * sink[:, None])).astype('<f4')
+piece = pieces(hair)
 
+
+# 骨の名前で、その骨に付いた房を選ぶ
+def strand(*bones):
+    pick = np.isin(hair['joints'], [i for i, n in enumerate(names) if n.startswith(bones)]) & (hair['weights'] > 0.3)
+    return np.isin(piece, np.unique(piece[pick.any(1)]))
+
+
+def ease(x, low, high):
+    t = np.clip((x - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+small = np.bincount(piece)[piece] < 100
+middle, fringe = strand('Hair Fringe 1'), strand('Hair Fringe Side')
+fan, lock = strand('Hair Side Fan'), strand('Hair Side.') & ~small
+
+# 帽子に隠れていた髪の付け根を沈め、前髪を頭頂から続いて見えるようにする
+crown = np.array([0, 1.14, -0.08])
+sink = ease(hair['position'][:, 1], 1.235, 1.27) * hair['strand'] * np.where(middle | fringe, 0.03, 0.085)
+hair['position'] = crown + (hair['position'] - crown) * (1 - sink[:, None])
+
+p = hair['position']
+# 横の跳ねは、目の高さから斜め下へ大きく伸ばす。元の房は、跳ねを抑えて横のすき間を埋める
+flick = p[fan]
+wing = ease(abs(flick[:, 0]), 0.15, 0.23)
+flick[:, 1] += (1 - ease(flick[:, 1], 1.1, 1.25)) * 0.09 - wing * 0.075
+flick[:, 0] += np.sign(flick[:, 0]) * wing * 0.05
+p[fan, 0] = np.clip(p[fan, 0], -0.18, 0.18)
+
+
+# 横髪は、まっすぐ下ろす（揺れる骨も同じ位置へ動かす）
+def straighten(points, curve):
+    y = points[:, 1]
+    amount = 1 - ease(y, 0.98, 1.12)
+    points[:, 0] += np.sign(points[:, 0]) * (0.142 - np.interp(y, curve[0], curve[1])) * amount
+    points[:, 2] += (-0.075 - np.interp(y, curve[0], curve[2])) * amount
+
+
+levels = np.linspace(p[lock, 1].min(), 1.12, 14)
+rows = [p[lock & (abs(p[:, 1] - y) < 0.02)] for y in levels]
+curve = levels, [abs(r[:, 0]).mean() for r in rows], [r[:, 2].mean() for r in rows]
+q = p[lock]
+straighten(q, curve)
+p[lock] = q
+swing = [i for i, n in enumerate(names) if n.startswith('Hair Side.')]
+q = position[swing]
+straighten(q, curve)
+position[swing] = q
+
+# 中央の前髪は、太い房と細い房の2つに分ける
+tip = 1 - ease(p[:, 1], 1.05, 1.24)
+thin = p[middle] * [0.62, 1, 1] + np.stack([0.02 + 0.036 * tip[middle], 0.012 * tip[middle], 0.004 * tip[middle]], 1)
+p[middle] = p[middle] * [1.12, 1, 1] + np.stack([-0.012 * tip[middle], np.zeros(middle.sum()), np.zeros(middle.sum())], 1)
+
+# アホ毛と小さな跳ねを除き、細い房と横の跳ねを加える
+drop = small | strand('Hair Ahoge')
+triangles = hair['indices'].reshape(-1, 3)
+faces, points, rows = [triangles[~drop[triangles[:, 0]]]], [p], [np.arange(len(p))]
+for pick, shape in ((middle, thin), (fan, flick)):
+    number = np.cumsum(pick) - 1 + sum(map(len, points))
+    faces.append(number[triangles[pick[triangles[:, 0]]]])
+    points.append(shape)
+    rows.append(np.flatnonzero(pick))
+hair['indices'] = np.concatenate(faces).ravel()
+hair['position'] = np.concatenate(points).astype('<f4')
+for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
+    hair[k] = hair[k][np.concatenate(rows)]
+used, again = np.unique(hair['indices'], return_inverse=True)
+hair['indices'] = again.ravel().astype(np.uint32)
+for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
+    hair[k] = hair[k][used]
+
+
+# ---- 顔 ----
+# 眉は黒く細くして、少し上げる（色は、テクスチャの空いている左端に塗る）
+brow = by_name['face']
+pick = (brow['position'][:, 1] > 1.13) & (brow['position'][:, 1] < 1.16)
+q = brow['position'][pick]
+arch = np.polyval(np.polyfit(abs(q[:, 0]), q[:, 1], 2), abs(q[:, 0]))
+brow['position'][pick] = np.stack([q[:, 0], arch + (q[:, 1] - arch) * 0.6 + 0.004, q[:, 2]], 1)
+brow['uv'][pick] = [0.01, 0.42]
+
+# 口は、閉じたほほえみを標準の形にする。口を動かす表情は、その分を差し引いて元の形に合わせる
+for name in ('head', 'face', 'detail'):
+    part = by_name[name]
+    around = (1 - ease(abs(part['position'][:, :1]), 0.03, 0.05)) * (1 - ease(part['position'][:, 1:2], 1.012, 1.03))
+    smile = part['morphs']['fun'] * around
+    part['position'] += smile
+    for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun'):
+        part['morphs'][k] = part['morphs'][k] - smile
 
 # ---- 体型。足を細く、胸を小さくする ----
 def axis(y, *bones):
@@ -242,7 +336,11 @@ p = by_name['hair']
 top = p['uv'][p['strand'] & (p['position'][:, 1] > 1.15)]
 pixel = (top % 1 * N).astype(int)
 bright = lum(hair)[pixel[:, 1], pixel[:, 0]]
-p['uv'][~p['strand']] = top[abs(bright - np.median(bright)).argmin()]
+plain = top[abs(bright - np.median(bright)).argmin()]
+p['uv'][~p['strand']] = plain
+# 頭頂の房の端に残る暗い縁も同じ色にする
+pixel = np.clip(p['uv'] * N, 0, N - 1).astype(int)
+p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < np.median(bright) - 6)] = plain
 
 inside = np.zeros((N, N, 4)) + 255
 blend(inside, (238, 242, 253), np.ones((N, N)))
@@ -259,6 +357,7 @@ face = ramp(
     [(30, (18, 22, 66)), (55, (20, 30, 88)), (105, (30, 84, 200)), (150, (52, 150, 240)), (200, (126, 222, 255)), (255, WHITE)],
     iris,
 )
+face[(grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)] = (20, 18, 30, 255)
 images['face'] = face
 
 detail = load('faceacc')
@@ -309,10 +408,19 @@ def ornament():
     d = ImageDraw.Draw(sheet)
     for k in range(2):
         d.rounded_rectangle([k * s + 34, 34, k * s + s - 34, s - 34], 92, fill=(244, 250, 255))
-    d.rounded_rectangle([62, 62, s - 62, s - 62], 72, fill=(92, 178, 250))
-    for e in (176, 336):
-        d.rounded_rectangle([e - 17, 158, e + 17, 240], 17, fill=INK)
-    d.arc([140, 170, s - 140, 372], 20, 160, fill=INK, width=30)
+    # 左右で色の違う、横顔と正面が重なった顔
+    tile = Image.new('RGB', (s, s), (238, 247, 255))
+    t = ImageDraw.Draw(tile)
+    profile = [(292, 0), (262, 90), (236, 190), (226, 282), (276, 282), (278, 350), (290, 430), (306, s)]
+    t.polygon([(0, 0), *profile, (0, s)], fill=(54, 150, 246))
+    t.line(profile, fill=INK, width=20, joint='curve')
+    for e in (150, 366):
+        t.rounded_rectangle([e - 15, 150, e + 15, 232], 15, fill=INK)
+    t.arc([108, 180, s - 108, 396], 22, 158, fill=INK, width=24)
+    mask = Image.new('L', (s, s))
+    ImageDraw.Draw(mask).rounded_rectangle([54, 54, s - 54, s - 54], 76, fill=255)
+    # 髪飾りの面は左右が反転して貼られる
+    sheet.paste(ImageOps.mirror(tile), (0, 0), mask)
     for i in range(2):
         for j in range(2):
             a, b = s + 84 + i * 182, 84 + j * 182

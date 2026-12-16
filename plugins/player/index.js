@@ -50,7 +50,7 @@ export default function playerPlugin({
           debug: DEBUG,
           session,
           // 部室の標準アバター。身長は耳の先まで（m）
-          defaultModel: NO_AVATAR ? null : { url: defaultAvatarUrl, height: 1.46 },
+          defaultModel: NO_AVATAR ? null : { url: defaultAvatarUrl, height: 1.545 },
           onChange: (info) => onAvatarChange(info)
         },
         sitting: {
