@@ -24,9 +24,7 @@ import { monitorScreens } from '../../plugins/furniture/types.js';
 export { monitorScreens };
 import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from '../common/geometry.js';
 
-// ==========================================
-// 1. プロシージャルテクスチャ生成ユーティリティ
-// ==========================================
+// ---- プロシージャルテクスチャ生成ユーティリティ ----
 // 部室内タイルカーペット床
 const carpetTex = makeCanvasTexture(
   256,
@@ -85,9 +83,7 @@ const clubPosterTex = makeCanvasTexture(220, 300, (ctx, w, h) => {
   }
 });
 
-// ==========================================
-// 2. 部室の建築
-// ==========================================
+// ---- 部室の建築 ----
 export { ROOM_H, halfW, halfD } from '../common/layout.js';
 export const ROOM_Z_OFFSET = 0;
 // 部屋のローカル座標の z をワールド座標にする
@@ -216,9 +212,7 @@ function addBox(w, h, d, colorOrMat, x, y, z, parent = roomGroup) {
   return addMeshBox(w, h, d, colorOrMat, x, y, z, parent);
 }
 
-// ==========================================
-// 4. 入口ドア＆入口周辺什器
-// ==========================================
+// ---- 入口ドア＆入口周辺什器 ----
 export const entranceDoor = new THREE.Group();
 entranceDoor.position.set(doorHingeX, 0, doorPivotZ);
 entranceGroup.add(entranceDoor);
@@ -290,14 +284,10 @@ wallChart.rotation.y = Math.PI / 2;
 wallChart.position.set(-halfW + 0.01, 1.56, 0.58);
 wallSides.left.add(wallChart);
 
-// ==========================================
-// 7. 突き当たり奥壁側（Z = -halfD：ロールスクリーン窓＆奥スチールラック・テレビ・水色座面の白椅子）
-// ==========================================
+// ---- 突き当たり奥壁側（Z = -halfD：ロールスクリーン窓＆奥スチールラック・テレビ・水色座面の白椅子） ----
 addBox(1.45, 1.25, 0.04, 0xf8fafc, 0.22, 1.65, -halfD + 0.03, wallSides.back);
 
-// ==========================================
-// 8. 静的メッシュの結合
-// ==========================================
+// ---- 静的メッシュの結合 ----
 function mergeStaticMeshes(container, skip) {
   container.updateMatrixWorld(true);
   const toLocal = new THREE.Matrix4().copy(container.matrixWorld).invert();

@@ -1,29 +1,20 @@
-import './app.js';
+// 部室を組み立てて動かす入口。app.js（土台）→ プラグイン → 部屋の順に読み込む（評価の順に意味があるため、並べ替えない）
+import { app, camera, host, hooks } from './app.js';
 import { restoreAvatarSession } from './plugins/avatar/loader.js';
-import { entranceDoor, entranceGroup, roomGroup } from './rooms/room8/structure.js';
-import { corridorGroup } from './rooms/corridor/structure.js';
-import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
 import * as roomModule from './rooms/room8/structure.js';
 import * as corridorModule from './rooms/corridor/structure.js';
+import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
 import * as room7Module from './rooms/room7/structure.js';
 import * as room9Module from './rooms/room9/structure.js';
 import { collectReferencedObjects, freezeStatic, mergeStaticMeshes } from 'metaroom/static-batch.js';
 import './rooms/room8/plugins.js';
-import { app, hooks } from './app.js';
-import './rooms/common/scene.js';
-import './rooms/common/camera.js';
-import './rooms/common/doors.js';
 import { updateRoomLighting } from './rooms/common/scene.js';
-import { player } from './plugins/player/index.js';
-import { camera } from './app.js';
-
-const playerGroup = player.group;
-import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
+import './rooms/common/doors.js';
+import { player } from './plugins/player/index.js';
 
-// ==========================================
-// 12. メインループ
-// ==========================================
+const { entranceDoor, entranceGroup, roomGroup } = roomModule;
+const { corridorGroup } = corridorModule;
 
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
 let playerVisible = true;
@@ -40,11 +31,11 @@ hooks.filter('area:visible', (visible, id) => {
 });
 // 描画の直前に、いるエリアに合わせて明るさと壁の切り抜きを決める
 hooks.on('player:render', (renderCamera) => {
-  updateRoomLighting(pluginHost.plugins.get('lights').isLit(player.areas.currentId()));
+  updateRoomLighting(host.plugins.get('lights').isLit(player.areas.currentId()));
   updateWallCutaway(renderCamera.position);
   // 作業台のカメラで描画する間は、自分のアバターを隠す
-  playerVisible = playerGroup.visible;
-  if (renderCamera !== camera) playerGroup.visible = false;
+  playerVisible = player.group.visible;
+  if (renderCamera !== camera) player.group.visible = false;
 });
 
 // 描画と frame フックの後に行う処理（ほかの frame の処理より後に呼ぶ）
@@ -52,8 +43,8 @@ hooks.on(
   'frame',
   (dt, renderCamera) => {
     if (document.documentElement.dataset.roomReady !== 'true') document.documentElement.dataset.roomReady = 'true';
-    playerGroup.visible = playerVisible;
-    const monitor = pluginHost.plugins.get('monitor');
+    player.group.visible = playerVisible;
+    const monitor = host.plugins.get('monitor');
     if (monitor.isOpen()) monitor.placeScreenFrame();
     else monitor.projectLiveScreen(renderCamera);
   },
@@ -74,7 +65,7 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 }
 
 // 部屋が登録した家具と拾う物を、プラグインに渡す
-pluginHost.plugins.get('furniture-carry').init();
-pluginHost.plugins.get('collect').init();
+host.plugins.get('furniture-carry').init();
+host.plugins.get('collect').init();
 app.start((dt) => player.update(dt));
 restoreAvatarSession();

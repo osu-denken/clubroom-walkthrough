@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
-import { projectQuad, quadTransform, safeUrl } from 'metaroom/plugins/screen';
+import { safeUrl } from 'metaroom/plugins/screen';
 import { VIEW, createElement } from 'metaroom';
 import { monitorScreens } from '../furniture/types.js';
+import { createLiveScreen } from './live-screen.js';
+import { createMonitorBar, createScreenElement } from './markup.js';
 
 // 部室のモニター（座った状態で右クリック）。3D のモニター画面の位置にブラウザの画面要素を重ね、カメラを画面の正面へ寄せる。
 //
@@ -21,10 +23,6 @@ export default function monitor(options = {}) {
       const { hooks, modal, showToast, camera } = context;
       const multiplayer = () => context.plugin('multiplayer', { optional: true });
       const isShown = () => context.player.areas.get(area)?.group?.visible ?? true;
-      // ==========================================
-      // 8. モニター（座った状態で右クリック）
-      // 3D のモニター画面の位置にブラウザの画面要素を重ね（CSS3DRenderer）、カメラを画面の正面へ寄せる
-      // ==========================================
       // 設定は metaroom の monitor プラグインの既定値に config/monitor.json を重ねたもの
       const config = monitorConfig(options);
       const SITE_URL = config.homeUrl;
@@ -38,41 +36,9 @@ export default function monitor(options = {}) {
       const screenFrame = createElement('div', 'monitor-frame');
       document.body.appendChild(screenFrame);
 
-      // 画面の中身（サイト・コード・デスクトップ）
-      const screenEl = createElement('div', 'monitor-screen');
-      screenEl.style.width = `${SCREEN_PX_W}px`;
-      screenEl.innerHTML = `
-            <div data-pane="site" style="width:100%;height:100%;display:flex;flex-direction:column;background:#e2e8f0;">
-              <div data-browser-tabs style="display:flex;gap:4px;align-items:flex-end;padding:8px 8px 0;background:#cbd5e1;font-size:18px;"></div>
-              <form data-browser-address style="display:flex;gap:8px;padding:8px;background:#f8fafc;border-bottom:1px solid #cbd5e1;">
-                <button type="button" data-browser-reload title="再読み込み" aria-label="再読み込み" style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#334155;" onmouseenter="this.style.background='#e2e8f0'" onmouseleave="this.style.background='transparent'"><i class="fa-solid fa-rotate-right" style="font-size:18px" aria-hidden="true"></i></button>
-                <input name="url" style="flex:1;min-width:0;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;font-size:18px;user-select:text;-webkit-user-select:text;" />
-                <button type="button" class="browser-zoom-button" data-browser-zoom-out title="縮小" aria-label="縮小">−</button>
-                <output class="browser-zoom-level" data-browser-zoom-level aria-label="ページのズーム倍率">100%</output>
-                <button type="button" class="browser-zoom-button" data-browser-zoom-in title="拡大" aria-label="拡大">＋</button>
-                <a data-browser-open-editor href="${CODE_URL}" target="_blank" rel="noopener noreferrer" hidden style="align-self:center;white-space:nowrap;padding:0 8px;color:#1d4ed8;font-size:16px;">別タブで開く</a>
-              </form>
-              <div data-browser-views style="flex:1;position:relative;background:#fff;"></div>
-            </div>
-            <div data-pane="desktop" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(135deg,#e0e7ff,#f8fafc);color:#1e3a8a;">
-              <div style="font-size:44px;font-weight:700;color:#475569;">大阪産業大学</div>
-              <div style="font-size:84px;font-weight:800;">電子計算研究部</div>
-            </div>
-            <div data-pane="capture" style="width:100%;height:100%;display:none;align-items:center;justify-content:center;background:#020617;">
-              <video data-screen-capture autoplay playsinline style="width:100%;height:100%;object-fit:contain;"></video>
-            </div>`;
+      const screenEl = createScreenElement({ widthPx: SCREEN_PX_W, editorUrl: CODE_URL });
       screenFrame.appendChild(screenEl);
-
-      // 画面の下に出す操作バー（通常の UI として表示）
-      const monitorBar = createElement('div', 'monitor-bar center-x');
-      monitorBar.innerHTML = `
-            <button data-tab="site">部のサイト</button>
-            <button data-tab="code">コード</button>
-            <button data-tab="desktop">デスクトップ</button>
-            <button data-screen-share>画面共有</button>
-            <button data-newtab>モニター内で新しいタブ</button>
-            <button data-fullscreen>全画面</button>
-            <button data-close>戻る<span class="key-hint"> [ESC]</span></button>`;
+      const monitorBar = createMonitorBar();
       document.body.appendChild(monitorBar);
       ['pointerdown', 'wheel', 'touchstart'].forEach((ev) => {
         monitorBar.addEventListener(ev, (e) => e.stopPropagation());
@@ -537,7 +503,7 @@ export default function monitor(options = {}) {
         screenFrame.style.opacity = '0';
         monitorView.normal.copy(tmpScreenNormal);
         monitorView.screen = best;
-        hideLiveScreen();
+        liveScreen.hide();
         monitorOpen = true;
         modal.open('monitor');
         monitorBar.style.display = 'flex';
@@ -556,60 +522,16 @@ export default function monitor(options = {}) {
         modal.close('monitor');
         monitorBar.style.display = 'none';
         document.body.classList.remove('monitor-open');
-        showLiveScreen(monitorView.screen);
+        liveScreen.show(monitorView.screen);
         if (context.player.avatar.root)
           context.player.avatar.root.visible = context.player.view.state.mode !== VIEW.FIRST;
       }
-      // ------------------------------------------
-      // モニターから離れても、最後に見ていたページをその画面に表示し続ける。
-      // 別サイトのページは画像として取り出せないため、ページの要素をそのまま 3D の画面の位置へ射影変換して
-      // キャンバスの後ろに置き、画面のメッシュは透明な「穴」にして後ろを見せる（手前の物体は正しく画面を隠す）
-      // ------------------------------------------
-      const SCREEN_HOLE = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, blending: THREE.NoBlending });
-      const live = { screen: null, material: null, size: [1, 1] };
-      function showLiveScreen(screen) {
-        if (!screen) {
-          screenFrame.style.display = 'none';
-          return;
-        }
-        live.screen = screen;
-        live.material = screen.material;
-        live.size = screen.userData.screenSize;
-        screen.material = SCREEN_HOLE;
-        screenFrame.classList.add('is-live');
-        screenFrame.style.opacity = '1';
-        screenFrame.style.pointerEvents = 'none';
-      }
-      // PNG は WebGL のみを保存するため、撮影時は画面の元のテクスチャを描く。
-      function renderWithMonitorTexture(render) {
-        const screen = live.screen;
-        if (screen) screen.material = live.material;
-        try {
-          return render();
-        } finally {
-          if (screen) screen.material = SCREEN_HOLE;
-        }
-      }
-      function hideLiveScreen() {
-        if (live.screen) live.screen.material = live.material;
-        live.screen = null;
-        // 離れている間に画面外で隠した状態を、モニターを開くときに持ち越さない
-        screenFrame.classList.remove('is-live', 'is-offscreen');
-      }
-      function projectLiveScreen(viewCamera = camera) {
-        const scr = live.screen;
-        if (!scr) return;
-        if (!isShown()) {
-          screenFrame.classList.add('is-offscreen');
-          return;
-        }
-        // 画面の裏側から見ているときと、画面の一部がカメラの後ろにあるときは表示しない（metaroom の screen プラグインの射影）
-        const pts = projectQuad(scr, live.size, viewCamera);
-        screenFrame.classList.toggle('is-offscreen', !pts);
-        if (!pts) return;
-        // offsetWidth を読むと毎フレームレイアウトが再計算されるため、保持している解像度を使用する
-        screenFrame.style.transform = quadTransform(SCREEN_PX_W, screenPxH, pts);
-      }
+      // モニターから離れても、最後に見ていたページをその画面に表示し続ける
+      const liveScreen = createLiveScreen({
+        frame: screenFrame,
+        isShown,
+        resolution: () => [SCREEN_PX_W, screenPxH]
+      });
 
       // 開いている間は、カメラを画面の正面へ滑らかに寄せる
       function updateMonitorCamera(dt) {
@@ -766,14 +688,14 @@ export default function monitor(options = {}) {
         { priority: 30 }
       );
       // 写真を撮るときは、モニターの画面を映した状態で描画する
-      hooks.filter('photo:render', (draw) => () => renderWithMonitorTexture(draw));
+      hooks.filter('photo:render', (draw) => () => liveScreen.renderWithTexture(draw));
       return {
         isOpen: () => monitorOpen,
         open: openMonitor,
         close: closeMonitor,
         placeScreenFrame,
-        projectLiveScreen,
-        renderWithMonitorTexture
+        projectLiveScreen: (viewCamera = camera) => liveScreen.project(viewCamera),
+        renderWithMonitorTexture: liveScreen.renderWithTexture
       };
     }
   };

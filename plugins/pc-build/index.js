@@ -36,9 +36,7 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
       const here = () => !area || context.player.areas.currentId() === area;
       hooks.filter('player:colliders', (list) => (here() ? [...list, ...stationBoxes] : list));
       hooks.filter('player:supports', (list) => (here() ? [...list, ...stationBoxes] : list));
-      // ==========================================
-      // 11. PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる）
-      // ==========================================
+      // ---- PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる） ----
       // 組み立ての音は組み立て台の位置で鳴らす。ほかの参加者の画面では、届いた手順を再生して同じ音を鳴らす
       const soundRight = new THREE.Vector3();
       function playStationSfx(name) {
