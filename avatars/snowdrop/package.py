@@ -252,11 +252,31 @@ arch = np.polyval(np.polyfit(abs(q[:, 0]), q[:, 1], 2), abs(q[:, 0]))
 brow['position'][pick] = np.stack([q[:, 0], arch + (q[:, 1] - arch) * 0.6 + 0.008, q[:, 2]], 1)
 brow['uv'][pick] = [0.01, 0.42]
 
-# 口は、閉じたほほえみを標準の形にする。口を動かす表情は、その分を差し引いて元の形に合わせる
+# まつ毛の下の小さな出っ張りを、両隣の縁の高さにそろえる（まばたきなどの動きも両隣に合わせる）
+q = brow['position']
+number = pieces(brow)
+for side in (-1, 1):
+    for low in (1.0652, 1.0802):  # まつ毛と、その下の細い縁（それぞれの最も低い点の高さ）
+        half = np.sign(q[:, 0]) == side
+        lash = number == next(k for k in np.unique(number[half]) if abs(q[number == k, 1].min() - low) < 2e-4)
+        across = abs(q[:, 0])
+        edge = []
+        for x in (0.0595, 0.0795):
+            column = np.flatnonzero(lash & (abs(across - x) < 0.0027))
+            edge.append(column[q[column, 1].argmin()])
+        a, b = sorted(edge, key=lambda i: across[i])
+        ratio = np.clip((across - across[a]) / (across[b] - across[a]), 0, 1)
+        line = q[a, 1] + (q[b, 1] - q[a, 1]) * ratio
+        bump = lash & (across > across[a]) & (across < across[b]) & (q[:, 1] < line)
+        q[bump, 1] = line[bump]
+        for delta in brow['morphs'].values():
+            delta[bump] = delta[a] + (delta[b] - delta[a]) * ratio[bump, None]
+
+# 口は、閉じた控えめなほほえみを標準の形にする。口を動かす表情は、その分を差し引いて元の形に合わせる
 for name in ('head', 'face', 'detail'):
     part = by_name[name]
     around = (1 - ease(abs(part['position'][:, :1]), 0.03, 0.05)) * (1 - ease(part['position'][:, 1:2], 1.012, 1.03))
-    smile = part['morphs']['fun'] * around
+    smile = part['morphs']['fun'] * around * 0.45
     part['position'] += smile
     for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun'):
         part['morphs'][k] = part['morphs'][k] - smile
@@ -370,6 +390,8 @@ blend(inside, (250, 190, 196), step(grid_x, 0.25, 0.7))
 images['ears'] = inside
 
 face = load('face')
+# 二重の線の上の明るい部分は、肌の色にする
+lid = (lum(face) > 190) & (grid_y > 0.24) & (grid_y < 0.32) & (abs(grid_x - 0.5) > 0.02) & (abs(grid_x - 0.5) < 0.2)
 mouth = ((abs(grid_x - 0.5) < 0.085) & (grid_y > 0.29) & (grid_y < 0.74)) | ((abs(grid_x - 0.5) < 0.26) & (grid_y > 0.72))
 lashes = (grid_y < 0.27) & ~mouth
 iris = (grid_y >= 0.27) & ~mouth
@@ -380,6 +402,7 @@ face = ramp(
     iris,
 )
 face[(grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)] = (20, 18, 30, 255)
+face[lid, :3] = (255, 236, 228)
 images['face'] = face
 
 detail = load('faceacc')
@@ -738,8 +761,8 @@ vrm = {
     'secondaryAnimation': {
         'boneGroups': [
             # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は控えめに揺らす
-            springs(LONG, 2.5, 0.15, 0.3, 0.015, [0, 1, 4, 5, 6]),
-            springs(rf'(?!{LONG})Hair .* 1', 3.5, 0.2, 0.05, 0.015, [0]),
+            springs(LONG, 1.2, 0.14, 0.35, 0.015, [0, 1, 4, 5, 6]),
+            springs(rf'(?!{LONG})Hair .* 1', 2.8, 0.2, 0.05, 0.015, [0]),
             springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3]),
             springs(r'Tie Tip', 1.2, 0.5, 0.1, 0.01, [1]),
         ],
