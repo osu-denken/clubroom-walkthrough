@@ -32,7 +32,15 @@ host.hooks.filter(
 const roomXs = [0, ...Object.values(adjacentRooms).map((room) => room.group.position.x)];
 const otherArea = (id, allow) => {
   const area = player.areas.get(id);
-  return { bounds: area.bounds, group: area.group, colliders: () => area.colliders?.() ?? [], allow };
+  return {
+    bounds: area.bounds,
+    // group は scene.js が後から設定するため、使うときに読む
+    get group() {
+      return area.group;
+    },
+    colliders: () => area.colliders?.() ?? [],
+    allow
+  };
 };
 const placeAreas = {
   corridor: otherArea(

@@ -14,7 +14,7 @@ try{
   const materialResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
     const {MToonMaterial}=(await import('/tests/smoke-deps.js')).vrm;
-    const {encodeAvatar,AvatarPool}=await import('/plugins/multiplayer/avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/plugins/avatar/share.js');
     const material=new MToonMaterial({color:new THREE.Color(.7,.6,.5),shadeColorFactor:new THREE.Color(.2,.3,.4),shadingToonyFactor:.65,outlineWidthMode:'worldCoordinates',outlineWidthFactor:.012});
     const root=new THREE.Group(),mesh=new THREE.Mesh(new THREE.BoxGeometry(),material);
     root.add(mesh);
@@ -30,7 +30,7 @@ try{
   assert.ok(materialResult.shade.every((v,i)=>Math.abs(v-[.2,.3,.4][i])<1e-5));
   const sharedMaterialResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
-    const {encodeAvatar,AvatarPool}=await import('/plugins/multiplayer/avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/plugins/avatar/share.js');
     const hidden=new THREE.MeshLambertMaterial({visible:false,color:0x0000ff});
     hidden.name='Hair_Outline';
     const hair=new THREE.MeshLambertMaterial({side:THREE.BackSide,transparent:true,alphaTest:.01,depthWrite:false,color:0xaabbcc});
@@ -53,7 +53,7 @@ try{
   assert.deepEqual(sharedMaterialResult.Hair,{type:'MeshLambertMaterial',visible:true,side:1,alphaTest:.01,transparent:true,depthWrite:false,order:4});
   const weightsResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
-    const {encodeAvatar,AvatarPool}=await import('/plugins/multiplayer/avatar.js');
+    const {encodeAvatar,AvatarPool}=await import('/plugins/avatar/share.js');
     const geometry=new THREE.BoxGeometry();
     geometry.morphTargetsRelative=true;
     const delta=new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.array.length),3);
@@ -75,7 +75,7 @@ try{
     const {annotateSharedPoseRig}=await import('/plugins/avatar/loader.js');
     const {readSharedPoseRig}=(await import('/tests/smoke-deps.js')).avatarRig;
     const {applyAvatarHeadLook}=await import('/plugins/avatar/pose.js');
-    const {avatarHash,AvatarPool}=await import('/plugins/multiplayer/avatar.js');
+    const {avatarHash,AvatarPool}=await import('/plugins/avatar/share.js');
     const root=new THREE.Group(),decoy=new THREE.Bone(),head=new THREE.Bone(),hair=new THREE.Bone();
     decoy.name=head.name='Head';hair.name='HairJoint';
     root.add(decoy,head);head.add(hair);head.position.y=1;hair.position.set(0,.2,.1);

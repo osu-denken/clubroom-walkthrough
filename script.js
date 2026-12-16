@@ -1,5 +1,4 @@
 import './app.js';
-import { updateMultiplayer } from './rooms/common/multiplayer/index.js';
 import { restoreAvatarSession } from './plugins/avatar/loader.js';
 import { entranceDoor, entranceGroup, roomGroup } from './rooms/room8/structure.js';
 import { corridorGroup } from './rooms/corridor/structure.js';
@@ -30,7 +29,6 @@ import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } fr
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
 hooks.on('player:before-update', (dt) => updateDoors(dt));
 // PC の前へ歩く動作（歩いている間は歩行のポーズにする）
-hooks.on('player:update', (dt) => updateMultiplayer(dt));
 let playerVisible = true;
 // 開いたドアの向こうのエリアも表示する（廊下からは両隣の部屋も見える）
 hooks.filter('area:visible', (visible, id) => {

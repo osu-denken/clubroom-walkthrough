@@ -4,6 +4,11 @@
 
 | id | 内容 |
 |---|---|
+| `player` | プレイヤー（metaroom の createPlayer）。設定は `config/player.json` に書く |
+| `avatar` | アバターの読み込みと姿勢 |
+| `online` | マルチプレイ。metaroom の `multiplayer` にアバターと姿勢を渡す |
+| `debug` | デバッグパネル（URL に `?debug` を付けた場合だけ表示する） |
+| `furniture-carry` | 家具の持ち運びと配置 |
 | `doors` | 入口・隣の空き部屋・サーバーラックの扉。入口と空き部屋の扉は metaroom の `portal` の出入口として登録する |
 | `furniture` | 椅子などの家具の種類（見た目と、座れる・持ち運べるの既定）。配置は `rooms/` に書く |
 | `fan` | 扇風機の電源と羽根の回転 |
@@ -15,4 +20,4 @@
 | `pc-build` | 作業台でPCを組み立てる（部品の選択と、組み込みの動き） |
 | `whiteboard` | ホワイトボード。metaroom の `paint` プラグインで描く |
 
-登録は `rooms/room8/plugins.js`（`doors` は `rooms/common/doors.js`、`pc-build` は `plugins/pc-build/station.js`、`whiteboard` は `plugins/whiteboard/setup.js`）で行う。
+プラグインはフォルダーを置くだけで読み込まれる。読み込む順番は `requires` と `optional` からビルド時に決まる。設定は `config/<フォルダー名>.json` に書き、`enabled` を `false` にすると読み込まない。部屋が持つ物（家具・拾う物・照明のスイッチなど）は、`rooms/` から登録先に登録する。

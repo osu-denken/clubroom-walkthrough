@@ -1,0 +1,5 @@
+{
+  "idPrefix": "den-room-",
+  "nameStorageKey": "clubroom-walkthrough:player-name",
+  "sharePreferenceKey": "clubroom-walkthrough:avatar-sharing:v1"
+}
