@@ -5,7 +5,9 @@
 // playerRules: アバターの姿勢（pose）と視点の上書き（viewOverride）を、あとから読み込むモジュールが設定する
 // options（config/player.json）: spawn・heading（度）・radius・ceiling・keys・interaction・session・photo
 import { createPlayer } from 'metaroom';
-import defaultAvatarUrl from '../../avatars/snowdrop/snowdrop.vrm?url';
+import avatarUrlA from '../../avatars/snowdrop/snowdrop.vrm?url';
+import avatarUrlB from '../../avatars/snowdrop/snowdrop-b.vrm?url';
+import avatarUrlC from '../../avatars/snowdrop/snowdrop-c.vrm?url';
 import { initAvatarLoader, onAvatarChange } from '../avatar/loader.js';
 import { DEBUG, debugLog } from '../debug/log.js';
 
@@ -50,7 +52,13 @@ export default function playerPlugin({
           debug: DEBUG,
           session,
           // 部室の標準アバター。身長は耳の先まで（m）
-          defaultModel: NO_AVATAR ? null : { url: defaultAvatarUrl, height: 1.545 },
+          defaultModels: NO_AVATAR
+            ? []
+            : [
+                { id: 'a', url: avatarUrlA, height: 1.545 },
+                { id: 'b', url: avatarUrlB, height: 1.545 },
+                { id: 'c', url: avatarUrlC, height: 1.545 }
+              ],
           onChange: (info) => onAvatarChange(info)
         },
         sitting: {
