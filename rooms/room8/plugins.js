@@ -17,11 +17,13 @@ import { buildSettingRow } from 'metaroom';
 import items from './items.json';
 import { player } from '../../plugins/player/index.js';
 
-// 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）
+// 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）。
+// 持ち出した家具（target.area が置いたエリア）は、置いたエリアにいる間だけ操作できる
 host.hooks.filter(
   'action:select',
   (best, list) =>
-    player.areas.currentId() === 'room8' || list.some(([entry, action]) => entry.stage === 'first' && action === best)
+    (best?.target?.area ?? 'room8') === player.areas.currentId() ||
+    list.some(([entry, action]) => entry.stage === 'first' && action === best)
       ? best
       : null,
   { priority: 10 }

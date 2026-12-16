@@ -17,6 +17,7 @@ export default function fridge() {
     optional: ['audio'],
     setup(context) {
       const { t } = context;
+      const fridges = new Map(); // 物の id → { isOpen, setOpen }
       const allDoors = [];
       const update = (dt) => {
         for (const door of allDoors) {
@@ -44,6 +45,7 @@ export default function fridge() {
             if (!Object.hasOwn(doors, name) || typeof open !== 'boolean') return;
             doors[name].userData.open = open;
           };
+          fridges.set(id, { isOpen, setOpen });
           const playSfx = (name) =>
             context
               .plugin('audio', { optional: true })
@@ -86,12 +88,18 @@ export default function fridge() {
                 })
               );
           return () => {
+            fridges.delete(id);
             for (const off of offs) if (typeof off === 'function') off();
             for (const door of Object.values(doors)) allDoors.splice(allDoors.indexOf(door), 1);
           };
         }
       });
-      return { update };
+      // name は扉（upper・lower）
+      return {
+        update,
+        isOpen: (id, name) => fridges.get(id)?.isOpen(name) ?? false,
+        setOpen: (id, name, open) => fridges.get(id)?.setOpen(name, open)
+      };
     }
   };
 }

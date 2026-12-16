@@ -154,7 +154,7 @@ npm run lint          # 未使用のインポート・変数を検出する
 node --test tests/*.test.mjs   # 単体テスト（同期・コーデック・表情・足音・アバター共有の設定）
 ```
 
-`tests/browser-smoke.mjs` は、Playwrightで部室を実際に起動して確認するテストである。`http://127.0.0.1:8000/` で配信した状態で実行する。CI（`.github/workflows/multiplayer-tests.yml`）では、lint、単体テスト、構文チェック、このテストを実行する。
+`tests/browser-smoke.mjs` は、Playwrightで部室を実際に起動して確認するテストである。`http://127.0.0.1:5173/` で配信した状態で実行する。CI（`.github/workflows/multiplayer-tests.yml`）では、lint、単体テスト、構文チェック、このテストを実行する。
 
 `rooms/` のJSONファイル（1件1行で手書きするデータ）は整形の対象外とする。HTMLも対象外とする。
 

@@ -155,9 +155,10 @@ try{
   });
   assert.deepEqual(emoteResult,{menu:['wave','cheer','point','clap'],labels:true,internal:true,unknown:false});
   const fridgeResult = await page.evaluate(async () => {
-    const { fridgeDoors } = await import('/rooms/room8/structure.js');
+    const fridgeDoors = (await import('/rooms/room8/structure.js')).objects.get('fridge').userData.doors;
     const { host } = await import('/app.js');
-    const { isOpen: readFridgeOpen, setOpen: setFridgeOpen, update: updateFridge } = host.plugins.get('fridge');
+    const { isOpen, setOpen, update: updateFridge } = host.plugins.get('fridge');
+    const readFridgeOpen = (name) => isOpen('fridge', name), setFridgeOpen = (name, open) => setOpen('fridge', name, open);
     setFridgeOpen('upper', true);
     updateFridge(0.05);
     const moving = fridgeDoors.upper.rotation.y > 0 && fridgeDoors.upper.rotation.y < Math.PI / 2;
@@ -176,36 +177,133 @@ try{
   const carryResult=await page.evaluate(async()=>{
     const { movableFurniture }=await import('/rooms/room8/structure.js');
     const playerGroup=(await import('/plugins/player/index.js')).player.group;
-    const { cancelFurnitureCarry, getFurnitureCarry, updateCarriedFurniture, readFurniture, carryPlacement, validateFurnitureCarry, isFurnitureCarried, rotateCarriedFurniture, sampleFurnitureCarry, advanceRemoteCarry }=await import('/plugins/furniture/carry.js');
-    const f=[...movableFurniture.values()].find(f=>f.seat),before=readFurniture(f.id);
+    const carry=(await import('/app.js')).host.plugins.get('furniture-carry');
+    const f=[...movableFurniture.values()].find(f=>f.seat),before=carry.read(f.id);
     const oldPosition=playerGroup.position.clone(),oldYaw=playerGroup.rotation.y;
     playerGroup.position.set(f.seat.x-.4,0,f.seat.wz);playerGroup.rotation.y=0;
     try {
       window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyG',key:'g',bubbles:true}));
       const deadline=performance.now()+2000;
-      while(!getFurnitureCarry()&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
-      updateCarriedFurniture();
-      const lift=getFurnitureCarry();
-      const picked=lift?.id===f.id&&!f.group.visible&&isFurnitureCarried(f.seat);
-      const start=sampleFurnitureCarry({...lift,phase:'lift',t:0},playerGroup.position,playerGroup.rotation.y);
-      const mid=sampleFurnitureCarry({...lift,phase:'lift',t:.5},playerGroup.position,playerGroup.rotation.y);
-      for(let i=0;i<20;i++)updateCarriedFurniture([], .05);
-      const state=getFurnitureCarry();
-      const held=sampleFurnitureCarry(state,playerGroup.position,playerGroup.rotation.y);
-      const lowered=sampleFurnitureCarry({...state,phase:'lower',t:1},playerGroup.position,playerGroup.rotation.y);
+      while(!carry.getCarry()&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
+      carry.updateCarry();
+      const lift=carry.getCarry();
+      const picked=lift?.id===f.id&&!f.group.visible&&carry.isSeatCarried(f.seat);
+      const start=carry.sampleCarry({...lift,phase:'lift',t:0},playerGroup.position,playerGroup.rotation.y);
+      const mid=carry.sampleCarry({...lift,phase:'lift',t:.5},playerGroup.position,playerGroup.rotation.y);
+      for(let i=0;i<20;i++)carry.updateCarry([], .05);
+      const state=carry.getCarry();
+      const held=carry.sampleCarry(state,playerGroup.position,playerGroup.rotation.y);
+      const lowered=carry.sampleCarry({...state,phase:'lower',t:1},playerGroup.position,playerGroup.rotation.y);
       const animation=start.y===0&&mid.y>0&&mid.bend>0&&state.phase==='hold'&&held.y>0&&lowered.y===0&&lowered.weight===0;
-      const interpolated=advanceRemoteCarry({...lift,t:.1},.05).t>.1;
-      rotateCarriedFurniture(Math.PI/12);
-      const rotated=Math.abs(getFurnitureCarry().yaw-state.yaw)>.1;
-      const placement=carryPlacement({x:0,y:0,z:0},Math.PI/2,0);
-      const canceled=cancelFurnitureCarry()&&f.group.visible&&!getFurnitureCarry();
-      const unchanged=JSON.stringify(readFurniture(f.id))===JSON.stringify(before);
-      const valid=!!validateFurnitureCarry(state)&&!validateFurnitureCarry({id:'unknown',yaw:0});
+      const interpolated=carry.advanceRemoteCarry({...lift,t:.1},.05).t>.1;
+      carry.rotateCarry(Math.PI/12);
+      const rotated=Math.abs(carry.getCarry().yaw-state.yaw)>.1;
+      const placement=carry.carryPlacement({x:0,y:0,z:0},Math.PI/2,0);
+      const canceled=carry.cancelCarry()&&f.group.visible&&!carry.getCarry();
+      const unchanged=JSON.stringify(carry.read(f.id))===JSON.stringify(before);
+      const valid=!!carry.validateCarry(state)&&!carry.validateCarry({id:'unknown',yaw:0});
       const expanded=['fan','blue-container','take-free-container'].every(id=>movableFurniture.has(id)&&!movableFurniture.get(id).seat);
       return {picked,rotated,canceled,unchanged,valid,animation,interpolated,expanded,forward:Math.abs(placement[0]-.72)<1e-6};
-    }finally{cancelFurnitureCarry();playerGroup.position.copy(oldPosition);playerGroup.rotation.y=oldYaw;}
+    }finally{carry.cancelCarry();playerGroup.position.copy(oldPosition);playerGroup.rotation.y=oldYaw;}
   });
   assert.deepEqual(carryResult,{picked:true,rotated:true,canceled:true,unchanged:true,valid:true,animation:true,interpolated:true,expanded:true,forward:true});
+  // 家具を持ったまま入口を通り、廊下に置いて、部室へ戻す
+  const areaResult = await page.evaluate(async () => {
+    const { host } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const { movableFurniture, rackDoor, rackHandle } = await import('/rooms/room8/structure.js');
+    const carry = host.plugins.get('furniture-carry'), portal = host.plugins.get('portal'), doors = host.plugins.get('doors');
+    const p = player.group.position, f = movableFurniture.get('chair-0'), initial = carry.read(f.id);
+    const until = async (check) => {
+      const end = performance.now() + 30000;
+      while (performance.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 30)); }
+      return false;
+    };
+    const pick = async () => { p.set(f.target.x + .6, 0, f.target.wz); await carry.beginCarry(f.id); return until(() => carry.getCarry()?.phase === 'hold'); };
+    const pass = async () => {
+      const at = portal.list().find(item => item.id === 'room8').anchor.getWorldPosition(p.clone());
+      p.set(at.x, 0, at.z + (portal.area() === 'room8' ? -.45 : .45));
+      return portal.use('room8') && until(() => !portal.isUsing());
+    };
+    const put = async (x, z, yaw) => { p.set(x, 0, z); player.group.rotation.y = yaw; await carry.placeCarry(); return until(() => !carry.getCarry() && !carry.carryBusy()); };
+    const result = { picked: await pick(), left: await pass(), kept: carry.getCarry()?.phase };
+    await put(3, 5.6, Math.PI / 2);
+    result.hall = carry.read(f.id)[3];
+    result.shown = f.group.parent === player.areas.get('corridor').group && f.group.visible;
+    // 廊下に置いた椅子には座れて、モニターの操作は出ない
+    p.set(3.3, 0, 5.6);
+    const selected = () => player.interaction.update();
+    const sit = selected();
+    result.sitInHall = sit?.target === f.seat;
+    sit?.run();
+    await until(() => player.sitState.phase === 'seated');
+    result.seated = player.sitState.seat === f.seat;
+    result.noMonitor = selected()?.verb !== 'モニターを見る';
+    player.sitting.standUp();
+    await until(() => !player.sitState.active);
+    await pick();
+    await pass();
+    await put(initial[0], initial[1] - carry.CARRY_DISTANCE, 0);
+    result.home = carry.read(f.id)[3];
+    carry.apply(f.id, initial);
+    const at = rackHandle.getWorldPosition(p.clone());
+    for (const [dx, dz] of [[.45, 0], [-.45, 0], [0, .45], [0, -.45]]) { p.set(at.x + dx, 0, at.z + dz); if (doors.canUseRack()) break; }
+    doors.setRackOpen(true);
+    result.rack = await until(() => rackDoor.rotation.y < -1.5 && !doors.isUsingDoor());
+    return result;
+  });
+  assert.deepEqual(areaResult, { picked: true, left: true, kept: 'hold', hall: 'corridor', shown: true, sitInHall: true, seated: true, noMonitor: true, home: 'room8', rack: true });
+  // PC のパーツを1つ取り付ける。作業中は扉を使えない
+  const buildResult = await page.evaluate(async () => {
+    const { host, hooks } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const build = host.plugins.get('pc-build');
+    const until = async (check) => {
+      const end = performance.now() + 40000;
+      while (performance.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 30)); }
+      return false;
+    };
+    player.group.position.set(.7, 0, -.5);
+    const before = build.partIds.filter(build.isInstalled).length;
+    host.registries.of('interactable').get('pc').action().run();
+    const marker = document.querySelector('.pc-part-marker:not(.is-blocked)');
+    const opened = Boolean(marker);
+    marker?.click();
+    const working = await until(() => build.phase() === 'work');
+    const doorsBlocked = !hooks.check('doors:use');
+    const finished = await until(() => build.phase() === 'none' && !build.busy());
+    const added = build.partIds.filter(build.isInstalled).length - before;
+    build.reset();
+    return { opened, working, doorsBlocked, finished, added, doorsFree: hooks.check('doors:use') };
+  });
+  assert.deepEqual(buildResult, { opened: true, working: true, doorsBlocked: true, finished: true, added: 1, doorsFree: true });
+  // 照明・扇風機・モニター・ホワイトボード
+  const deviceResult = await page.evaluate(async () => {
+    const { host } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const get = (id) => host.plugins.get(id), wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    if (player.sitState.active) { player.sitting.standUp(); await wait(1500); }
+    const lit = get('lights').isLit('room8');
+    get('lights').toggle('room.8.light');
+    const lights = get('lights').isLit('room8') !== lit;
+    get('lights').toggle('room.8.light');
+    get('fan').toggle('fan');
+    const fan = get('fan').isOn('fan');
+    get('fan').toggle('fan');
+    const { seats } = await import('/rooms/room8/structure.js');
+    player.sitting.sitDown(seats.find(seat => seat.hasMonitor));
+    for (let i = 0; i < 200 && player.sitState.phase !== 'seated'; i++) await wait(50);
+    get('monitor').open(); await wait(800);
+    const monitorOpened = get('monitor').isOpen();
+    get('monitor').close(); await wait(800);
+    get('whiteboard').open(); await wait(500);
+    const board = document.querySelector('dialog[open]');
+    board?.close(); await wait(200);
+    get('collect').toggleInventory(); await wait(300);
+    const inventory = Boolean(document.querySelector('dialog[open], .inventory-panel:not([hidden])'));
+    return { lights, fan, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
+  });
+  assert.deepEqual(deviceResult, { lights: true, fan: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }finally{await browser.close();}

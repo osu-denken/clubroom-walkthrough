@@ -493,7 +493,9 @@ export default function monitor(options = {}) {
       hooks.filter(
         'action:select',
         (best) =>
-          context.player.sitState.active && context.player.sitState.seat.hasMonitor
+          context.player.sitState.active &&
+          context.player.sitState.seat.hasMonitor &&
+          (!area || context.player.areas.currentId() === area)
             ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || MONITOR_ACTION
             : best,
         { priority: 30 }
