@@ -159,7 +159,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         dialog: true
       }));
 
-      // 上部のバーの「家具を持つ」「元に戻す」ボタン
+      // 上部のバーの「元に戻す」ボタンと、タッチ操作の「家具を持つ」ボタン（近くに家具がなければ薄く表示する）
       const toolbarButton = (label, run) => {
         const button = Object.assign(document.createElement('button'), { textContent: label, className: 'btn' });
         button.style.display = 'none';
@@ -168,14 +168,24 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         context.onDispose(() => button.remove());
         return button;
       };
-      const carryButton = toolbarButton('家具を持つ', toggle);
-      carryButton.dataset.shortcut = 'carry';
-      carryButton.dataset.shortcutLabel = '家具を持つ・置く';
+      const carryButton = document.getElementById('btn-touch-carry');
+      carryButton.addEventListener('click', toggle);
+      context.onDispose(() => carryButton.removeEventListener('click', toggle));
+      let carryState = '';
+      function showCarryButton() {
+        const carry = furniture?.getCarry();
+        const usable = carry ? carry.phase === 'hold' && furniture.canPlaceCarry() : canEditNearby();
+        const state = `${Boolean(carry)}:${usable}`;
+        if (state === carryState) return;
+        carryState = state;
+        carryButton.textContent = carry ? '家具を置く' : '家具を持つ';
+        carryButton.setAttribute('aria-disabled', String(!usable));
+      }
       const cancelButton = toolbarButton('元に戻す', () => furniture?.cancelCarry());
       context.on('frame', () => {
         if (!player()) return;
         const open = modal.isOpen();
-        carryButton.style.display = !open && nearbyEditable() ? 'block' : 'none';
+        showCarryButton();
         cancelButton.style.display = furniture?.getCarry() && !open ? 'block' : 'none';
       });
       return Object.assign(api, { toggle, editNearby, canEditNearby });

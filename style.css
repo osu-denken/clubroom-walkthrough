@@ -582,6 +582,10 @@ body:not(.touch-ui) #btn-action-menu {
 #touch-actions button[aria-pressed="true"] {
   background: #2563eb;
 }
+/* 今は使えない操作 */
+#touch-actions button[aria-disabled="true"] {
+  opacity: 0.45;
+}
 body.look-cursor-hidden #canvas-container canvas {
   cursor: none;
 }

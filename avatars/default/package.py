@@ -1,6 +1,6 @@
 # geometry.py が出力した GLB に、塗り替えたテクスチャと VRM 0.x の設定を加えて、標準アバターを作る
-#   python package.py <geometry.glb> <サリオンの Texture フォルダー> <出力.vrm> [--b]
-# --b は短い髪と半ズボン、細めのつり目の Snowdrop B を作る
+#   python package.py <geometry.glb> <サリオンの Texture フォルダー> <出力.vrm> [--shell]
+# 長い髪とスカートの「カーネル」を作る。--shell は、短い髪と半ズボン、細めのつり目の「シェル」を作る
 import io
 import json
 import re
@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 OPTIONS = {a for a in sys.argv if a.startswith('--')}
-B = '--b' in OPTIONS
+SHELL = '--shell' in OPTIONS
 source, textures, output = [a for a in sys.argv[1:] if a not in OPTIONS]
 raw = Path(source).read_bytes()
 size = struct.unpack('<I', raw[12:16])[0]
@@ -184,11 +184,12 @@ sink = ease(hair['position'][:, 1], 1.235, 1.27) * hair['strand'] * np.where(mid
 hair['position'] = crown + (hair['position'] - crown) * (1 - sink[:, None])
 
 p = hair['position']
-# 横の跳ねは、目の高さから斜め下へ大きく伸ばす。元の房は、跳ねを抑えて横のすき間を埋める
+# 横の跳ねは、顔のすぐ横の前髪から、目の高さで斜め下へ大きく伸ばす。元の房は、跳ねを抑えて横のすき間を埋める
 flick = p[fan]
 wing = ease(abs(flick[:, 0]), 0.15, 0.23)
 flick[:, 1] += (1 - ease(flick[:, 1], 1.1, 1.25)) * 0.09 - wing * 0.075
 flick[:, 0] += np.sign(flick[:, 0]) * wing * 0.05
+flick[:, 2] -= np.interp(flick[:, 1], [1.06, 1.15, 1.25], [0.14, 0.085, 0])
 p[fan, 0] = np.clip(p[fan, 0], -0.18, 0.18)
 
 
@@ -222,28 +223,79 @@ for pick, bones, start, rate in (
         y = points[rows, 1]
         points[rows, 1] = np.where(y < start, start + (y - start) * rate, y)
 
-# 後ろと横の長い髪を、首の高さまで縮める
-def crop(q, start, floor, pull):
-    y = q[:, 1].copy()
+# 後ろの長い髪を、首より上で終わらせる（毛先は、後で加える房の下に隠れる）。長い髪の曲がりは取り除く
+def crop(points, root, start, floor):
+    y = points[:, 1].copy()
     low = min(y.min(), start - 0.01)
     t = np.clip((start - y) / (start - low), 0, 1)
-    q[:, 1] = np.where(y < start, start - (start - floor) * t ** 0.8, y)
-    # 先ほど、首と頭に沿わせる
-    q[:, 0] *= 1 - pull * t
-    q[:, 2] = np.where(q[:, 2] > 0.0, q[:, 2] + (0.045 - q[:, 2]) * pull * t, q[:, 2])
+    levels = np.linspace(low, start, 12)
+    near = [abs(y - v) < (start - low) / 12 for v in levels]
+    q = points.copy()
+    q[:, 1] = np.where(y < start, start - (start - floor) * t, y)
+    for k in (0, 2):
+        center = np.array([points[n, k].mean() if n.any() else root[k] for n in near])
+        width = np.array([abs(points[n, k] - c).max() if n.any() else 0 for n, c in zip(near, center)])
+        size = np.maximum(np.interp(y, levels, width), 1e-6)
+        goal = root[k] - ([0, 1.13, 0.085][k] * -1 + root[k]) * 0.14 * t
+        moved = goal + (points[:, k] - np.interp(y, levels, center)) * np.minimum(1, width[-1] / size)
+        q[:, k] = np.where(y < start, points[:, k] + (moved - points[:, k]) * np.minimum(t * 8, 1), points[:, k])
     return q
 
 
-if B:
-    for bones, start, floor, pull in (
-        (('Hair Back', ), 1.12, 0.975, 0.6),
-        (('Hair Outer', 'Hair Side Rear'), 1.12, 0.985, 0.5),
-        (('Hair Side.',), 1.12, 1.01, 0.2),
-    ):
-        pick = strand(*bones) & ~fan & ~middle & ~fringe
-        swing = [i for i, n in enumerate(names) if n.startswith(bones)]
-        both = crop(np.concatenate([p[pick], position[swing]]), start, floor, pull)
-        p[pick], position[swing] = both[: pick.sum()], both[pick.sum() :]
+if SHELL:
+    back = strand('Hair Back', 'Hair Outer', 'Hair Side Rear') & ~fan & ~middle & ~fringe & ~strand('Hair Side.')
+    for k in np.unique(piece[back]):
+        pick = piece == k
+        ring = p[pick & (abs(p[:, 1] - 1.14) < 0.03)]
+        if len(ring) and p[pick, 1].min() < 1.1:
+            p[pick] = crop(p[pick], ring.mean(0), 1.14, 1.06)
+        hair['joints'][pick], hair['weights'][pick] = [index['Head'], 0, 0, 0], [1, 0, 0, 0]
+    # 横髪は、あごの高さまで短くする
+    side = strand('Hair Side.') & ~fan & ~middle & ~fringe
+    swing = [i for i, n in enumerate(names) if n.startswith('Hair Side.')]
+    for points, rows in ((p, side), (position, swing)):
+        y = points[rows, 1]
+        points[rows, 1] = np.where(y < 1.12, 1.12 + (y - 1.12) * 0.85, y)
+    # 揺れる骨は、表面に沿って下ろす
+    for chain in {n.rsplit(' ', 1)[0] for n in names if n.startswith(('Hair Back', 'Hair Outer', 'Hair Side Rear'))}:
+        swing = [i for i, n in enumerate(names) if n.rsplit(' ', 1)[0] == chain]
+        root = position[swing][0]
+        position[swing, 0] = root[0] * np.linspace(1.25, 1.15, len(swing))
+        position[swing, 1] = np.linspace(1.2, 1.0, len(swing))
+        position[swing, 2] = 0.085 + (root[2] - 0.085) * np.linspace(1.25, 1.05, len(swing))
+
+
+# 短い後ろ髪の房。頭の後ろに沿って並べた、先の細い房を返す
+def locks():
+    rings, across = 10, np.array([-1, -0.55, 0, 0.55, 1])
+    shape, normal, uv, faces = [], [], [], []
+    # 下の段ほど内側で、毛先が低い。上下の段は互い違いに並べる
+    for count, spread, top, bottom, inset, half in ((8, 88, 1.1, 0.992, 0.93, 0.030), (9, 98, 1.17, 1.022, 1.0, 0.033)):
+        for n, angle in enumerate(np.radians(np.linspace(-spread, spread, count))):
+            end = bottom + 0.02 * (abs(angle) / np.radians(98)) ** 2 + 0.008 * (n % 2)
+            sway = np.sign(angle) * 0.012 + (0.006 if n % 2 else -0.006)
+            first = len(shape) * len(across)
+            for r in range(rings):
+                t = r / (rings - 1)
+                y = top + (end - top) * t
+                # 上端は髪の下から出し、下は首に向けてすぼめる
+                radius = inset * np.interp(y, [0.98, 1.02, 1.06, 1.1, 1.17], [0.8, 0.895, 0.965, 1.0, 1.0]) * np.interp(t, [0, 0.3], [0.9, 1.0])
+                # 毛先は外へ軽く跳ねさせる。横の房ほど大きくする
+                radius += (0.1 + 0.1 * abs(np.sin(angle)) + 0.05 * (n % 2)) * max(0, (t - 0.55) / 0.45) ** 2
+                direction = np.array([np.sin(angle), 0, np.cos(angle)])
+                side = np.array([np.cos(angle), 0, -np.sin(angle)])
+                width = half * np.interp(t, [0, 0.35, 0.7, 0.88, 1], [0.95, 1, 0.72, 0.4, 0.02])
+                center = direction * [0.188, 0, 0.17] * radius + [0, y, 0.085] + side * sway * t * t
+                puff = 0.011 * np.interp(t, [0, 0.4, 1], [0.6, 1, 0.1]) * (1 - across**2)
+                shape.append(center + side * (across * width)[:, None] + direction * puff[:, None])
+                normal.append(direction + side * (across * 0.45)[:, None])
+                uv.append(np.stack([np.full(5, (0.88 if count == 8 else 0.94)) + across * 0.02, np.full(5, 0.885 + 0.1 * t)], 1))
+                if r:
+                    for c in range(4):
+                        a, b = first + (r - 1) * 5 + c, first + r * 5 + c
+                        faces += [a, a + 1, b, a + 1, b + 1, b]
+    return [np.concatenate(v) for v in (shape, normal, uv)] + [np.array(faces, np.uint32)]
+
 
 # 横に寝ているアホ毛を、頭頂から立てる（揺れる骨も同じ位置へ動かす）
 ahoge = strand('Hair Ahoge')
@@ -278,7 +330,7 @@ nape = np.stack(
 drop = small & ~ahoge
 triangles = hair['indices'].reshape(-1, 3)
 faces, points, rows = [triangles[~drop[triangles[:, 0]]]], [p], [np.arange(len(p))]
-for pick, shape in ((middle, thin), (fan, flick), *([] if B else [(rear, nape)])):
+for pick, shape in ((middle, thin), (fan, flick), *([] if SHELL else [(rear, nape)])):
     number = np.cumsum(pick) - 1 + sum(map(len, points))
     faces.append(number[triangles[pick[triangles[:, 0]]]])
     points.append(shape)
@@ -287,7 +339,7 @@ hair['indices'] = np.concatenate(faces).ravel()
 hair['position'] = np.concatenate(points).astype('<f4')
 for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
     hair[k] = hair[k][np.concatenate(rows)]
-if not B:
+if not SHELL:
     fixed = slice(len(hair['weights']) - len(nape), None)
     hair['joints'][fixed] = [index['Head'], 0, 0, 0]
     hair['weights'][fixed] = [1, 0, 0, 0]
@@ -296,6 +348,40 @@ hair['indices'] = again.ravel().astype(np.uint32)
 for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
     hair[k] = hair[k][used]
 
+
+if SHELL:
+    shape, normal, uv, faces = locks()
+    chains = {}
+    for i, n in enumerate(names):
+        if n.startswith(('Hair Back', 'Hair Outer', 'Hair Side Rear')):
+            chains.setdefault(n.rsplit(' ', 1)[0], []).append(i)
+    joints, weights = np.zeros((len(shape), 4), int), np.zeros((len(shape), 4))
+    for v, at in enumerate(shape):
+        # 房ごとに同じ骨へ付けるため、房の上端の中央の位置で骨を選ぶ
+        root = shape[v // 50 * 50 + 2]
+        chain = min(chains.values(), key=lambda c: np.hypot(*(position[c[0]] - root)[[0, 2]]))
+        levels = position[chain, 1]
+        k = int(np.clip(np.searchsorted(-levels, -at[1]) - 1, 0, len(chain) - 2))
+        share = np.clip((levels[k] - at[1]) / (levels[k] - levels[k + 1]), 0, 1)
+        # 根元は頭に固定し、毛先だけを揺らす（下を向いたときに、髪が頭へめり込まないようにする）
+        free = 0.45 * ease((v // 5 % 10) / 9, 0.35, 1)
+        joints[v, :3], weights[v, :3] = [index['Head'], *chain[k : k + 2]], (1 - free, free * (1 - share), free * share)
+    hair['indices'] = np.concatenate([hair['indices'], faces + len(hair['position'])]).astype(np.uint32)
+    added = {'position': shape, 'normal': normal, 'uv': uv, 'joints': joints, 'weights': weights, 'strand': np.ones(len(shape), bool)}
+    for k, v in added.items():
+        hair[k] = np.concatenate([hair[k], v.astype(hair[k].dtype)])
+
+# 後頭部の上の角を、丸くつなげる
+q = hair['position']
+depth = np.interp(q[:, 1], [1.2, 1.22, 1.24, 1.26, 1.28], [1, 0.965, 0.945, 0.985, 1])
+q[:, 2] = np.where(q[:, 2] > 0.08, 0.08 + (q[:, 2] - 0.08) * depth, q[:, 2])
+# 後頭部は、帽子に隠れていた面と房の境目が陰影に出ないよう、丸い頭の向きに光を当てる
+out = (q - [0, 1.13, 0.07]) / np.square([0.2, 0.185, 0.185])
+out[:, 1] = np.maximum(out[:, 1], 0)
+out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
+round_ = (ease(q[:, 2], 0.04, 0.12) * ease(q[:, 1], 1.02, 1.12) * 0.9)[:, None]
+hair['normal'] = hair['normal'] * (1 - round_) + out * round_
+hair['normal'] = (hair['normal'] / np.linalg.norm(hair['normal'], axis=1, keepdims=True)).astype('<f4')
 
 # ---- 顔 ----
 # 眉は黒く細くして、少し上げる（色は、テクスチャの空いている左端に塗る）
@@ -344,7 +430,7 @@ def sharpen(q):
     return q
 
 
-if B:
+if SHELL:
     for name in ('head', 'face', 'detail'):
         part = by_name[name]
         base = part['position']
@@ -374,7 +460,7 @@ for name, *width in (('tights', [0.12, 0.17, 0.52, 0.64], [0.55, 0.72, 0.74, 1])
         scale = np.interp(y, *width)[:, None]
         p[half] = np.insert(center + (p[half][:, [0, 2]] - center) * scale, 1, y, axis=1)
 HEM, CUFF, WAIST = 0.465, 0.486, 0.7  # 半ズボンの裾、折り返しの上端、腰の高さ
-if B:
+if SHELL:
     # 上着とシャツの丈を伸ばす（腕に付いた面は動かさない）
     arm = [i for i, n in enumerate(names) if re.search('Arm|Hand|Shoulder|Thumb|Index|Middle|Ring|Little', n)]
     for name in ('jacket', 'shirt'):
@@ -546,9 +632,9 @@ BLUE, COBALT, NAVY, INK = (52, 112, 222), (38, 80, 176), (30, 42, 88), (32, 30, 
 images = {}
 
 hair = load('hair')
-hair = ramp(hair, [(120, (150, 170, 215)), (165, (186, 201, 236)), (200, (236, 241, 253)), (255, WHITE)])
+hair = ramp(hair, [(120, (150, 170, 215)), (165, (186, 201, 236)), (200, (236, 241, 253)), (255, (244, 247, 255))])
 height = bake(by_name['hair'], by_name['hair']['position'][:, 1:2])[..., 0]
-blend(hair, (122, 196, 248), 0.6 * step(-height, -1.07, -0.98) if B else 0.75 * step(-height, -0.93, -0.64))
+blend(hair, (122, 196, 248), 0.6 * step(-height, -1.07, -0.98) if SHELL else 0.75 * step(-height, -0.93, -0.64))
 images['hair'] = hair
 
 # 頭の髪は、頭頂の房の標準的な明るさの位置の色にそろえる
@@ -558,6 +644,10 @@ pixel = (top % 1 * N).astype(int)
 bright = lum(hair)[pixel[:, 1], pixel[:, 0]]
 plain = top[abs(bright - np.median(bright)).argmin()]
 p['uv'][~p['strand']] = plain
+if SHELL:
+    # 房の下に見える首元の髪は、下の段の房と同じ色の移り変わりにする
+    low = p['position'][~p['strand'], 1]
+    p['uv'][~p['strand']] = np.stack([np.full(len(low), 0.88), 0.885 + 0.1 * np.clip((1.1 - low) / 0.105, 0, 1)], 1)
 # 頭頂の房の端に残る暗い縁も同じ色にする
 pixel = np.clip(p['uv'] * N, 0, N - 1).astype(int)
 p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < np.median(bright) - 6)] = plain
@@ -594,7 +684,7 @@ jacket = ramp(load('jacket'), [(150, (150, 170, 214)), (200, (206, 219, 244)), (
 place = bake(by_name['jacket'], by_name['jacket']['position'])
 x, y = abs(place[..., 0]), place[..., 1]
 shade = (lum(jacket) / 250)[..., None]
-hem = 0.65 if B else 0.69  # 裾の帯の高さ
+hem = 0.65 if SHELL else 0.69  # 裾の帯の高さ
 shoulder = ((x > 0.125) & (x < 0.215)) | (x > 0.405) | (y < hem)
 border = ((x >= 0.215) & (x < 0.23)) | ((x > 0.392) & (x <= 0.405)) | ((y >= hem) & (y < hem + 0.01) & (x < 0.2))
 jacket[..., :3] = np.where(shoulder[..., None], np.array(BLUE) * shade, jacket[..., :3])
@@ -661,7 +751,7 @@ tights[level < 0.31, :, :3] = SKY
 tights[level < 0.298, :, :3] = (44, 50, 92)
 images['tights'] = tights
 
-if B:
+if SHELL:
     pants = Image.new('RGB', (512, 512), (38, 54, 110))
     d = ImageDraw.Draw(pants)
     at = lambda y: (y - HEM) / (WAIST - HEM) * 512
@@ -790,7 +880,7 @@ GROUPS = {
     'head': ['head'],
     'hair': ['hair', 'ears'],
     'skin': ['skin'],
-    'clothes': ['jacket', 'shorts' if B else 'skirt', 'shirt', 'boots', 'tie', 'tights'],
+    'clothes': ['jacket', 'shorts' if SHELL else 'skirt', 'shirt', 'boots', 'tie', 'tights'],
 }
 SMALL = {'skin': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 GUTTER = 8  # 縮小表示で隣の絵がにじまないように、ふちの色を広げる幅
@@ -1043,7 +1133,7 @@ vrm = {
     'exporterVersion': 'clubroom',
     'specVersion': '0.0',
     'meta': {
-        'title': 'Snowdrop' + (' B' if B else ''),
+        'title': 'Shell' if SHELL else 'Kernel',
         'version': '2.0',
         'author': 'clubroom',
         'reference': 'サリオン（かにランゲージ）、シャペル（lowteq）',
@@ -1078,7 +1168,7 @@ vrm = {
             springs(LONG, 1.2, 0.2, 0.35, 0.015, [0, 1, 4, 5, 6]),
             springs(r'Hair Fringe.* 1', 0.9, 0.2, 0.05, 0.012, [7]),
             springs(rf'(?!{LONG}|Hair Fringe)Hair .* 1', 1.4, 0.22, 0.05, 0.015, [0]),
-            *([] if B else [springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3])]),
+            *([] if SHELL else [springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3])]),
             springs(r'Tie Tip', 3, 0.35, 0.1, 0.004, [8]),
         ],
         'colliderGroups': colliders,
@@ -1086,7 +1176,7 @@ vrm = {
     'materialProperties': properties,
 }
 document = {
-    'asset': {'version': '2.0', 'generator': 'clubroom / Snowdrop'},
+    'asset': {'version': '2.0', 'generator': 'clubroom'},
     'scene': 0,
     'scenes': [{'nodes': scene + list(range(len(joints), len(out_nodes)))}],
     'nodes': out_nodes,
