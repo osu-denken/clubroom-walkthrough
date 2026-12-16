@@ -168,6 +168,7 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
 
       // PC を組み立てている間は、姿勢を変えず、作業中は立たない
       hooks.guard('player:posture', () => buildState.phase === 'none');
+      hooks.guard('doors:use', () => buildState.phase === 'none');
       hooks.guard('player:lie-down', () => buildState.phase === 'none');
       hooks.guard('player:stand', () => buildState.phase !== 'work');
       // PC を組み立てている間は、ダイアログを開かない

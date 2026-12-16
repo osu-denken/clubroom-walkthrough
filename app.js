@@ -102,7 +102,7 @@ addLang(emoteLang);
 host.use(emotes({ config: pluginConfig('emotes') }));
 
 // plugins/ のプラグイン。読み込む物と順番はビルド時に決まる（vite.config.js の metaroomPlugins）。
-// 設定は config/<名前>.json で渡す。部屋の側で設定して使うプラグインは、vite.config.js の exclude に書く
+// 設定は config/<名前>.json で渡す
 loadPlugins(host, plugins, {
   config: Object.fromEntries(plugins.map(({ name }) => [name, pluginConfig(name)]))
 });

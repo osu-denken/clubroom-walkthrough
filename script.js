@@ -20,15 +20,13 @@ import { camera } from './app.js';
 const playerGroup = player.group;
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
-import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber, updateDoors } from './rooms/common/doors.js';
+import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber } from './rooms/common/doors.js';
 
 // ==========================================
 // 12. メインループ
 // ==========================================
 
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
-hooks.on('player:before-update', (dt) => updateDoors(dt));
-// PC の前へ歩く動作（歩いている間は歩行のポーズにする）
 let playerVisible = true;
 // 開いたドアの向こうのエリアも表示する（廊下からは両隣の部屋も見える）
 hooks.filter('area:visible', (visible, id) => {

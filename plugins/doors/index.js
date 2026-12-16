@@ -1,7 +1,14 @@
 // 部室のドア（入口・隣の空き部屋・サーバーラック）。ドアノブへ手を伸ばし、開けてくぐり、閉める。
 // 入口と空き部屋の扉は metaroom の portal プラグインの出入口として登録し、どのエリア
 // （room8・corridor・room7・room9）にいるかは portal が管理する。サーバーラックは開け閉めだけの扉とする
+//
+// 部屋は登録先 door-world に { world, layout } を登録し、そのあと init() を呼ぶ（最初の 1 件を使う）
+//   world: 扉とドアノブ（entranceDoor・entranceHandle・rackDoor・rackHandle・adjacentRooms）/ layout: 扉まわりの寸法
+// options（config/doors.json）: area（最初にいるエリア）・radius（プレイヤーの半径）・shared（扉の開閉を共有するキー。省略すると共有しない）
+// フック: 判定 doors:use（false を返すと、扉を使えない）
 import * as THREE from 'three';
+import { VIEW, wrapAngle } from 'metaroom';
+import portal from 'metaroom/plugins/portal';
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';
 
@@ -12,10 +19,7 @@ const REACH_TIME = 0.32;
 const HAND_SWING_SPEED = 2.8;
 const HANDLE_REACH = 0.62;
 
-export function createDoors(
-  context,
-  { world, layout, player: playerApi, posture, view, canUse = () => true, playEmote, advanceGait, playSfx, wrapAngle }
-) {
+function createDoors(context, { world, layout, player: playerApi, posture, canUse, playEmote, playSfx }) {
   const { t } = context;
   const { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms } = world;
   // 開け閉めする扉は、行列の再計算を止めない（metaroom の freezeStatic）
@@ -292,33 +296,74 @@ export function createDoors(
   };
 }
 
-// プラグインとして登録する。先に metaroom の portal を登録しておく。
-// options.shared で、扉の開閉を共有するキーを決める（省略すると共有しない）
-export default function doors(options) {
+export default function doors({ area, radius = 0.26, shared = {} } = {}) {
   return {
     id: 'doors',
     lang,
-    requires: ['portal'],
+    requires: ['player'],
+    optional: ['audio'],
     setup(context) {
-      const api = createDoors(context, options);
-      context.register('movement', 'rack', api.rackController);
-      // 扉を開け閉めしている間は、近くの操作を選ばない
-      context.hooks.guard('action:find', () => !api.isUsingDoor());
-      context.hooks.guard('player:swing', () => !api.isUsingDoor());
-      context.register('interactable', 'rack', { action: api.rackAction });
-      const shared = options.shared;
-      if (shared?.rack)
-        context.shared.define(shared.rack, {
-          read: () => !!options.world.rackDoor.userData.open,
-          apply: api.applyRemoteRack,
-          validate: (v) => typeof v === 'boolean'
-        });
-      for (const [number, key] of Object.entries(shared?.entrances ?? {}))
-        context.shared.define(key, {
-          read: () => api.readEntranceOpen(Number(number)),
-          apply: (v) => api.applyRemoteEntrance(Number(number), v),
-          validate: (v) => typeof v === 'boolean'
-        });
+      const { hooks } = context;
+      context.defineRegistry('door-world');
+      const api = { init };
+      let ready = false;
+      function init() {
+        const entry = context.registry('door-world').entries()[0];
+        if (ready || !entry) return;
+        ready = true;
+        const { world, layout } = entry[1];
+        const { player } = context;
+        const body = { group: player.group, radius };
+        const posture = {
+          isProne: () => player.movement.isProne(),
+          isJumping: () => player.movement.jump.active,
+          isSitting: () => player.sitState.active
+        };
+        const canUse = () => hooks.check('doors:use');
+        // どのエリアにいるかと、出入口を通る動きは metaroom の portal が行う
+        context.use(
+          portal({
+            area,
+            player: body,
+            view: { firstPerson: () => player.view.state.mode === VIEW.FIRST, yaw: () => player.view.state.yaw },
+            posture,
+            canUse,
+            advanceGait: (dt, speed) => player.gait.advance(dt, speed),
+            wrapAngle
+          })
+        );
+        Object.assign(
+          api,
+          createDoors(context, {
+            world,
+            layout,
+            player: body,
+            posture,
+            canUse,
+            playEmote: (id, def) => player.playEmote(id, def),
+            playSfx: (name, at) => context.plugin('audio', { optional: true })?.playSfx(name, { at })
+          })
+        );
+        context.register('movement', 'rack', api.rackController);
+        context.register('interactable', 'rack', { action: api.rackAction });
+        hooks.on('player:before-update', (dt) => api.updateDoors(dt));
+        // 扉の開け閉め・くぐる間は、近くの操作を選ばず、姿勢を変えず、座らない。入口をくぐる間は、しゃがみ・ジャンプで高さを変えない
+        for (const name of ['action:find', 'player:swing', 'player:posture', 'player:lie-down', 'player:sit'])
+          hooks.guard(name, () => !api.isUsingDoor());
+        hooks.guard('player:height', () => !api.isUsingEntrance());
+        if (shared.rack)
+          context.shared.define(shared.rack, {
+            read: () => !!world.rackDoor.userData.open,
+            apply: api.applyRemoteRack,
+            validate: (v) => typeof v === 'boolean'
+          });
+        for (const [number, key] of Object.entries(shared.entrances ?? {}))
+          context.shared.define(key, {
+            read: () => api.readEntranceOpen(Number(number)),
+            apply: (v) => api.applyRemoteEntrance(Number(number), v),
+            validate: (v) => typeof v === 'boolean'
+          });
+      }
       return api;
     }
   };

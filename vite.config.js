@@ -74,10 +74,7 @@ export default defineConfig({
     // Service Worker（sw.js）は metaroom のものを使用する
     servePwaWorker(metaroomFile('pwa/sw.js')),
     metaroomAssets(),
-    // 部屋の側で設定を渡して使うプラグインは、自動では読み込まない
-    metaroomPlugins({
-      exclude: ['doors']
-    }),
+    metaroomPlugins(),
     {
       name: 'copy-static-files',
       configureServer(server) {
