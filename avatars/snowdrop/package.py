@@ -1,0 +1,609 @@
+# geometry.py が出力した GLB に、塗り替えたテクスチャと VRM 0.x の設定を加えて、標準アバターを作る
+#   python package.py <geometry.glb> <サリオンの Texture フォルダー> <出力.vrm>
+import io
+import json
+import re
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+source, textures, output = sys.argv[1:]
+raw = Path(source).read_bytes()
+size = struct.unpack('<I', raw[12:16])[0]
+gltf = json.loads(raw[20 : 20 + size])
+binary = raw[28 + size :]
+
+TYPES = {5121: '<u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
+WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+
+
+def read(index):
+    a = gltf['accessors'][index]
+    n, t = WIDTH[a['type']], np.dtype(TYPES[a['componentType']])
+    out = np.zeros((a['count'], n), t)
+    if 'bufferView' in a:
+        v = gltf['bufferViews'][a['bufferView']]
+        start = v.get('byteOffset', 0) + a.get('byteOffset', 0)
+        out = np.frombuffer(binary, t, a['count'] * n, start).reshape(-1, n).copy()
+    if 'sparse' in a:
+        s = a['sparse']
+        i, v = s['indices'], s['values']
+        at = lambda k: gltf['bufferViews'][k['bufferView']].get('byteOffset', 0) + k.get('byteOffset', 0)
+        rows = np.frombuffer(binary, TYPES[i['componentType']], s['count'], at(i))
+        out[rows] = np.frombuffer(binary, t, s['count'] * n, at(v)).reshape(-1, n)
+    return out
+
+
+# ---- 骨。回転を持たない骨に直す ----
+nodes = gltf['nodes']
+parent = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
+
+
+def local(n):
+    x, y, z, w = n.get('rotation', [0, 0, 0, 1])
+    m = np.eye(4)
+    m[:3, :3] = [
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ]
+    m[:3, :3] *= n.get('scale', [1, 1, 1])
+    m[:3, 3] = n.get('translation', [0, 0, 0])
+    return m
+
+
+def world(i):
+    return (world(parent[i]) if i in parent else np.eye(4)) @ local(nodes[i])
+
+
+skin = gltf['skins'][0]['joints']
+names = [nodes[j]['name'] for j in skin]
+index = {n: i for i, n in enumerate(names)}
+position = np.array([world(j)[:3, 3] for j in skin])
+up = [skin.index(parent[j]) if parent.get(j) in skin else -1 for j in skin]
+
+# ---- 材質ごとに形を集める ----
+parts = []
+for n in nodes:
+    if 'mesh' not in n:
+        continue
+    m = gltf['meshes'][n['mesh']]
+    keys = m.get('extras', {}).get('targetNames', [])
+    for p in m['primitives']:
+        a = p['attributes']
+        count = len(read(a['POSITION']))
+        parts.append(
+            {
+                'name': gltf['materials'][p['material']]['name'][2:],
+                'position': read(a['POSITION']),
+                'normal': read(a['NORMAL']),
+                'uv': read(a['TEXCOORD_0']),
+                'joints': read(a['JOINTS_0']),
+                'strand': np.full(count, n['name'] != 'Hair Base'),
+                'weights': read(a['WEIGHTS_0']),
+                'indices': read(p['indices'])[:, 0],
+                'morphs': {k: read(t['POSITION']) for k, t in zip(keys, p.get('targets', []))},
+            }
+        )
+
+
+def merge(name):
+    group = [p for p in parts if p['name'] == name]
+    offset, indices = 0, []
+    for p in group:
+        indices.append(p['indices'].astype(np.uint32) + offset)
+        offset += len(p['position'])
+    joined = {k: np.concatenate([p[k] for p in group]) for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand')}
+    return {'name': name, 'indices': np.concatenate(indices), 'morphs': group[0]['morphs'], **joined}
+
+
+ORDER = ['head', 'face', 'detail', 'skin', 'tights', 'hair', 'ears', 'shirt', 'jacket', 'tie', 'skirt', 'boots']
+parts = [merge(n) for n in ORDER]
+by_name = {p['name']: p for p in parts}
+
+# 頂点ごとに、つながった部分の番号を返す（テクスチャの継ぎ目で分かれた頂点は同じ位置なら1つとみなす）
+def pieces(part):
+    _, weld = np.unique(part['position'].round(5), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    piece = np.arange(weld.max() + 1)
+    while True:
+        lowest = piece.copy()
+        for t in weld[part['indices']].reshape(-1, 3):
+            lowest[t] = lowest[t].min()
+        if (lowest == piece).all():
+            return piece[weld]
+        piece = lowest
+
+
+# 耳を頭に合わせて少し大きくし、低い位置に付ける
+ears = by_name['ears']
+pivot = np.array([0, 1.25, 0])
+ears['position'] = ((ears['position'] - pivot) * [1.12, 1.3, 1.15] + pivot + [0, -0.035, 0]).astype('<f4')
+
+# 外へ倒れている耳を起こし、少し正面へ向ける。耳の内側の面は桃色、外側と毛の房（頂点の多い部分）は白にする
+piece = pieces(ears)
+shell = np.bincount(piece)[piece] < 400
+inner = np.zeros(len(shell))
+for side in (-1, 1):
+    half = np.sign(ears['position'][:, 0]) == side
+    root = ears['position'][half].mean(0) - [0, 0.03, 0]
+    turn = side * np.radians(18)
+    face = side * np.radians(25)
+    rotate = np.array([[np.cos(face), 0, np.sin(face)], [0, 1, 0], [-np.sin(face), 0, np.cos(face)]]) @ np.array(
+        [[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]]
+    )
+    ears['position'][half] = (ears['position'][half] - root) @ rotate.T + root
+    ears['normal'][half] = ears['normal'][half] @ rotate.T
+    toward = ears['position'][half & ~shell].mean(0) - ears['position'][half]
+    toward /= np.linalg.norm(toward, axis=1, keepdims=True)
+    inner[half] = np.clip((toward * ears['normal'][half]).sum(1) * 2, 0, 1)
+inner *= shell
+ears['uv'] = np.stack([0.06 + 0.88 * inner, np.full(len(inner), 0.5)], 1).astype('<f4')
+
+# 帽子に隠れていた前髪の付け根を、頭の髪の下に沈める
+hair = by_name['hair']
+ahoge = np.isin(hair['joints'], [i for i, n in enumerate(names) if 'Ahoge' in n]) & (hair['weights'] > 0.05)
+crown = np.array([0, 1.14, -0.08])
+sink = np.clip((hair['position'][:, 1] - 1.235) / 0.035, 0, 1) * ~ahoge.any(1) * hair['strand']
+hair['position'] = (crown + (hair['position'] - crown) * (1 - 0.07 * sink[:, None])).astype('<f4')
+
+
+# ---- 体型。足を細く、胸を小さくする ----
+def axis(y, *bones):
+    points = position[[index[b] for b in bones]][::-1]
+    return np.stack([np.interp(y, points[:, 1], points[:, k]) for k in (0, 2)], 1)
+
+
+for name, width in (('tights', 0.74), ('boots', 0.76)):
+    p = by_name[name]['position']
+    for side in ('Left', 'Right'):
+        half = np.sign(p[:, 0]) == np.sign(position[index[side + 'UpperLeg']][0])
+        y = p[half, 1]
+        center = axis(y, *(side + b for b in ('UpperLeg', 'LowerLeg', 'Foot')))
+        # 靴は足首より下で元の大きさに近づけ、腰は元の太さに戻す
+        scale = np.interp(y, [0.05, 0.14, 0.52, 0.64], [0.88, width, width, 1])[:, None]
+        p[half] = np.insert(center + (p[half][:, [0, 2]] - center) * scale, 1, y, axis=1)
+waist = by_name['skirt']['position'][:, 1].max()
+for name in ('shirt', 'jacket', 'tie'):
+    p = by_name[name]['position']
+    front = position[index['Chest']][2]
+    amount = np.exp(-(((p[:, 1] - 0.82) / 0.075) ** 2)) * (p[:, 2] < front) * (abs(p[:, 0]) < 0.16)
+    # スカートの腰が突き抜けないように、腰より上だけを縮める
+    amount *= np.clip((p[:, 1] - waist) / 0.05, 0, 1)
+    p[:, 2] = front + (p[:, 2] - front) * (1 - 0.3 * amount)
+
+# ---- テクスチャ ----
+N = 1024
+grid_y, grid_x = np.mgrid[0:N, 0:N] / N
+
+
+def load(name):
+    return np.asarray(Image.open(Path(textures) / f'{name}.png').convert('RGBA').resize((N, N), Image.LANCZOS)).astype(float)
+
+
+def lum(a):
+    return a[..., :3] @ [0.3, 0.59, 0.11]
+
+
+# 明るさを、色の段階（明るさ, 色）に置き換える
+def ramp(a, stops, where=None):
+    value, colors = lum(a), np.array([c for _, c in stops], float)
+    mapped = np.stack([np.interp(value, [v for v, _ in stops], colors[:, k]) for k in range(3)], -1)
+    out = a.copy()
+    mask = np.ones(value.shape, bool) if where is None else where
+    out[..., :3][mask] = mapped[mask]
+    return out
+
+
+# 頂点ごとの値をテクスチャ上に描く（立体の位置に合わせて塗るため）
+def bake(part, values):
+    out = np.full((N, N, values.shape[1]), np.nan)
+    uv = part['uv'] * N
+    for t in part['indices'].reshape(-1, 3):
+        (ax, ay), (bx, by), (cx, cy) = uv[t]
+        d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if abs(d) < 1e-9:
+            continue
+        x0, x1 = max(0, int(min(ax, bx, cx)) - 1), min(N - 1, int(max(ax, bx, cx)) + 1)
+        y0, y1 = max(0, int(min(ay, by, cy)) - 1), min(N - 1, int(max(ay, by, cy)) + 1)
+        gy, gx = np.mgrid[y0 : y1 + 1, x0 : x1 + 1]
+        u = ((gx - ax) * (cy - ay) - (gy - ay) * (cx - ax)) / d
+        v = ((gy - ay) * (bx - ax) - (gx - ax) * (by - ay)) / d
+        w = 1 - u - v
+        inside = (u > -0.15) & (v > -0.15) & (w > -0.15)
+        out[gy[inside], gx[inside]] = (w[..., None] * values[t[0]] + u[..., None] * values[t[1]] + v[..., None] * values[t[2]])[inside]
+    return out
+
+
+def blend(a, color, amount):
+    amount = np.nan_to_num(amount)[..., None]
+    a[..., :3] = a[..., :3] * (1 - amount) + np.array(color, float) * amount
+
+
+def step(x, low, high):
+    return np.clip((x - low) / (high - low), 0, 1)
+
+
+WHITE, ICE, SKY = (252, 253, 255), (205, 217, 242), (104, 208, 250)
+BLUE, COBALT, NAVY, INK = (52, 112, 222), (38, 80, 176), (30, 42, 88), (32, 30, 58)
+images = {}
+
+hair = load('hair')
+hair = ramp(hair, [(120, (150, 170, 215)), (165, (186, 201, 236)), (200, (236, 241, 253)), (255, WHITE)])
+height = bake(by_name['hair'], by_name['hair']['position'][:, 1:2])[..., 0]
+blend(hair, (122, 196, 248), 0.75 * step(-height, -0.93, -0.64))
+images['hair'] = hair
+
+# 頭の髪は、頭頂の房の標準的な明るさの位置の色にそろえる
+p = by_name['hair']
+top = p['uv'][p['strand'] & (p['position'][:, 1] > 1.15)]
+pixel = (top % 1 * N).astype(int)
+bright = lum(hair)[pixel[:, 1], pixel[:, 0]]
+p['uv'][~p['strand']] = top[abs(bright - np.median(bright)).argmin()]
+
+inside = np.zeros((N, N, 4)) + 255
+blend(inside, (238, 242, 253), np.ones((N, N)))
+blend(inside, (250, 190, 196), step(grid_x, 0.25, 0.7))
+images['ears'] = inside
+
+face = load('face')
+mouth = ((abs(grid_x - 0.5) < 0.085) & (grid_y > 0.29) & (grid_y < 0.74)) | ((abs(grid_x - 0.5) < 0.26) & (grid_y > 0.72))
+lashes = (grid_y < 0.27) & ~mouth
+iris = (grid_y >= 0.27) & ~mouth
+face = ramp(face, [(0, (24, 22, 46)), (60, (52, 50, 92)), (150, (120, 130, 180)), (255, WHITE)], lashes)
+face = ramp(
+    face,
+    [(30, (18, 22, 66)), (55, (20, 30, 88)), (105, (30, 84, 200)), (150, (52, 150, 240)), (200, (126, 222, 255)), (255, WHITE)],
+    iris,
+)
+images['face'] = face
+
+detail = load('faceacc')
+keep = (grid_x > 0.63) & (grid_y > 0.43)
+dark = (lum(detail) < 110) & ~keep
+images['detail'] = ramp(detail, [(0, (22, 20, 44)), (60, (48, 46, 88)), (110, (90, 92, 140))], dark)
+images['head'] = load('head')
+images['skin'] = load('Body_flatchest')
+
+jacket = ramp(load('jacket'), [(150, (150, 170, 214)), (200, (206, 219, 244)), (228, (246, 249, 255)), (255, WHITE)])
+place = bake(by_name['jacket'], by_name['jacket']['position'])
+x, y = abs(place[..., 0]), place[..., 1]
+shade = (lum(jacket) / 250)[..., None]
+shoulder = ((x > 0.125) & (x < 0.215)) | (x > 0.405) | (y < 0.69)
+border = ((x >= 0.215) & (x < 0.23)) | ((x > 0.392) & (x <= 0.405)) | ((y >= 0.69) & (y < 0.7) & (x < 0.2))
+jacket[..., :3] = np.where(shoulder[..., None], np.array(BLUE) * shade, jacket[..., :3])
+jacket[..., :3] = np.where(border[..., None], np.array(SKY) * shade, jacket[..., :3])
+images['jacket'] = jacket
+
+dark_cloth = [(60, (22, 30, 66)), (90, (32, 46, 98)), (115, (42, 60, 122)), (170, SKY), (255, SKY)]
+images['shirt'] = ramp(load('shirt'), [(60, (30, 52, 116)), (95, (44, 78, 160)), (130, (60, 102, 196))])
+skirt = load('skirt')
+# 裏のフリルは、元の色が明るい部分として見分ける
+part = by_name['skirt']
+ids = pieces(part)
+at = (part['uv'] % 1 * N).astype(int) % N
+tone = lum(skirt)[at[:, 1], at[:, 0]]
+light = np.array([np.median(tone[ids == i]) for i in ids]) > 170
+petticoat = np.nan_to_num(bake(part, light[:, None].astype(float)))[..., 0] > 0.5
+skirt = ramp(skirt, dark_cloth, ~petticoat)
+images['skirt'] = ramp(skirt, [(150, (176, 194, 230)), (225, (236, 242, 254)), (255, WHITE)], petticoat)
+tie = load('acc')
+tie[..., :3] = np.where((lum(tie) > 125)[..., None], (145, 80, 115), tie[..., :3])
+images['tie'] = ramp(tie, [(60, (34, 84, 176)), (100, (74, 168, 236)), (130, (104, 208, 250))])
+boots = load('boots')
+shoe = grid_y < 0.575
+boots = ramp(boots, [(50, (150, 168, 210)), (80, (226, 234, 250)), (100, WHITE)], ~shoe)
+images['boots'] = ramp(boots, [(80, NAVY), (110, COBALT), (185, BLUE), (205, (70, 130, 232)), (232, WHITE)], shoe)
+
+tights = np.zeros((8, 8, 4)) + 255
+tights[..., :3] = (44, 44, 66)
+images['tights'] = tights
+
+# ---- 髪飾り（笑顔と窓）。前髪の表面に沿わせる ----
+def ornament():
+    s = 512
+    sheet = Image.new('RGB', (s * 2, s), INK)
+    d = ImageDraw.Draw(sheet)
+    for k in range(2):
+        d.rounded_rectangle([k * s + 34, 34, k * s + s - 34, s - 34], 92, fill=(244, 250, 255))
+    d.rounded_rectangle([62, 62, s - 62, s - 62], 72, fill=(92, 178, 250))
+    for e in (176, 336):
+        d.rounded_rectangle([e - 17, 158, e + 17, 240], 17, fill=INK)
+    d.arc([140, 170, s - 140, 372], 20, 160, fill=INK, width=30)
+    for i in range(2):
+        for j in range(2):
+            a, b = s + 84 + i * 182, 84 + j * 182
+            d.rounded_rectangle([a, b, a + 160, b + 160], 34, fill=((92, 186, 250), (44, 112, 226))[j])
+    return np.asarray(sheet.resize((512, 256), Image.LANCZOS).convert('RGBA')).astype(float)
+
+
+images['clip'] = ornament()
+h = by_name['hair']['position']
+clip = {k: [] for k in ('position', 'normal', 'uv', 'indices')}
+for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)]):
+    near = h[(np.hypot(h[:, 0] - cx, h[:, 1] - cy) < 0.034) & (h[:, 2] < 0)]
+    top = near[np.argsort(near[:, 2])[: max(6, len(near) // 3)]]
+    z = top[:, 2].min()
+    normal = np.array([np.sign(cx) * 0.5, 0.18, -1])
+    normal /= np.linalg.norm(normal)
+    side = np.cross([0, 1, 0], normal)
+    side /= np.linalg.norm(side)
+    rise = np.cross(normal, side)
+    right, over = np.cos(angle) * side + np.sin(angle) * rise, np.cos(angle) * rise - np.sin(angle) * side
+    ring = 32
+    a = np.arange(ring) * 2 * np.pi / ring
+    squircle = lambda t: np.sign(t) * abs(t) ** 0.36
+    u, v = squircle(np.cos(a)), squircle(np.sin(a))
+    center = np.array([cx, cy, z - 0.004])
+    start = sum(len(p) for p in clip['position'])
+    rings = [(0.0, 0.0015), (0.93, 0.001), (1.0, -0.002), (1.0, -0.016)]
+    pts, uvs, nor = [], [], []
+    for scale, lift in rings:
+        r = 0.0235 * scale
+        pts.append(center + np.outer(u * r, right) + np.outer(v * r, over) + normal * lift)
+        edge = min(scale, 0.995) if lift > -0.01 else 0.998
+        uvs.append(np.stack([(0.5 - u * edge / 2 + k) / 2, 0.5 - v * edge / 2], 1))
+        outward = np.outer(u, right) + np.outer(v, over)
+        mixed = normal + outward * (0 if scale < 0.95 else 0.8)
+        nor.append(np.broadcast_to(mixed, (ring, 3)) / np.linalg.norm(np.broadcast_to(mixed, (ring, 3)), axis=1, keepdims=True))
+    clip['position'].append(np.concatenate(pts))
+    clip['uv'].append(np.concatenate(uvs))
+    clip['normal'].append(np.concatenate(nor))
+    for r in range(len(rings) - 1):
+        for i in range(ring):
+            p, q = start + r * ring + i, start + r * ring + (i + 1) % ring
+            clip['indices'] += [p, p + ring, q + ring, p, q + ring, q]
+clip = {k: np.concatenate(v) if k != 'indices' else np.array(v, np.uint32) for k, v in clip.items()}
+count = len(clip['position'])
+clip['joints'] = np.zeros((count, 4), np.uint8)
+clip['joints'][:, 0] = index['Head']
+clip['weights'] = np.tile([1, 0, 0, 0], (count, 1)).astype('<f4')
+parts.append({'name': 'clip', 'morphs': {}, **clip})
+
+# ---- 書き出し ----
+chunks, views, accessors = [], [], []
+
+
+def view(data, target=None):
+    offset = sum(map(len, chunks))
+    chunks.append(data + b'\0' * (-len(data) % 4))
+    views.append({'buffer': 0, 'byteOffset': offset, 'byteLength': len(data), **({'target': target} if target else {})})
+    return len(views) - 1
+
+
+def accessor(array, kind, target=None, bounds=False):
+    component = {'f': 5126, 'H': 5123, 'B': 5121, 'I': 5125}[array.dtype.char if array.dtype.char != 'L' else 'I']
+    a = {'bufferView': view(array.tobytes(), target), 'componentType': component, 'count': len(array), 'type': kind}
+    if bounds:
+        a['min'], a['max'] = array.min(0).tolist(), array.max(0).tolist()
+    accessors.append(a)
+    return len(accessors) - 1
+
+
+def floats(a):
+    return np.ascontiguousarray(a, np.float32)
+
+
+CUTOUT, DOUBLE, PLAIN = {'detail', 'face'}, {'hair', 'ears', 'jacket', 'skirt', 'tie', 'detail', 'face'}, {'face', 'detail', 'clip', 'head'}
+SMALL = {'skin': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
+image_list, materials, properties = [], [], []
+for p in parts:
+    n = p['name']
+    im = Image.fromarray(np.clip(images[n], 0, 255).astype('uint8'), 'RGBA')
+    if n in SMALL:
+        im = im.resize((SMALL[n],) * 2, Image.LANCZOS)
+    buffer = io.BytesIO()
+    if n in CUTOUT:
+        im.save(buffer, 'PNG', optimize=True)
+        mime = 'image/png'
+    else:
+        im.convert('RGB').save(buffer, 'JPEG', quality=90)
+        mime = 'image/jpeg'
+    image_list.append({'name': n, 'mimeType': mime, 'bufferView': view(buffer.getvalue())})
+    k = len(materials)
+    texture = {'index': k}
+    materials.append(
+        {
+            'name': n,
+            'pbrMetallicRoughness': {'baseColorTexture': texture, 'metallicFactor': 0, 'roughnessFactor': 1},
+            'alphaMode': 'MASK' if n in CUTOUT else 'OPAQUE',
+            'doubleSided': n in DOUBLE,
+            'extensions': {'KHR_materials_unlit': {}},
+        }
+    )
+    outline = n not in PLAIN
+    warm = n in ('head', 'skin')
+    properties.append(
+        {
+            'name': n,
+            'shader': 'VRM/MToon',
+            'renderQueue': 2450 if n in CUTOUT else 2000,
+            'floatProperties': {
+                '_Cutoff': 0.5,
+                '_BumpScale': 1,
+                '_ReceiveShadowRate': 1,
+                '_ShadingGradeRate': 1,
+                '_ShadeShift': -0.1,
+                '_ShadeToony': 0.85,
+                '_LightColorAttenuation': 0,
+                '_IndirectLightIntensity': 0.1,
+                '_RimLightingMix': 0,
+                '_RimFresnelPower': 1,
+                '_RimLift': 0,
+                '_OutlineWidth': 0.09 if outline else 0,
+                '_OutlineScaledMaxDistance': 1,
+                '_OutlineLightingMix': 1,
+                '_BlendMode': 1 if n in CUTOUT else 0,
+                '_CullMode': 0 if n in DOUBLE else 2,
+                '_OutlineWidthMode': 1 if outline else 0,
+                '_OutlineColorMode': 0,
+                '_OutlineCullMode': 1,
+                '_SrcBlend': 1,
+                '_DstBlend': 0,
+                '_ZWrite': 1,
+                '_AlphaToMask': 1 if n in CUTOUT else 0,
+            },
+            'vectorProperties': {
+                '_Color': [1, 1, 1, 1],
+                '_ShadeColor': [1, 0.86, 0.84, 1] if warm else [1, 1, 1, 1] if n in PLAIN else [0.8, 0.84, 0.96, 1],
+                '_OutlineColor': [0.62, 0.42, 0.44, 1] if warm else [0.26, 0.3, 0.5, 1],
+            },
+            'textureProperties': {'_MainTex': k, '_ShadeTexture': k},
+            'keywordMap': {
+                **({'_ALPHATEST_ON': True} if n in CUTOUT else {}),
+                **({'MTOON_OUTLINE_WIDTH_WORLD': True, 'MTOON_OUTLINE_COLOR_FIXED': True} if outline else {}),
+            },
+            'tagMap': {'RenderType': 'TransparentCutout' if n in CUTOUT else 'Opaque'},
+        }
+    )
+
+EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
+FACE = ['head', 'face', 'detail']
+meshes = []
+for label, members in (('Face', FACE), ('Hair', ['hair', 'ears', 'clip']), ('Body', [p['name'] for p in parts if p['name'] not in (*FACE, 'hair', 'ears', 'clip')])):
+    primitives = []
+    for k, p in enumerate(parts):
+        if p['name'] not in members:
+            continue
+        weights = p['weights'] / np.maximum(p['weights'].sum(1, keepdims=True), 1e-9)
+        small = len(p['position']) < 65536
+        primitive = {
+            'attributes': {
+                'POSITION': accessor(floats(p['position']), 'VEC3', 34962, True),
+                'NORMAL': accessor(floats(p['normal']), 'VEC3', 34962),
+                'TEXCOORD_0': accessor(floats(p['uv']), 'VEC2', 34962),
+                'JOINTS_0': accessor(p['joints'].astype(np.uint8), 'VEC4', 34962),
+                'WEIGHTS_0': accessor(floats(weights), 'VEC4', 34962),
+            },
+            'indices': accessor(p['indices'].astype(np.uint16 if small else np.uint32), 'SCALAR', 34963),
+            'material': k,
+        }
+        if label == 'Face':
+            primitive['targets'] = [{'POSITION': accessor(floats(p['morphs'][e]), 'VEC3', 34962, True)} for e in EXPRESSIONS]
+        primitives.append(primitive)
+    mesh = {'name': label, 'primitives': primitives}
+    if label == 'Face':
+        mesh['extras'] = {'targetNames': EXPRESSIONS}
+        mesh['weights'] = [0] * len(EXPRESSIONS)
+    meshes.append(mesh)
+
+joints = []
+for i, n in enumerate(names):
+    joints.append({'name': n, 'translation': (position[i] - (position[up[i]] if up[i] >= 0 else 0)).tolist()})
+    children = [k for k, u in enumerate(up) if u == i]
+    if children:
+        joints[i]['children'] = children
+inverse = np.tile(np.eye(4, dtype=np.float32), (len(names), 1, 1))
+inverse[:, 3, :3] = -position
+scene = [i for i, u in enumerate(up) if u < 0]
+out_nodes = joints + [{'name': m['name'], 'mesh': i, 'skin': 0} for i, m in enumerate(meshes)]
+
+# ---- VRM ----
+human = {'hips': 'Hips', 'spine': 'Spine', 'chest': 'Chest', 'neck': 'Neck', 'head': 'Head'}
+for side in ('Left', 'Right'):
+    for bone in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes'):
+        human[side.lower() + bone] = side + bone
+    for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Little'):
+        for link in ('Proximal', 'Intermediate', 'Distal'):
+            human[side.lower() + finger + link] = f'{finger} {link}.{side[0]}'
+
+
+def collider(bone, *spheres):
+    return {
+        'node': index[bone],
+        'colliders': [{'offset': dict(zip('xyz', o)), 'radius': r} for *o, r in spheres],
+    }
+
+
+colliders = [
+    collider('Head', (0, 0.12, 0.02, 0.11)),
+    collider('Chest', (0, 0.04, 0, 0.08), (0, -0.06, 0, 0.09)),
+    collider('LeftUpperLeg', (0, -0.04, 0, 0.07), (0, -0.14, 0.01, 0.065)),
+    collider('RightUpperLeg', (0, -0.04, 0, 0.07), (0, -0.14, 0.01, 0.065)),
+]
+
+
+def springs(pattern, stiffness, drag, gravity, radius, groups):
+    return {
+        'comment': pattern,
+        'stiffiness': stiffness,
+        'gravityPower': gravity,
+        'gravityDir': {'x': 0, 'y': -1, 'z': 0},
+        'dragForce': drag,
+        'center': -1,
+        'hitRadius': radius,
+        'bones': [index[n] for n in names if re.fullmatch(pattern, n)],
+        'colliderGroups': groups,
+    }
+
+
+vrm = {
+    'exporterVersion': 'clubroom',
+    'specVersion': '0.0',
+    'meta': {
+        'title': 'Snowdrop',
+        'version': '2.0',
+        'author': 'clubroom',
+        'reference': 'サリオン（かにランゲージ）、シャペル（lowteq）',
+        'allowedUserName': 'Everyone',
+        'violentUssageName': 'Allow',
+        'sexualUssageName': 'Disallow',
+        'commercialUssageName': 'Allow',
+        'licenseName': 'CC0',
+    },
+    'humanoid': {'humanBones': [{'bone': b, 'node': index[n], 'useDefaultValues': True} for b, n in human.items()]},
+    'firstPerson': {
+        'firstPersonBone': index['Head'],
+        'firstPersonBoneOffset': {'x': 0, 'y': 0.08, 'z': -0.1},
+        'meshAnnotations': [
+            {'mesh': i, 'firstPersonFlag': 'Both' if m['name'] == 'Body' else 'ThirdPersonOnly'} for i, m in enumerate(meshes)
+        ],
+        'lookAtTypeName': 'Bone',
+        **{
+            'lookAt' + d: {'curve': [0, 0, 0, 1, 1, 1, 1, 0], 'xRange': 90, 'yRange': 10}
+            for d in ('HorizontalInner', 'HorizontalOuter', 'VerticalDown', 'VerticalUp')
+        },
+    },
+    'blendShapeMaster': {
+        'blendShapeGroups': [
+            {'name': e, 'presetName': e, 'binds': [{'mesh': 0, 'index': i, 'weight': 100}], 'materialValues': [], 'isBinary': False}
+            for i, e in enumerate(EXPRESSIONS)
+        ]
+    },
+    'secondaryAnimation': {
+        'boneGroups': [
+            springs(r'Hair .* 1|Hair Ahoge', 1.1, 0.45, 0.08, 0.015, [0, 1]),
+            springs(r'Skirt \d\d', 1.6, 0.5, 0.05, 0.02, [2, 3]),
+            springs(r'Tie Tip', 1.2, 0.5, 0.1, 0.01, [1]),
+        ],
+        'colliderGroups': colliders,
+    },
+    'materialProperties': properties,
+}
+document = {
+    'asset': {'version': '2.0', 'generator': 'clubroom / Snowdrop'},
+    'scene': 0,
+    'scenes': [{'nodes': scene + list(range(len(joints), len(out_nodes)))}],
+    'nodes': out_nodes,
+    'meshes': meshes,
+    'skins': [{'joints': list(range(len(names))), 'skeleton': scene[0], 'inverseBindMatrices': accessor(floats(inverse.reshape(-1, 16)), 'MAT4')}],
+    'materials': materials,
+    'textures': [{'source': i, 'sampler': 0} for i in range(len(image_list))],
+    'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}],
+    'images': image_list,
+    'accessors': accessors,
+    'bufferViews': views,
+    'extensionsUsed': ['KHR_materials_unlit', 'VRM'],
+    'extensions': {'VRM': vrm},
+}
+data = b''.join(chunks)
+document['buffers'] = [{'byteLength': len(data)}]
+text = json.dumps(document, ensure_ascii=False, separators=(',', ':')).encode()
+text += b' ' * (-len(text) % 4)
+with open(output, 'wb') as f:
+    f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(data)))
+    f.write(struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(data), b'BIN\0') + data)
+print(len(names), 'bones', sum(len(p['indices']) for p in parts) // 3, 'triangles', 28 + len(text) + len(data), 'bytes')

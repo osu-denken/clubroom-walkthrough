@@ -1,0 +1,228 @@
+# 標準アバターの形を作る（Blender 4.3 のバックグラウンドで実行する）。続けて package.py で VRM にする
+#   blender -b --factory-startup -P geometry.py -- <Thalion.fbx> <shapell_parts.fbx> <出力.glb>
+# 素材はどちらも CC0。サリオン（かにランゲージ）の体・髪・服と、シャペル（lowteq）の獣耳を使用する
+import sys
+import bpy
+import numpy as np
+from mathutils import Matrix
+
+thalion, shapell, output = sys.argv[sys.argv.index('--') + 1 :]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+data = bpy.data
+
+
+def load(path):
+    before = set(data.objects)
+    bpy.ops.import_scene.fbx(filepath=path, ignore_leaf_bones=True)
+    return [o for o in data.objects if o not in before]
+
+
+def coords(source):
+    a = np.empty(len(source) * 3)
+    source.foreach_get('co', a)
+    return a.reshape(-1, 3)
+
+
+def delete_vertices(obj, remove):
+    import bmesh
+
+    b = bmesh.new()
+    b.from_mesh(obj.data)
+    b.verts.ensure_lookup_table()
+    bmesh.ops.delete(b, geom=[b.verts[i] for i in np.flatnonzero(remove)], context='VERTS')
+    b.to_mesh(obj.data)
+    b.free()
+
+
+# つながった部分ごとの番号
+def components(mesh):
+    parent = list(range(len(mesh.vertices)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for e in mesh.edges:
+        a, b = map(find, e.vertices)
+        parent[a] = b
+    return np.array([find(i) for i in range(len(parent))])
+
+
+load(thalion)
+armature = data.objects['Armature']
+for name in ('afk', 'Halo Ring', 'hat', 'Accessories', 'Underwear Top', 'Underwear Bottom'):
+    data.objects.remove(data.objects[name])
+meshes = [o for o in data.objects if o.type == 'MESH']
+
+# ---- 表情。必要な組み合わせだけを残す ----
+face = data.objects['Body']
+keys = face.data.shape_keys.key_blocks
+base = coords(keys['Basis'].data)
+delta = {k.name: coords(k.data) - base for k in keys}
+EXPRESSIONS = {
+    'a': {'mouth_a': 1},
+    'i': {'mouth_i': 1},
+    'u': {'mouth_u': 1},
+    'e': {'mouth_e': 1},
+    'o': {'mouth_o': 1},
+    'blink': {'eye_close': 1},
+    'blink_l': {'eye_close_L': 1},
+    'blink_r': {'eye_close_R': 1},
+    'joy': {'eye_smile': 1, 'mouth_smile_open': 1, 'eyebrow_smile': 1},
+    'angry': {'eye_anger': 1, 'mouth_^': 1, 'eyebrow_anger': 1},
+    'sorrow': {'eye_halfclose': 0.5, 'mouth_^': 0.7, 'eyebrow_sad': 1},
+    'fun': {'mouth_smile': 1, 'eyebrow_up': 0.6},
+}
+morphs = {name: sum(delta[k] * w for k, w in mix.items()) for name, mix in EXPRESSIONS.items()}
+# 涙・汗・ハートの目など、使わない表情の部品を取り除く
+moved = np.zeros(len(base), bool)
+for name, d in delta.items():
+    if 'option' in name:
+        moved |= np.linalg.norm(d, axis=1) > 0.004
+part = components(face.data)
+accessory = np.zeros(len(base), bool)
+for p in face.data.polygons:
+    if p.material_index == 2:
+        accessory[list(p.vertices)] = True
+unused = np.zeros(len(base), bool)
+for i in np.unique(part[accessory]):
+    piece = part == i
+    used = max(np.linalg.norm(m[piece], axis=1).max() for m in morphs.values())
+    hit = moved[piece].mean()
+    if hit > 0.5:
+        unused |= piece
+face.shape_key_clear()
+layers = {name: face.data.attributes.new('morph_' + name, 'FLOAT_VECTOR', 'POINT') for name in morphs}
+for name in morphs:
+    face.data.attributes['morph_' + name].data.foreach_set('vector', morphs[name].ravel())
+delete_vertices(face, unused)
+face.shape_key_add(name='Basis')
+for name in morphs:
+    attribute = face.data.attributes['morph_' + name]
+    d = np.empty(len(attribute.data) * 3)
+    attribute.data.foreach_get('vector', d)
+    key = face.shape_key_add(name=name)
+    key.data.foreach_set('co', coords(face.data.vertices).ravel() + d)
+for name in morphs:
+    face.data.attributes.remove(face.data.attributes['morph_' + name])
+
+# ---- 体と服。体型を決め、服に隠れる部分を取り除く ----
+for obj in meshes:
+    if obj is face or not obj.data.shape_keys:
+        continue
+    blocks = obj.data.shape_keys.key_blocks
+    shape = coords(blocks['Basis'].data)
+    if 'breast_Flat' in blocks:
+        shape = coords(blocks['breast_Flat'].data)
+    obj.shape_key_clear()
+    obj.data.vertices.foreach_set('co', shape.ravel())
+
+body = data.objects['Body Base']
+c = coords(body.data.vertices)
+x, z = abs(c[:, 0]), c[:, 2]
+delete_vertices(body, ((z > 0.69) & (z < 0.9) & (x < 0.36)) | ((x > 0.07) & (x < 0.36) & (z > 0.69)) | (z < 0.2))
+skirt = data.objects['Skirt']
+tag = {g.index for g in skirt.vertex_groups if g.name.startswith('Waist Acc')}
+weight = np.array([sum(g.weight for g in v.groups if g.group in tag) for v in skirt.data.vertices])
+delete_vertices(skirt, weight > 0.4)
+
+
+def material(name):
+    return data.materials.get(name) or data.materials.new(name)
+
+
+SLOTS = {
+    'Body': ['m_head', 'm_face', 'm_detail'],
+    'Body Base': ['m_skin'],
+    'Boots': ['m_boots'],
+    'Hair': ['m_hair'],
+    'Hair Base': ['m_hair'],
+    'Jacket': ['m_jacket'],
+    'Necktie': ['m_tie', 'm_unused'],
+    'Shirt': ['m_shirt'],
+    'Skirt': ['m_skirt'],
+}
+for obj in meshes:
+    for slot, name in zip(obj.material_slots, SLOTS[obj.name]):
+        slot.link = 'DATA'
+        slot.material = material(name)
+body.data.materials.append(material('m_tights'))
+for p in body.data.polygons:
+    if body.data.vertices[p.vertices[0]].co.z < 0.7 and abs(body.data.vertices[p.vertices[0]].co.x) < 0.3:
+        p.material_index = 1
+
+
+# ---- 獣耳と髪飾り ----
+def rigid(obj, bone):
+    group = obj.vertex_groups.new(name=bone)
+    group.add(range(len(obj.data.vertices)), 1, 'REPLACE')
+    obj.parent = armature
+    obj.modifiers.new('Armature', 'ARMATURE').object = armature
+    meshes.append(obj)
+
+
+loaded = load(shapell)
+source = next(o for o in loaded if o.type == 'MESH')
+c = np.array([source.matrix_world @ v.co for v in source.data.vertices])
+part = components(source.data)
+ears = np.zeros(len(c), bool)
+for i in np.unique(part):
+    piece = part == i
+    low, high = c[piece].min(0), c[piece].max(0)
+    if low[2] > 1.15 and high[2] > 1.3 and (low[0] > 0.01 or high[0] < -0.01):
+        ears |= piece
+source.shape_key_clear()
+source.data.vertices.foreach_set('co', c.ravel())
+source.parent = None
+source.modifiers.clear()
+source.matrix_world = Matrix()
+source.vertex_groups.clear()
+delete_vertices(source, ~ears)
+source.name = 'Ears'
+for s in source.material_slots:
+    s.link = 'DATA'
+    s.material = material('m_ears')
+for obj in loaded:
+    if obj is not source:
+        data.objects.remove(obj)
+rigid(source, 'Head')
+
+# ---- 骨。使わない骨の重みは親に移す ----
+drop = [b.name for b in armature.data.bones if b.name.startswith(('Halo', 'Needle', 'Ribbon', 'Bust', 'Cheek', 'Waist Acc', 'LeftEye', 'RightEye'))]
+for obj in meshes:
+    for name in drop:
+        group = obj.vertex_groups.get(name)
+        if not group:
+            continue
+        parent = armature.data.bones[name].parent
+        while parent.name in drop:
+            parent = parent.parent
+        target = obj.vertex_groups.get(parent.name) or obj.vertex_groups.new(name=parent.name)
+        for v in obj.data.vertices:
+            for g in v.groups:
+                if g.group == group.index and g.weight > 0:
+                    target.add([v.index], g.weight, 'ADD')
+                    break
+        obj.vertex_groups.remove(group)
+bpy.context.view_layer.objects.active = armature
+bpy.ops.object.mode_set(mode='EDIT')
+for name in drop:
+    armature.data.edit_bones.remove(armature.data.edit_bones[name])
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# VRM 0.x は -Z を向くため、半回転させる
+for obj in [armature, *meshes]:
+    obj.select_set(True)
+armature.matrix_world = Matrix.Rotation(np.pi, 4, 'Z') @ armature.matrix_world
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+bpy.ops.export_scene.gltf(
+    filepath=output,
+    export_materials='EXPORT',
+    export_animations=False,
+    export_morph_normal=False,
+    export_tangents=False,
+    export_all_influences=False,
+)

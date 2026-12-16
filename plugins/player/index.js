@@ -5,8 +5,12 @@
 // playerRules: アバターの姿勢（pose）と視点の上書き（viewOverride）を、あとから読み込むモジュールが設定する
 // options（config/player.json）: spawn・heading（度）・radius・ceiling・keys・interaction・session・photo
 import { createPlayer } from 'metaroom';
+import defaultAvatarUrl from '../../avatars/snowdrop/snowdrop.vrm?url';
 import { initAvatarLoader, onAvatarChange } from '../avatar/loader.js';
 import { DEBUG, debugLog } from '../debug/log.js';
+
+// 動作確認用: URL に ?noavatar を付けると、標準アバターのモデルを読み込まない（箱型のアバターのままにする）
+const NO_AVATAR = new URLSearchParams(location.search).has('noavatar');
 
 export let player = null;
 export const playerRules = { pose: {}, viewOverride: () => false };
@@ -41,7 +45,14 @@ export default function playerPlugin({
         // 歩ける範囲・当たり判定・カメラの範囲は、各部屋（rooms/）のエリアで決める
         seats,
         interaction,
-        avatar: { debugLog, debug: DEBUG, session, onChange: (info) => onAvatarChange(info) },
+        avatar: {
+          debugLog,
+          debug: DEBUG,
+          session,
+          // 部室の標準アバター。身長は耳の先まで（m）
+          defaultModel: NO_AVATAR ? null : { url: defaultAvatarUrl, height: 1.46 },
+          onChange: (info) => onAvatarChange(info)
+        },
         sitting: {
           walkSpeed: () => player.movement.WALK_SPEED * 0.7,
           movement: {
