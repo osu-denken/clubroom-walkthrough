@@ -13,6 +13,8 @@ import {
   clothVariantIndices,
   clothVariantTargets,
   currentAvatarRoot,
+  defaultAvatarId,
+  defaultAvatars,
   getActiveExpression,
   getAutoBlinkEnabled,
   getFaceTrackingState,
@@ -29,6 +31,10 @@ const avatar = {
   get height() {
     return avatarHeight;
   },
+  get modelId() {
+    return defaultAvatarId();
+  },
+  defaultAvatars,
   hasSource: hasAvatarSource,
   sourceIdentity: avatarSourceIdentity,
   annotateShared: annotateSharedVrm,

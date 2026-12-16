@@ -1,6 +1,6 @@
 # geometry.py が出力した GLB に、塗り替えたテクスチャと VRM 0.x の設定を加えて、標準アバターを作る
-#   python package.py <geometry.glb> <サリオンの Texture フォルダー> <出力.vrm> [--b | --c]
-# --b は短い髪と半ズボンの Snowdrop B、--c はさらに目を細めのつり目にした Snowdrop C を作る
+#   python package.py <geometry.glb> <サリオンの Texture フォルダー> <出力.vrm> [--b]
+# --b は短い髪と半ズボン、細めのつり目の Snowdrop B を作る
 import io
 import json
 import re
@@ -12,8 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 OPTIONS = {a for a in sys.argv if a.startswith('--')}
-EYES = '--c' in OPTIONS
-B = EYES or '--b' in OPTIONS
+B = '--b' in OPTIONS
 source, textures, output = [a for a in sys.argv[1:] if a not in OPTIONS]
 raw = Path(source).read_bytes()
 size = struct.unpack('<I', raw[12:16])[0]
@@ -345,7 +344,7 @@ def sharpen(q):
     return q
 
 
-if EYES:
+if B:
     for name in ('head', 'face', 'detail'):
         part = by_name[name]
         base = part['position']
@@ -1044,7 +1043,7 @@ vrm = {
     'exporterVersion': 'clubroom',
     'specVersion': '0.0',
     'meta': {
-        'title': 'Snowdrop' + (' C' if EYES else ' B' if B else ''),
+        'title': 'Snowdrop' + (' B' if B else ''),
         'version': '2.0',
         'author': 'clubroom',
         'reference': 'サリオン（かにランゲージ）、シャペル（lowteq）',

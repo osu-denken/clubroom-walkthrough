@@ -7,7 +7,6 @@
 import { createPlayer } from 'metaroom';
 import avatarUrlA from '../../avatars/snowdrop/snowdrop.vrm?url';
 import avatarUrlB from '../../avatars/snowdrop/snowdrop-b.vrm?url';
-import avatarUrlC from '../../avatars/snowdrop/snowdrop-c.vrm?url';
 import { initAvatarLoader, onAvatarChange } from '../avatar/loader.js';
 import { DEBUG, debugLog } from '../debug/log.js';
 
@@ -56,8 +55,7 @@ export default function playerPlugin({
             ? []
             : [
                 { id: 'a', url: avatarUrlA, height: 1.545 },
-                { id: 'b', url: avatarUrlB, height: 1.545 },
-                { id: 'c', url: avatarUrlC, height: 1.545 }
+                { id: 'b', url: avatarUrlB, height: 1.545 }
               ],
           onChange: (info) => onAvatarChange(info)
         },

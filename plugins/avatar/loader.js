@@ -82,3 +82,8 @@ export const hiddenAvatarParts = () => loader.hiddenParts();
 export const availableAvatarParts = () => loader.availableParts();
 export const toggleAvatarPart = (index) => loader.togglePart(index);
 export const annotateSharedVrm = (source, target) => loader.annotateShared(source, target);
+export const defaultAvatarId = () => loader.modelId;
+export const defaultAvatars = {
+  has: (id) => loader.defaultAvatars.has(id),
+  acquire: (id) => loader.defaultAvatars.acquire(id)
+};
