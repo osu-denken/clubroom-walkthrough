@@ -208,6 +208,17 @@ q = position[swing]
 straighten(q, curve)
 position[swing] = q
 
+# 前髪の左右の房と、顔の横に垂れる房を短くする（揺れる骨も同じ位置へ動かす）
+for pick, bones, start, rate in (
+    (fringe, 'Hair Fringe Side', 1.2, 0.78),
+    (strand('Hair Temple'), 'Hair Temple', 1.15, 0.75),
+    (lock, 'Hair Side.', 1.1, 0.66),
+):
+    swing = [i for i, n in enumerate(names) if n.startswith(bones)]
+    for points, rows in ((p, pick), (position, swing)):
+        y = points[rows, 1]
+        points[rows, 1] = np.where(y < start, start + (y - start) * rate, y)
+
 # 中央の前髪は、太い房と細い房の2つに分ける
 tip = 1 - ease(p[:, 1], 1.05, 1.24)
 thin = p[middle] * [0.62, 1, 1] + np.stack([0.02 + 0.036 * tip[middle], 0.012 * tip[middle], 0.004 * tip[middle]], 1)
@@ -258,9 +269,15 @@ def axis(y, *bones):
 
 # 高さごとの太さ。タイツは靴に隠れる所をさらに細くし、靴は履き口だけ広げる。腰は元の太さに戻す
 for name, *width in (('tights', [0.22, 0.28, 0.52, 0.64], [0.5, 0.74, 0.74, 1]), ('boots', [0.12, 0.2, 0.28], [0.64, 0.66, 0.8])):
-    p = by_name[name]['position']
-    for side in ('Left', 'Right'):
-        half = np.sign(p[:, 0]) == np.sign(position[index[side + 'UpperLeg']][0])
+    part = by_name[name]
+    p = part['position']
+    # 左右は、付いている骨で分ける（靴の内側は中心線をまたぐため、位置では分けられない）
+    amount = {
+        side: (part['weights'] * np.isin(part['joints'], [i for i, n in enumerate(names) if n.startswith(side)])).sum(1)
+        for side in ('Left', 'Right')
+    }
+    left = np.where(amount['Left'] == amount['Right'], p[:, 0] < 0, amount['Left'] > amount['Right'])
+    for side, half in (('Left', left), ('Right', ~left)):
         y = p[half, 1]
         center = axis(y, *(side + b for b in ('UpperLeg', 'LowerLeg', 'Foot')))
         scale = np.interp(y, *width)[:, None]
@@ -382,7 +399,7 @@ jacket[..., :3] = np.where(shoulder[..., None], np.array(BLUE) * shade, jacket[.
 jacket[..., :3] = np.where(border[..., None], np.array(SKY) * shade, jacket[..., :3])
 
 
-# 両袖の外側の文字。腕を下ろしたときに、横から見て正しく読める向きにする
+# 左袖の外側の文字。腕を下ろしたときに、横から見て正しく読める向きにする
 def label(*lines, width=1200, height=800):
     sheet = Image.new('L', (width, height))
     d = ImageDraw.Draw(sheet)
@@ -397,9 +414,9 @@ def label(*lines, width=1200, height=800):
 text = label('OSU', 'Denken')
 size = np.array([0.13, 0.13 * text.shape[0] / text.shape[1]])
 outside = bake(by_name['jacket'], by_name['jacket']['normal'])[..., 1] > 0.1
-column = 0.5 - np.sign(place[..., 0]) * (place[..., 2] - 0.097) / size[0]
+column = 0.5 + (place[..., 2] - 0.097) / size[0]
 row = 0.5 + (x - 0.312) / size[1]
-inside = outside & (x > 0.2) & (column > 0) & (column < 1) & (row > 0) & (row < 1)
+inside = outside & (place[..., 0] < -0.2) & (column > 0) & (column < 1) & (row > 0) & (row < 1)
 ink = np.zeros((N, N))
 ink[inside] = text[(row[inside] * text.shape[0]).astype(int), (column[inside] * text.shape[1]).astype(int)]
 blend(jacket, COBALT, ink)
@@ -423,7 +440,12 @@ images['tie'] = ramp(tie, [(60, (34, 84, 176)), (100, (74, 168, 236)), (130, (10
 boots = load('boots')
 shoe = grid_y < 0.575
 boots = ramp(boots, [(50, (150, 168, 210)), (80, (226, 234, 250)), (100, WHITE)], ~shoe)
-images['boots'] = ramp(boots, [(80, NAVY), (110, COBALT), (185, BLUE), (205, (70, 130, 232)), (232, WHITE)], shoe)
+boots = ramp(boots, [(80, NAVY), (110, COBALT), (160, COBALT)], shoe & (lum(boots) < 165))
+# 靴は、甲を白、底を青に塗り分ける
+height = np.nan_to_num(bake(by_name['boots'], by_name['boots']['position'][:, 1:2])[..., 0])
+for color, part in ((WHITE, height >= -0.03), (BLUE, height < -0.03)):
+    boots[..., :3][shoe & (lum(load('boots')) >= 165) & part] = color
+images['boots'] = boots
 
 tights = np.zeros((8, 8, 4)) + 255
 tights[..., :3] = (44, 44, 66)
@@ -716,8 +738,8 @@ vrm = {
     'secondaryAnimation': {
         'boneGroups': [
             # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は控えめに揺らす
-            springs(LONG, 0.6, 0.12, 0.4, 0.015, [0, 1, 4, 5, 6]),
-            springs(rf'(?!{LONG})Hair .* 1', 2.6, 0.2, 0.05, 0.015, [0]),
+            springs(LONG, 2.5, 0.15, 0.3, 0.015, [0, 1, 4, 5, 6]),
+            springs(rf'(?!{LONG})Hair .* 1', 3.5, 0.2, 0.05, 0.015, [0]),
             springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3]),
             springs(r'Tie Tip', 1.2, 0.5, 0.1, 0.01, [1]),
         ],
