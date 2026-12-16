@@ -265,7 +265,7 @@ brow = by_name['face']
 pick = (brow['position'][:, 1] > 1.13) & (brow['position'][:, 1] < 1.16)
 q = brow['position'][pick]
 arch = np.polyval(np.polyfit(abs(q[:, 0]), q[:, 1], 2), abs(q[:, 0]))
-brow['position'][pick] = np.stack([q[:, 0], arch + (q[:, 1] - arch) * 0.6 + 0.008, q[:, 2]], 1)
+brow['position'][pick] = np.stack([q[:, 0], arch + (q[:, 1] - arch) * 0.4 + 0.008, q[:, 2]], 1)
 brow['uv'][pick] = [0.01, 0.42]
 
 # まつ毛の下の小さな出っ張りを、両隣の縁の高さにそろえる（まばたきなどの動きも両隣に合わせる）
@@ -553,15 +553,16 @@ for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)
     # 髪の表面に、なめらかな曲面を当てはめる。髪飾りは、この曲面に沿って曲げる
     grid = np.stack(np.meshgrid(np.linspace(-0.026, 0.026, 15), np.linspace(-0.026, 0.026, 15)), -1).reshape(-1, 2)
     depth = surface(grid + [cx, cy])
-    grid, depth = grid[~np.isnan(depth)], depth[~np.isnan(depth)]
+    # 髪の束のすき間（奥に見える面）は除く
+    keep = depth < np.nanmedian(depth) + 0.008
+    grid, depth = grid[keep], depth[keep]
     terms = lambda q: np.stack([np.ones(len(q)), q[:, 0], q[:, 1], q[:, 0] ** 2, q[:, 0] * q[:, 1], q[:, 1] ** 2], 1)
     # 髪の束の段差で曲がりすぎないように、2次の項を抑える
     flat = np.diag([0, 0, 0, 0.02, 0.02, 0.02])
     m = terms(grid)
     fit = np.linalg.solve(m.T @ m + flat.T @ flat, m.T @ depth)
     gap = m @ fit - depth  # 正なら、髪が曲面より手前に出ている
-    front, back = np.quantile(gap, 0.97) + 0.0005, -gap.min()
-    print('clip', k, 'bump', round(gap.max() * 1000, 1), 'dent', round(back * 1000, 1), 'mm')
+    front = gap.max() + 0.0003
     normal = np.array([fit[1], fit[2], -1])
     normal /= np.linalg.norm(normal)
     side = np.cross([0, 1, 0], normal)
@@ -573,15 +574,15 @@ for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)
     squircle = lambda t: np.sign(t) * abs(t) ** 0.36
     u, v = squircle(np.cos(a)), squircle(np.sin(a))
     start = sum(len(p) for p in clip['position'])
-    # 縁の裏は、髪のくぼみに届く深さまで沈めて、すき間を見せない
-    rings = [(0, 0.0015), (0.3, 0.0015), (0.6, 0.0015), (0.93, 0.0012), (1, -0.0012), (1, -0.004 - front - back)]
+    # 厚さ 4 mm の板にする。厚くすると、裏側が頭に突き刺さって見える
+    rings = [(0, 0.0015), (0.3, 0.0015), (0.6, 0.0015), (0.93, 0.0012), (1, -0.0005), (1, -0.0025), (0, -0.0025)]
     for scale, lift in rings:
         r = 0.028 * scale
         flat = np.outer(u * r, right) + np.outer(v * r, over)
         point = flat + [cx, cy, 0]
         point[:, 2] = terms(flat[:, :2]) @ fit
         clip['position'].append(point + normal * (lift + front))
-        edge = min(scale, 0.995) if lift > -0.005 else 0.998
+        edge = min(scale, 0.995) if lift > -0.002 else 0.998
         clip['uv'].append(np.stack([(0.5 - u * edge / 2 + k) / 2, 0.5 - v * edge / 2], 1))
         slope = np.stack([fit[1] + 2 * fit[3] * flat[:, 0] + fit[4] * flat[:, 1], fit[2] + fit[4] * flat[:, 0] + 2 * fit[5] * flat[:, 1], np.full(ring, -1)], 1)
         slope /= np.linalg.norm(slope, axis=1, keepdims=True)
@@ -598,7 +599,6 @@ for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)
     bones = np.argsort(-total)[:4]
     clip['joints'].append(np.tile(bones, (len(rings) * ring, 1)).astype(np.uint8))
     clip['weights'].append(np.tile(total[bones] / total[bones].sum(), (len(rings) * ring, 1)))
-    print([(names[b], round(total[b] / total[bones].sum(), 2)) for b in bones])
 clip = {k: np.concatenate(v) if k != 'indices' else np.array(v, np.uint32) for k, v in clip.items()}
 parts.append({'name': 'clip', 'morphs': {}, **clip})
 
