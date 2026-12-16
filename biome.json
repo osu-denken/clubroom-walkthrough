@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**/*.js", "**/*.css", "**/*.json", "!rooms/**/*.json", "!package-lock.json"]
+    "includes": ["**/*.js", "**/*.css", "**/*.json", "!rooms/**/*.json", "!package-lock.json", "!dist"]
   },
   "formatter": {
     "enabled": true,
