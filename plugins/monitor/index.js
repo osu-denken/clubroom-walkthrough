@@ -124,6 +124,13 @@ export default function monitor(options = {}) {
         }
       }
 
+      // ルームに入るときと出るときは共有を終える（前のルームで選んだ画面を、別のルームの参加者に送らないため）
+      hooks.on('multiplayer:leave', () => {
+        if (!screenCaptureStream) return;
+        stopScreenCapture(true);
+        showToast('ルームの接続が変わったため、画面共有を終了しました');
+      });
+
       function stopScreenCapture(restoreTab) {
         const stream = screenCaptureStream;
         if (!stream) return;

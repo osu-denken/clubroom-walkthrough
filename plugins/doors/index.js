@@ -18,6 +18,8 @@ const DOOR_SPEED = 3.8;
 const REACH_TIME = 0.32;
 const HAND_SWING_SPEED = 2.8;
 const HANDLE_REACH = 0.62;
+// 誰かが通るために開けた扉を、開いたままにしておく時間（秒）。通り抜けるのにかかる時間より長くする
+const LEFT_OPEN_TIME = 8;
 
 function createDoors(context, { world, layout, player: playerApi, posture, canUse, playEmote, playSfx }) {
   const { t } = context;
@@ -208,6 +210,16 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   }
   // ほかの参加者が開け閉めした扉は、届いた状態へ回して動かす
   const remoteTargets = new Map();
+  // 通っている途中で接続が切れた参加者などが開けたままにした扉を閉める
+  const openTimes = new Map();
+  function closeLeftOpenDoors(dt) {
+    for (const { door } of portals) {
+      const open = door.rotation.y < -0.01 && portalApi.current()?.portal.door !== door;
+      const time = open ? (openTimes.get(door) ?? 0) + dt : 0;
+      openTimes.set(door, time);
+      if (time > LEFT_OPEN_TIME) remoteTargets.set(door, 0);
+    }
+  }
   function updateRemoteDoors(dt) {
     for (const [door, target] of remoteTargets) {
       const delta = target - door.rotation.y;
@@ -219,6 +231,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     }
   }
   function updateRack(dt) {
+    closeLeftOpenDoors(dt);
     updateRemoteDoors(dt);
     const unlatchTime = REACH_TIME * 0.76;
     if (rackPhase === 'reach') {
@@ -274,7 +287,11 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     if (rackPhase === 'idle') remoteTargets.set(rackDoor, open ? -Math.PI / 2 : 0);
   }
   const doorOf = (number) => (number === 8 ? entranceDoor : adjacentRooms[number].door);
-  const readEntranceOpen = (number) => doorOf(number).rotation.y < -0.01;
+  // 届いた状態へ回している途中は、回し終えた後の状態を返す（途中の状態を送り返すと、扉が逆に動いてしまう）
+  const readEntranceOpen = (number) => {
+    const door = doorOf(number);
+    return (remoteTargets.get(door) ?? door.rotation.y) < -0.01;
+  };
   function applyRemoteEntrance(number, open) {
     if (portalApi.current()?.portal.door === doorOf(number)) return;
     remoteTargets.set(doorOf(number), open ? -Math.PI / 2 : 0);
