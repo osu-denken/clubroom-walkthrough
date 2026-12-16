@@ -76,23 +76,44 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
       function addCollectible(c, model) {
         const g = new THREE.Group();
         g.position.set(c.x, c.y + 0.04, c.z);
-        const body =
+        c.group = g;
+        setModel(
+          c,
           model ||
-          new THREE.Mesh(
-            new THREE.BoxGeometry(...c.size),
-            new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.35 })
-          );
+            new THREE.Mesh(
+              new THREE.BoxGeometry(...c.size),
+              new THREE.MeshLambertMaterial({ color: c.color, emissive: c.color, emissiveIntensity: 0.35 })
+            )
+        );
+        g.visible = !collected.has(c.id);
+        group.add(g);
+        c.baseY = g.position.y;
+        c.wz = g.position.z;
+        COLLECTIBLES.push(c);
+      }
+      // 見た目を差し替える（底を置き場所の高さに合わせ、上に光を付ける）
+      function setModel(c, body) {
         const sparkle = new THREE.Mesh(sparkleGeo, sparkleMat);
         const bounds = new THREE.Box3().setFromObject(body);
         body.position.y -= bounds.min.y;
         sparkle.position.y = bounds.max.y - bounds.min.y + 0.045;
-        g.add(body, sparkle);
-        g.visible = !collected.has(c.id);
-        group.add(g);
-        c.group = g;
-        c.baseY = g.position.y;
-        c.wz = g.position.z;
-        COLLECTIBLES.push(c);
+        c.group.clear();
+        c.group.add(body, sparkle);
+      }
+      // PC パーツの置き場所と、そこに置いてあるパーツ（置き場所の順）
+      const pcSlots = () => COLLECTIBLES.filter((c) => c.pcPart);
+      // 置き場所のパーツを入れ替える。部屋に入ったときに、ホストの組み合わせに合わせる
+      function assignPcParts(partIds) {
+        const slots = pcSlots();
+        if (slots.every((c, i) => c.pcPart === partIds[i])) return;
+        for (const c of slots) collected.delete(c.id);
+        missingPcParts.clear();
+        slots.forEach((c, i) => {
+          const { label, model } = pcParts.clone(partIds[i]);
+          Object.assign(c, { id: 'pc-' + partIds[i], pcPart: partIds[i], name: label });
+          setModel(c, model);
+          missingPcParts.add(c.pcPart);
+        });
       }
       const actions = [];
       function init() {
@@ -184,11 +205,12 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
           p.item.group.position.lerpVectors(p.from, hand, k);
           p.item.group.scale.setScalar(1 - k);
           if (k < 1) continue;
-          p.item.group.visible = false;
+          // 拾っている間にほかの参加者が元に戻した物は、見えるままにする
+          p.item.group.visible = !collected.has(p.item.id);
           p.item.group.scale.setScalar(1);
           p.item.group.position.copy(p.from);
           pickups.splice(i, 1);
-          announce(p.item);
+          if (collected.has(p.item.id)) announce(p.item);
         }
       });
 
@@ -224,7 +246,9 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
           target: c,
           margin: 0.3,
           verb: '拾う',
-          name: c.name,
+          get name() {
+            return c.name;
+          },
           seatedOk: true,
           run: () => collectItem(c),
           available: () => c.group.visible && !collected.has(c.id)
@@ -309,32 +333,40 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
         dialog: true
       }));
 
-      // 集めた PC パーツを参加者と共有する（個人の実績は共有しない）
+      // PC パーツの組み合わせ（parts）と、集めたパーツ（found）を参加者と共有する（個人の実績は共有しない）。
+      // 組み合わせは開くたびに変わるため、部屋に入った参加者はホストの組み合わせに合わせる
       if (sharedKey)
         context.shared.define(sharedKey, {
           read: () =>
-            JSON.stringify(
-              COLLECTIBLES.filter((c) => c.pcPart && collected.has(c.id))
-                .map((c) => c.id)
-                .sort()
-            ),
+            JSON.stringify({
+              parts: pcSlots().map((c) => c.pcPart),
+              found: pcSlots()
+                .filter((c) => collected.has(c.id))
+                .map((c) => c.pcPart)
+            }),
           apply: (value) => {
-            const ids = new Set(JSON.parse(value));
-            for (const c of COLLECTIBLES) {
-              if (!c.pcPart) continue;
-              if (ids.has(c.id)) collected.add(c.id);
+            const { parts, found } = JSON.parse(value);
+            assignPcParts(parts);
+            for (const c of pcSlots()) {
+              if (found.includes(c.pcPart)) collected.add(c.id);
               else collected.delete(c.id);
-              c.group.visible = !collected.has(c.id);
+              // 自分が拾っている途中の物は、手元に届いてから消す
+              if (!pickups.some((p) => p.item === c)) c.group.visible = !collected.has(c.id);
             }
           },
           validate: (value) => {
             try {
               if (typeof value !== 'string' || value.length > 4096) return false;
-              const ids = JSON.parse(value);
+              const { parts, found } = JSON.parse(value);
+              const known = pcParts.ids();
               return (
-                Array.isArray(ids) &&
-                new Set(ids).size === ids.length &&
-                ids.every((id) => COLLECTIBLES.some((c) => c.pcPart && c.id === id))
+                Array.isArray(parts) &&
+                parts.length === pcSlots().length &&
+                new Set(parts).size === parts.length &&
+                parts.every((id) => known.includes(id)) &&
+                Array.isArray(found) &&
+                new Set(found).size === found.length &&
+                found.every((id) => parts.includes(id))
               );
             } catch {
               return false;

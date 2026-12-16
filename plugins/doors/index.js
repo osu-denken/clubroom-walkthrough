@@ -126,6 +126,8 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       prepare(dt, { from }) {
         if (phase === 'turn') {
           start();
+          // ほかの参加者に合わせて動かしている途中なら止め、ここからは自分の動きで開ける
+          remoteTargets.delete(door);
           faceHandle(handle);
           if (!turnToDoor(dt)) return false;
           phase = 'reach';
@@ -199,6 +201,8 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   function setRackOpen(open) {
     if (!canUseRack()) return;
     rackDoor.userData.open = open;
+    // 届いた状態へ回している途中なら止める（逆向きに回し合って、扉が動かなくなるのを防ぐ）
+    remoteTargets.delete(rackDoor);
     faceHandle(rackHandle);
     rackPhase = 'turn';
   }

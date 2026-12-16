@@ -637,6 +637,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
     steps.some((s) => s.storage && installed.has(s.id));
   const remaining = () => steps.filter((s) => !installed.has(s.id) && hasPart(s.id));
   let current = null; // { step, t, path, played }
+  let replaying = false; // ほかの参加者が始めた手順を再生しているか
   let powered = false;
   let power = 0; // 0〜1（ファンの回転と光の強さ）
   let powerAnim = -1; // 電源ボタンを押す動きの経過時間
@@ -715,6 +716,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
     if (current || powerAnim >= 0) return null;
     if (!replay && hooks && !hooks.check('pc-build:start', id ?? null)) return null;
     if (id === undefined && (replay || powered || canPower())) {
+      replaying = replay;
       powerAnim = 0;
       powered = !powered;
       sfx('click');
@@ -733,6 +735,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
     const step = steps.find((s) => s.id === id);
     if (powered || !step || installed.has(id) || (!replay && (!hasPart(id) || missingPart(step)))) return null;
     if (id === 'gpu') gpuSlotCovers.visible = false;
+    replaying = replay;
     current = { step, t: 0, path: startCarry(step) };
     const pre = step.before ? step.before.dur : 0;
     return {
@@ -797,6 +800,8 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
     installed.clear();
     powered = false;
     powerAnim = -1;
+    replaying = false;
+    powerButton.position.y = caseTopY;
     Object.values(parts).forEach((p) => {
       p.object.position.copy(p.home.pos);
       p.object.quaternion.copy(p.home.quat);
@@ -843,14 +848,18 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
       JSON.stringify({ parts: steps.filter((s) => installed.has(s.id)).map((s) => s.id), powered }),
     applySharedState(value) {
       const state = JSON.parse(value);
-      if (current || powerAnim >= 0) return;
+      // 自分の作業中は反映しない。再生中なら打ち切って、届いた状態に合わせる
+      // （再生が少し遅れている間に届いた結果を捨てると、取り付けたパーツが元に戻ってしまう）
+      if ((current || powerAnim >= 0) && !replaying) return;
       reset();
       for (const step of steps) {
         if (!state.parts.includes(step.id)) continue;
         installed.add(step.id);
         step.part.object.position.copy(step.part.fit.pos);
         step.part.object.quaternion.copy(step.part.fit.quat);
-        if (step.before) step.before.run(step.before.dur);
+        // 留め具とねじも、取り付け終えた状態にする
+        step.before?.run(step.before.dur);
+        step.after?.run?.(step.after.dur, step.part);
         if (step.id === 'gpu') gpuSlotCovers.visible = false;
       }
       powered = state.powered;

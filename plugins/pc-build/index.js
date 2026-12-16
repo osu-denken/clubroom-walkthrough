@@ -471,8 +471,7 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         const result = pcBuild.update(dt, elapsed);
         if (result && remoteJob) {
           // ほかの参加者の手順の再生が終わった。結果は共有状態でも届く
-          remoteJob = null;
-          remoteBuildDef = null;
+          endRemoteJob();
           return false;
         }
         if (result) {
@@ -499,6 +498,7 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         pcLockHeld = true;
         if (pcSelectionOpen) closePcSelection();
         pcBuild.reset();
+        endRemoteJob();
         if (buildState.phase !== 'none') restoreWorkPosture();
         buildState.celebrated = false;
         showToast('PCを分解して、パーツをマットに戻しました');
@@ -524,6 +524,10 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
       // ほかの参加者が始めた手順を再生する。PCを操作している参加者（ロックを持つ参加者）からの手順だけを受け付ける
       let remoteJob = null;
       let remoteBuildDef = null;
+      function endRemoteJob() {
+        remoteJob = null;
+        remoteBuildDef = null;
+      }
       hooks.on('multiplayer:event', (name, data, { id }) => {
         if (name !== 'pc-build:start' || context.plugin('multiplayer').locks.owner(sharedKey) !== id) return;
         if (pcBuild.busy || buildState.phase !== 'none') return;
@@ -581,7 +585,11 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         // PCを操作している参加者（ロックを持つ参加者）だけが書き換えられる
         lock: true,
         read: () => pcBuild.readSharedState(),
-        apply: (v) => pcBuild.applySharedState(v),
+        apply: (v) => {
+          pcBuild.applySharedState(v);
+          // 再生を打ち切ったときは、相手のアバターの動きも終える
+          if (!pcBuild.busy) endRemoteJob();
+        },
         validate: (v) => {
           try {
             if (typeof v !== 'string' || v.length > 4096) return false;
