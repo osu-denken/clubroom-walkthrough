@@ -529,13 +529,40 @@ def ornament():
 
 
 images['clip'] = ornament()
-h = by_name['hair']['position']
-clip = {k: [] for k in ('position', 'normal', 'uv', 'indices')}
+
+
+# 正面から見た髪の表面の奥行き（手前が負）
+def surface(points):
+    tri = by_name['hair']['position'][by_name['hair']['indices']].reshape(-1, 3, 3)
+    depth = np.full(len(points), np.nan)
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    good = abs(d) > 1e-12
+    a, b, c, d = a[good], b[good], c[good], d[good]
+    for i, (x, y) in enumerate(points):
+        u = ((x - a[:, 0]) * (c[:, 1] - a[:, 1]) - (y - a[:, 1]) * (c[:, 0] - a[:, 0])) / d
+        v = ((y - a[:, 1]) * (b[:, 0] - a[:, 0]) - (x - a[:, 0]) * (b[:, 1] - a[:, 1])) / d
+        inside = (u >= 0) & (v >= 0) & (u + v <= 1)
+        if inside.any():
+            depth[i] = (a[:, 2] + u * (b[:, 2] - a[:, 2]) + v * (c[:, 2] - a[:, 2]))[inside].min()
+    return depth
+
+
+clip = {k: [] for k in ('position', 'normal', 'uv', 'indices', 'joints', 'weights')}
 for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)]):
-    near = h[(np.hypot(h[:, 0] - cx, h[:, 1] - cy) < 0.034) & (h[:, 2] < 0)]
-    top = near[np.argsort(near[:, 2])[: max(6, len(near) // 3)]]
-    z = top[:, 2].min()
-    normal = np.array([np.sign(cx) * 0.5, 0.18, -1])
+    # 髪の表面に、なめらかな曲面を当てはめる。髪飾りは、この曲面に沿って曲げる
+    grid = np.stack(np.meshgrid(np.linspace(-0.026, 0.026, 15), np.linspace(-0.026, 0.026, 15)), -1).reshape(-1, 2)
+    depth = surface(grid + [cx, cy])
+    grid, depth = grid[~np.isnan(depth)], depth[~np.isnan(depth)]
+    terms = lambda q: np.stack([np.ones(len(q)), q[:, 0], q[:, 1], q[:, 0] ** 2, q[:, 0] * q[:, 1], q[:, 1] ** 2], 1)
+    # 髪の束の段差で曲がりすぎないように、2次の項を抑える
+    flat = np.diag([0, 0, 0, 0.02, 0.02, 0.02])
+    m = terms(grid)
+    fit = np.linalg.solve(m.T @ m + flat.T @ flat, m.T @ depth)
+    gap = m @ fit - depth  # 正なら、髪が曲面より手前に出ている
+    front, back = np.quantile(gap, 0.97) + 0.0005, -gap.min()
+    print('clip', k, 'bump', round(gap.max() * 1000, 1), 'dent', round(back * 1000, 1), 'mm')
+    normal = np.array([fit[1], fit[2], -1])
     normal /= np.linalg.norm(normal)
     side = np.cross([0, 1, 0], normal)
     side /= np.linalg.norm(side)
@@ -545,30 +572,34 @@ for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)
     a = np.arange(ring) * 2 * np.pi / ring
     squircle = lambda t: np.sign(t) * abs(t) ** 0.36
     u, v = squircle(np.cos(a)), squircle(np.sin(a))
-    center = np.array([cx, cy, z - 0.004])
     start = sum(len(p) for p in clip['position'])
-    rings = [(0.0, 0.0015), (0.93, 0.001), (1.0, -0.002), (1.0, -0.009)]
-    pts, uvs, nor = [], [], []
+    # 縁の裏は、髪のくぼみに届く深さまで沈めて、すき間を見せない
+    rings = [(0, 0.0015), (0.3, 0.0015), (0.6, 0.0015), (0.93, 0.0012), (1, -0.0012), (1, -0.004 - front - back)]
     for scale, lift in rings:
         r = 0.028 * scale
-        pts.append(center + np.outer(u * r, right) + np.outer(v * r, over) + normal * lift)
+        flat = np.outer(u * r, right) + np.outer(v * r, over)
+        point = flat + [cx, cy, 0]
+        point[:, 2] = terms(flat[:, :2]) @ fit
+        clip['position'].append(point + normal * (lift + front))
         edge = min(scale, 0.995) if lift > -0.005 else 0.998
-        uvs.append(np.stack([(0.5 - u * edge / 2 + k) / 2, 0.5 - v * edge / 2], 1))
-        outward = np.outer(u, right) + np.outer(v, over)
-        mixed = normal + outward * (0 if scale < 0.95 else 0.8)
-        nor.append(np.broadcast_to(mixed, (ring, 3)) / np.linalg.norm(np.broadcast_to(mixed, (ring, 3)), axis=1, keepdims=True))
-    clip['position'].append(np.concatenate(pts))
-    clip['uv'].append(np.concatenate(uvs))
-    clip['normal'].append(np.concatenate(nor))
+        clip['uv'].append(np.stack([(0.5 - u * edge / 2 + k) / 2, 0.5 - v * edge / 2], 1))
+        slope = np.stack([fit[1] + 2 * fit[3] * flat[:, 0] + fit[4] * flat[:, 1], fit[2] + fit[4] * flat[:, 0] + 2 * fit[5] * flat[:, 1], np.full(ring, -1)], 1)
+        slope /= np.linalg.norm(slope, axis=1, keepdims=True)
+        mixed = slope + (np.outer(u, right) + np.outer(v, over)) * (0 if scale < 0.95 else 0.8)
+        clip['normal'].append(mixed / np.linalg.norm(mixed, axis=1, keepdims=True))
     for r in range(len(rings) - 1):
         for i in range(ring):
             p, q = start + r * ring + i, start + r * ring + (i + 1) % ring
             clip['indices'] += [p, p + ring, q + ring, p, q + ring, q]
+    # 下にある髪と同じ骨に付け、髪が揺れても離れないようにする
+    h = by_name['hair']['position']
+    under = (np.hypot(h[:, 0] - cx, h[:, 1] - cy) < 0.035) & (h[:, 2] < fit[0] + 0.02)
+    total = np.bincount(by_name['hair']['joints'][under].ravel(), by_name['hair']['weights'][under].ravel(), minlength=len(names))
+    bones = np.argsort(-total)[:4]
+    clip['joints'].append(np.tile(bones, (len(rings) * ring, 1)).astype(np.uint8))
+    clip['weights'].append(np.tile(total[bones] / total[bones].sum(), (len(rings) * ring, 1)))
+    print([(names[b], round(total[b] / total[bones].sum(), 2)) for b in bones])
 clip = {k: np.concatenate(v) if k != 'indices' else np.array(v, np.uint32) for k, v in clip.items()}
-count = len(clip['position'])
-clip['joints'] = np.zeros((count, 4), np.uint8)
-clip['joints'][:, 0] = index['Head']
-clip['weights'] = np.tile([1, 0, 0, 0], (count, 1)).astype('<f4')
 parts.append({'name': 'clip', 'morphs': {}, **clip})
 
 # ---- 書き出し ----
@@ -582,9 +613,11 @@ def view(data, target=None):
     return len(views) - 1
 
 
-def accessor(array, kind, target=None, bounds=False):
+def accessor(array, kind, target=None, bounds=False, normalized=False):
     component = {'f': 5126, 'H': 5123, 'B': 5121, 'I': 5125}[array.dtype.char if array.dtype.char != 'L' else 'I']
     a = {'bufferView': view(array.tobytes(), target), 'componentType': component, 'count': len(array), 'type': kind}
+    if normalized:
+        a['normalized'] = True
     if bounds:
         a['min'], a['max'] = array.min(0).tolist(), array.max(0).tolist()
     accessors.append(a)
@@ -595,20 +628,116 @@ def floats(a):
     return np.ascontiguousarray(a, np.float32)
 
 
-CUTOUT, DOUBLE, PLAIN = {'detail', 'face'}, {'hair', 'ears', 'jacket', 'skirt', 'tie', 'detail', 'face'}, {'face', 'detail', 'clip', 'head'}
+# 描画回数を減らすため、同じ描き方の部品を1つの材質にまとめ、テクスチャの使っている範囲を1枚に並べる
+EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
+GROUPS = {
+    'face': ['face', 'detail', 'clip'],
+    'head': ['head'],
+    'hair': ['hair', 'ears'],
+    'skin': ['skin'],
+    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'tights'],
+}
 SMALL = {'skin': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
+GUTTER = 8  # 縮小表示で隣の絵がにじまないように、ふちの色を広げる幅
+
+
+def atlas(members):
+    tiles = []
+    for p in members:
+        im = Image.fromarray(np.clip(images[p['name']], 0, 255).astype('uint8'), 'RGBA')
+        if p['name'] in SMALL:
+            im = im.resize((SMALL[p['name']],) * 2, Image.LANCZOS)
+        full = np.array(im.size)
+        low = np.maximum(np.floor(p['uv'].min(0) * full).astype(int) - 1, 0)
+        high = np.minimum(np.ceil(p['uv'].max(0) * full).astype(int) + 1, full)
+        cut = np.asarray(im)[low[1] : high[1], low[0] : high[0]]
+        tiles.append((p, full, low, np.pad(cut, ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0)), 'edge')))
+    limit = 2048 if len(members) > 3 else 1024 + GUTTER * 2
+    x = y = row = 0
+    places = []
+    for *_, tile in tiles:
+        h, w = tile.shape[:2]
+        if x and x + w > limit:
+            x, y, row = 0, y + row, 0
+        places.append((x, y))
+        x, row = x + w, max(row, h)
+    size = np.array([max(x + t[3].shape[1] for (x, _), t in zip(places, tiles)), y + row])
+    sheet = np.zeros((size[1], size[0], 4), 'uint8')
+    sheet[..., 3] = 255
+    for (x, y), (p, full, low, tile) in zip(places, tiles):
+        sheet[y : y + tile.shape[0], x : x + tile.shape[1]] = tile
+        p['uv'] = (p['uv'] * full - low + GUTTER + [x, y]) / size
+    return Image.fromarray(sheet, 'RGBA')
+
+
+# 面の番号を振り直し、すべての値が同じ頂点を1つにまとめる
+def join(name, members):
+    offsets = np.cumsum([0] + [len(p['position']) for p in members])
+    out = {k: np.concatenate([p[k] for p in members]) for k in ('position', 'normal', 'uv')}
+    joint, weight = (np.concatenate([p[k] for p in members]) for k in ('joints', 'weights'))
+    weight = weight / np.maximum(weight.sum(1, keepdims=True), 1e-9)
+    # 重みは8ビットに丸め、合計が必ず255になるように最も大きい重みで調整する
+    level = np.rint(weight * 255).astype(int)
+    level[np.arange(len(level)), level.argmax(1)] += 255 - level.sum(1)
+    out['weights'] = level.astype(np.uint8)
+    out['joints'] = np.where(level > 0, joint, 0).astype(np.uint8)
+    out['uv'] = np.rint(np.clip(out['uv'], 0, 1) * 65535).astype(np.uint16)
+    morphs = {
+        e: np.concatenate([p['morphs'].get(e, np.zeros_like(p['position'])) for p in members]) for e in EXPRESSIONS
+    } if any(p['morphs'] for p in members) else {}
+    table = np.concatenate([np.rint(out['position'] * 1e5), np.rint(out['normal'] * 100), out['uv'], out['joints'], out['weights'], *(np.rint(m * 1e5) for m in morphs.values())], 1)
+    _, first, again = np.unique(table, axis=0, return_index=True, return_inverse=True)
+    triangles = again.ravel()[np.concatenate([p['indices'].astype(np.int64) + o for p, o in zip(members, offsets)])].reshape(-1, 3)
+    a, b, c = triangles.T
+    triangles = triangles[(a != b) & (b != c) & (c != a)]
+    # 使う順に並べる
+    used, at = np.unique(triangles, return_index=True)
+    order = used[np.argsort(at)]
+    number = np.zeros(len(first), np.int64)
+    number[order] = np.arange(len(order))
+    rows = first[order]
+    return {
+        'name': name,
+        'indices': number[triangles].ravel(),
+        'morphs': {e: m[rows] for e, m in morphs.items()},
+        **{k: v[rows] for k, v in out.items()},
+    }
+
+
+by_name = {p['name']: p for p in parts}
+sheets, parts = {}, []
+for name, members in GROUPS.items():
+    members = [by_name[n] for n in members]
+    sheets[name] = atlas(members)
+    parts.append(join(name, members))
+
+
+# 表情は、動く頂点だけを記録する
+def sparse(delta):
+    moved = np.flatnonzero(np.abs(delta).max(1) > 1e-5)
+    a = {'componentType': 5126, 'count': len(delta), 'type': 'VEC3', 'min': [0, 0, 0], 'max': [0, 0, 0]}
+    if len(moved):
+        value = floats(delta[moved])
+        a['min'], a['max'] = np.minimum(value.min(0), 0).tolist(), np.maximum(value.max(0), 0).tolist()
+        a['sparse'] = {
+            'count': len(moved),
+            'indices': {'bufferView': view(moved.astype(np.uint16).tobytes()), 'componentType': 5123},
+            'values': {'bufferView': view(value.tobytes())},
+        }
+    accessors.append(a)
+    return len(accessors) - 1
+
+
+CUTOUT, DOUBLE, PLAIN = {'face'}, {'face', 'hair', 'clothes'}, {'face', 'head'}
 image_list, materials, properties = [], [], []
 for p in parts:
     n = p['name']
-    im = Image.fromarray(np.clip(images[n], 0, 255).astype('uint8'), 'RGBA')
-    if n in SMALL:
-        im = im.resize((SMALL[n],) * 2, Image.LANCZOS)
     buffer = io.BytesIO()
     if n in CUTOUT:
-        im.save(buffer, 'PNG', optimize=True)
+        sheets[n].save(buffer, 'PNG', optimize=True)
         mime = 'image/png'
     else:
-        im.convert('RGB').save(buffer, 'JPEG', quality=90)
+        sheets[n].convert('RGB').save(buffer, 'JPEG', quality=90)
         mime = 'image/jpeg'
     image_list.append({'name': n, 'mimeType': mime, 'bufferView': view(buffer.getvalue())})
     k = len(materials)
@@ -668,29 +797,25 @@ for p in parts:
         }
     )
 
-EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
-FACE = ['head', 'face', 'detail']
 meshes = []
-for label, members in (('Face', FACE), ('Hair', ['hair', 'ears', 'clip']), ('Body', [p['name'] for p in parts if p['name'] not in (*FACE, 'hair', 'ears', 'clip')])):
+for label, members in (('Face', ('head', 'face')), ('Hair', ('hair',)), ('Body', ('skin', 'clothes'))):
     primitives = []
     for k, p in enumerate(parts):
         if p['name'] not in members:
             continue
-        weights = p['weights'] / np.maximum(p['weights'].sum(1, keepdims=True), 1e-9)
-        small = len(p['position']) < 65536
         primitive = {
             'attributes': {
                 'POSITION': accessor(floats(p['position']), 'VEC3', 34962, True),
                 'NORMAL': accessor(floats(p['normal']), 'VEC3', 34962),
-                'TEXCOORD_0': accessor(floats(p['uv']), 'VEC2', 34962),
-                'JOINTS_0': accessor(p['joints'].astype(np.uint8), 'VEC4', 34962),
-                'WEIGHTS_0': accessor(floats(weights), 'VEC4', 34962),
+                'TEXCOORD_0': accessor(p['uv'], 'VEC2', 34962, normalized=True),
+                'JOINTS_0': accessor(p['joints'], 'VEC4', 34962),
+                'WEIGHTS_0': accessor(p['weights'], 'VEC4', 34962, normalized=True),
             },
-            'indices': accessor(p['indices'].astype(np.uint16 if small else np.uint32), 'SCALAR', 34963),
+            'indices': accessor(p['indices'].astype(np.uint16), 'SCALAR', 34963),
             'material': k,
         }
         if label == 'Face':
-            primitive['targets'] = [{'POSITION': accessor(floats(p['morphs'][e]), 'VEC3', 34962, True)} for e in EXPRESSIONS]
+            primitive['targets'] = [{'POSITION': sparse(p['morphs'][e])} for e in EXPRESSIONS]
         primitives.append(primitive)
     mesh = {'name': label, 'primitives': primitives}
     if label == 'Face':
@@ -790,9 +915,9 @@ vrm = {
     'secondaryAnimation': {
         'boneGroups': [
             # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は、顔に埋まらない範囲で揺らす
-            springs(LONG, 1.2, 0.14, 0.35, 0.015, [0, 1, 4, 5, 6]),
-            springs(r'Hair Fringe.* 1', 0.9, 0.12, 0.05, 0.012, [7]),
-            springs(rf'(?!{LONG}|Hair Fringe)Hair .* 1', 1.4, 0.15, 0.05, 0.015, [0]),
+            springs(LONG, 1.2, 0.2, 0.35, 0.015, [0, 1, 4, 5, 6]),
+            springs(r'Hair Fringe.* 1', 0.9, 0.2, 0.05, 0.012, [7]),
+            springs(rf'(?!{LONG}|Hair Fringe)Hair .* 1', 1.4, 0.22, 0.05, 0.015, [0]),
             springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3]),
             springs(r'Tie Tip', 1.2, 0.5, 0.1, 0.01, [1]),
         ],

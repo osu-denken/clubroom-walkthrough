@@ -156,6 +156,26 @@ for p in body.data.polygons:
     if body.data.vertices[p.vertices[0]].co.z < 0.7 and abs(body.data.vertices[p.vertices[0]].co.x) < 0.3:
         p.material_index = 1
 
+# 面が細かすぎる服と手を間引く。陰影が変わらないように、法線は元の形から写す
+for name, ratio in (('Jacket', 0.5), ('Boots', 0.5), ('Body Base', 0.55)):
+    obj = data.objects[name]
+    original = obj.copy()
+    original.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(original)
+    bpy.context.view_layer.objects.active = obj
+    thin = obj.modifiers.new('Thin', 'DECIMATE')
+    thin.ratio = ratio
+    normals = obj.modifiers.new('Normals', 'DATA_TRANSFER')
+    normals.object = original
+    normals.use_loop_data = True
+    normals.data_types_loops = {'CUSTOM_NORMAL'}
+    normals.loop_mapping = 'POLYINTERP_NEAREST'
+    for modifier in (thin, normals):
+        bpy.ops.object.modifier_move_to_index(modifier=modifier.name, index=(modifier is normals) * 1)
+    for modifier in ('Thin', 'Normals'):
+        bpy.ops.object.modifier_apply(modifier=modifier)
+    data.objects.remove(original)
+
 
 # ---- 獣耳と髪飾り ----
 def rigid(obj, bone):
