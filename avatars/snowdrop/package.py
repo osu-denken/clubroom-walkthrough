@@ -341,7 +341,7 @@ def sharpen(q):
     q = q.copy()
     x, y = abs(q[:, 0]), q[:, 1]
     w = ease(x, 0.015, 0.035) * (1 - ease(x, 0.11, 0.135)) * ease(y, 1.0, 1.03) * (1 - ease(y, 1.115, 1.14)) * (q[:, 2] < -0.02)
-    q[:, 1] = y + w * (-(y - 1.055) * 0.2 + (x - 0.066) * 0.14)
+    q[:, 1] = y + w * (-(y - 1.055) * 0.1 + (x - 0.066) * 0.07)
     return q
 
 
@@ -650,7 +650,7 @@ for color, part in ((WHITE, height >= -0.03), (BLUE, height < -0.03)):
     boots[..., :3][shoe & (lum(load('boots')) >= 165) & part] = color
 images['boots'] = boots
 
-# 足。高さで、ショートパンツ・素肌・ひざ上までの靴下に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
+# 足。高さで、ショートパンツ・素肌・ひざ下までの靴下に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
 leg = by_name['tights']
 low, high = 0.09, 0.7
 leg['uv'] = np.stack([np.full(len(leg['position']), 0.5), (leg['position'][:, 1] - low) / (high - low)], 1).astype('<f4')
@@ -658,8 +658,8 @@ tights = np.zeros((512, 8, 4)) + 255
 level = low + (np.arange(512) + 0.5) / 512 * (high - low)
 tights[..., :3] = (255, 245, 236)
 tights[level > 0.515, :, :3] = NAVY
-tights[level < 0.385, :, :3] = SKY
-tights[level < 0.373, :, :3] = (44, 50, 92)
+tights[level < 0.31, :, :3] = SKY
+tights[level < 0.298, :, :3] = (44, 50, 92)
 images['tights'] = tights
 
 if B:
