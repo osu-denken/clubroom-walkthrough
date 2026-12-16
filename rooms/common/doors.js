@@ -10,4 +10,4 @@ host.registries.register('door-world', 'clubroom', {
 });
 const doors = host.plugins.get('doors');
 doors.init();
-export const { getAdjacentRoomNumber, isInCorridor, isUsingEmptyDoor, isUsingEntrance } = doors;
+export const { isInCorridor, isUsingEntrance } = doors;

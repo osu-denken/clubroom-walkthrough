@@ -34,7 +34,6 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   // 扉の音はドアノブの位置で鳴らす（参加者の画面でもその位置の音として鳴る）
   const playAt = (name, handle) => playSfx(`doors/${name}`, handle.getWorldPosition(soundPoint));
   const insideDoorStopZ = doorPivotZ - (doorHingeX - doorSeamX) - PLAYER_RADIUS - 0.05;
-  let adjacentRoomNumber = 9;
   let rackPhase = 'idle';
   let reachTime = 0;
   let doorFaceYaw = 0;
@@ -101,7 +100,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   context.register('avatar-action', 'open-door', () => remoteOpenDoor);
 
   // 入口と空き部屋の扉（portal の出入口）。通る前に向きを変えて手を伸ばし、扉を開ける。通った後に閉める
-  function passage({ id, areas, door, handle, name, offsetX = () => 0, start = () => {} }) {
+  function passage({ id, areas, door, handle, name, offsetX = () => 0 }) {
     let phase = 'turn';
     return {
       id,
@@ -127,7 +126,6 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       },
       prepare(dt, { from }) {
         if (phase === 'turn') {
-          start();
           // ほかの参加者に合わせて動かしている途中なら止め、ここからは自分の動きで開ける
           remoteTargets.delete(door);
           faceHandle(handle);
@@ -170,11 +168,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
         door: adjacentRooms[n].door,
         handle: adjacentRooms[n].handle,
         name: 'doors.emptyRoom',
-        offsetX: () => adjacentRooms[n].group.position.x,
-        // 空き部屋へ向かう間も、照明やカメラが使う部屋の番号を切り替える
-        start: () => {
-          adjacentRoomNumber = n;
-        }
+        offsetX: () => adjacentRooms[n].group.position.x
       })
     )
   ];
@@ -183,12 +177,8 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
 
   const area = () => portalApi.area();
   const isInCorridor = () => area() === 'corridor';
-  const isInEmptyRoom = () => area() === 'room7' || area() === 'room9';
   const isUsingEntrance = () => portalApi.isUsing();
-  const isUsingEmptyDoor = () => portalApi.isUsing('room7') || portalApi.isUsing('room9');
   const isUsingDoor = () => isUsingEntrance() || rackPhase !== 'idle';
-  const getAdjacentRoomNumber = () => adjacentRoomNumber;
-  const getAdjacentRoomX = () => adjacentRooms[adjacentRoomNumber].group.position.x;
 
   // サーバーラック（開け閉めだけの扉）
   const rackHandleDistance = () => handleDistance(rackHandle);
@@ -300,10 +290,6 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   return {
     rackController,
     rackAction,
-    getAdjacentRoomNumber,
-    getAdjacentRoomX,
-    isInEmptyRoom,
-    isUsingEmptyDoor,
     isInCorridor,
     isUsingEntrance,
     isUsingDoor,

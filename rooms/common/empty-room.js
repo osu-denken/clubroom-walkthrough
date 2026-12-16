@@ -1,4 +1,5 @@
-// 家具のない部屋（部室8と同じ寸法・同じ親子扉）。centerX は部屋の中心の x
+// 家具のない部屋（部室8と同じ寸法・同じ親子扉）。centerX は部屋の中心の x。
+// 扉（entrance）は、閉まっている間も廊下から見えるよう、部屋（group）とは別のグループにする
 import * as THREE from 'three';
 import {
   ROOM_H,
@@ -17,6 +18,8 @@ import { addBox, ceilingTex, lightBarMat, wallMat } from './geometry.js';
 export function createEmptyRoom(centerX) {
   const emptyRoomGroup = new THREE.Group();
   emptyRoomGroup.position.x = centerX;
+  const entrance = new THREE.Group();
+  entrance.position.x = centerX;
   const emptyFloorMat = new THREE.MeshLambertMaterial({ color: 0xb8bec5 });
   const emptyCeilMat = new THREE.MeshLambertMaterial({ map: ceilingTex });
   const emptyRoomSurfaces = {
@@ -45,21 +48,30 @@ export function createEmptyRoom(centerX) {
       x,
       (doorHeight + 0.02) / 2,
       doorPivotZ,
-      front
+      entrance
     );
   }
-  addBox(doorWidth - 0.04, 0.04, CORRIDOR_WALL_THICKNESS + 0.006, frameMat, doorCenterX, doorHeight, doorPivotZ, front);
-  addBox(doorWidth, 0.018, CORRIDOR_WALL_THICKNESS, 0x64748b, doorCenterX, -0.007, doorPivotZ, front);
+  addBox(
+    doorWidth - 0.04,
+    0.04,
+    CORRIDOR_WALL_THICKNESS + 0.006,
+    frameMat,
+    doorCenterX,
+    doorHeight,
+    doorPivotZ,
+    entrance
+  );
+  addBox(doorWidth, 0.018, CORRIDOR_WALL_THICKNESS, 0x64748b, doorCenterX, -0.007, doorPivotZ, entrance);
   const doorGap = 0.012;
   const leafWidth = doorHingeX - doorSeamX - doorGap / 2;
   const fixedWidth = doorSeamX - (doorCenterX - doorWidth / 2 + 0.032) - doorGap / 2;
   const fixedDoor = new THREE.Group();
   fixedDoor.position.set(doorSeamX - doorGap / 2 - fixedWidth / 2, 0, doorPivotZ);
-  front.add(fixedDoor);
+  entrance.add(fixedDoor);
   addBox(fixedWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, 0, doorHeight / 2, 0, fixedDoor);
   const emptyDoor = new THREE.Group();
   emptyDoor.position.set(doorHingeX, 0, doorPivotZ);
-  front.add(emptyDoor);
+  entrance.add(emptyDoor);
   addBox(leafWidth, doorHeight - 0.04, 0.05, 0xe2e8f0, -leafWidth / 2, doorHeight / 2, 0, emptyDoor);
   addBox(0.11, 1.48, 0.06, 0xcbd5e1, 0.24 - leafWidth, 1.15, 0, emptyDoor);
   const emptyDoorHandle = addBox(0.04, 0.14, 0.12, 0x334155, 0.09 - leafWidth, 0.98, 0, emptyDoor);
@@ -75,6 +87,7 @@ export function createEmptyRoom(centerX) {
 
   return {
     group: emptyRoomGroup,
+    entrance,
     surfaces: emptyRoomSurfaces,
     door: emptyDoor,
     handle: emptyDoorHandle,

@@ -20,7 +20,6 @@ import { camera } from './app.js';
 const playerGroup = player.group;
 import { host as pluginHost } from './app.js';
 import { updateWallCutaway } from './rooms/common/camera.js';
-import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber } from './rooms/common/doors.js';
 
 // ==========================================
 // 12. メインループ
@@ -28,14 +27,16 @@ import { isInCorridor, isUsingEmptyDoor, getAdjacentRoomNumber } from './rooms/c
 
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
 let playerVisible = true;
-// 開いたドアの向こうのエリアも表示する（廊下からは両隣の部屋も見える）
+// 開いたドアの向こうのエリアも表示する。部屋からは廊下、廊下からはドアの開いた部屋が見える
+const roomDoors = {
+  room8: entranceDoor,
+  ...Object.fromEntries(Object.entries(adjacentRooms).map(([n, room]) => [`room${n}`, room.door]))
+};
+const isDoorOpen = (id) => Boolean(roomDoors[id]) && roomDoors[id].rotation.y !== 0;
 hooks.filter('area:visible', (visible, id) => {
   if (visible) return true;
-  const entranceOpen = entranceDoor.rotation.y !== 0;
-  const emptyOpen = isUsingEmptyDoor();
-  if (id === 'room8') return entranceOpen;
-  if (id === 'corridor') return entranceOpen || emptyOpen;
-  return isInCorridor() || (emptyOpen && id === `room${getAdjacentRoomNumber()}`);
+  const here = player.areas.currentId();
+  return id === 'corridor' ? isDoorOpen(here) : here === 'corridor' && isDoorOpen(id);
 });
 // 描画の直前に、いるエリアに合わせて明るさと壁の切り抜きを決める
 hooks.on('player:render', (renderCamera) => {
@@ -60,8 +61,12 @@ hooks.on(
 );
 
 // 部屋の什器は動かないため、行列の毎フレーム再計算を止める（扉・羽根など、userData.moving を付けた部品は除く）
-const adjacentRoomEntries = Object.entries(adjacentRooms);
-const staticGroups = [roomGroup, entranceGroup, corridorGroup, ...adjacentRoomEntries.map(([, r]) => r.group)];
+const staticGroups = [
+  roomGroup,
+  entranceGroup,
+  corridorGroup,
+  ...Object.values(adjacentRooms).flatMap((room) => [room.group, room.entrance])
+];
 freezeStatic(staticGroups);
 // 什器のメッシュを同じマテリアルごとにまとめ、描画呼び出しを減らす（?nobatch で無効にできる）
 if (!new URLSearchParams(location.search).has('nobatch')) {

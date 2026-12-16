@@ -1,7 +1,17 @@
 import { adjacentRooms } from './adjacent-rooms.js';
-import { corridorSurfaces } from '../corridor/structure.js';
-import { roomSurfaces, entranceGroup, wallSides, ROOM_H, halfW, worldMinZ, worldMaxZ } from '../room8/structure.js';
+import { corridorGroup, corridorSurfaces } from '../corridor/structure.js';
+import {
+  roomGroup,
+  roomSurfaces,
+  entranceGroup,
+  wallSides,
+  ROOM_H,
+  halfW,
+  worldMinZ,
+  worldMaxZ
+} from '../room8/structure.js';
 import { isInCorridor, isUsingEntrance } from './doors.js';
+import { doorPivotZ } from './layout.js';
 
 const adjacentRoomList = Object.values(adjacentRooms);
 
@@ -9,10 +19,13 @@ const adjacentRoomList = Object.values(adjacentRooms);
 export function updateWallCutaway(camPos) {
   const frontVisible = isInCorridor() || isUsingEntrance() || camPos.z < worldMaxZ;
   const backVisible = camPos.z > worldMinZ;
+  // 廊下にいてカメラが扉の裏側にある間は、閉じた扉（部屋を表示していない扉）で本人が隠れないようにする
+  const behindDoors = isInCorridor() && camPos.z < doorPivotZ;
+  const showDoor = (roomVisible) => frontVisible && (roomVisible || !behindDoors);
   wallSides.left.visible = camPos.x > -halfW;
   wallSides.right.visible = camPos.x < halfW;
   wallSides.front.visible = frontVisible;
-  entranceGroup.visible = frontVisible;
+  entranceGroup.visible = showDoor(roomGroup.parent.visible);
   wallSides.back.visible = backVisible;
   const aboveCeiling = camPos.y > ROOM_H;
   const belowFloor = camPos.y < 0;
@@ -25,6 +38,8 @@ export function updateWallCutaway(camPos) {
     surfaces.right.visible = camPos.x < centerX + halfW;
     surfaces.back.visible = backVisible;
     surfaces.front.visible = frontVisible;
+    // 扉は、廊下か部屋を表示している間だけ出す
+    room.entrance.visible = showDoor(room.group.visible) && (corridorGroup.visible || room.group.visible);
   }
   roomSurfaces.floor.visible = !belowFloor;
   corridorSurfaces.floor.visible = !belowFloor;

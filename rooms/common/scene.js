@@ -32,7 +32,7 @@ roomArea.add(roomGroup);
 corridorGroup.visible = false;
 for (const room of Object.values(adjacentRooms)) {
   room.group.visible = false;
-  scene.add(room.group);
+  scene.add(room.group, room.entrance);
 }
 scene.add(roomArea, entranceGroup, corridorGroup);
 
