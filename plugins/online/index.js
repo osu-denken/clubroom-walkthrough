@@ -7,6 +7,7 @@ import multiplayer, { lang } from 'metaroom/plugins/multiplayer';
 import { AvatarController } from '../avatar/controller.js';
 import {
   annotateSharedVrm,
+  avatarCustomization,
   avatarHeight,
   avatarPartTargets,
   avatarSourceIdentity,
@@ -33,6 +34,9 @@ const avatar = {
   },
   get modelId() {
     return defaultAvatarId();
+  },
+  get customization() {
+    return avatarCustomization();
   },
   defaultAvatars,
   hasSource: hasAvatarSource,

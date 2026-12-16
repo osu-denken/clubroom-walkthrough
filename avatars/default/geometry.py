@@ -125,7 +125,8 @@ for obj in meshes:
 body = data.objects['Body Base']
 c = coords(body.data.vertices)
 x, z = abs(c[:, 0]), c[:, 2]
-delete_vertices(body, ((z > 0.69) & (z < 0.9) & (x < 0.36)) | ((x > 0.07) & (x < 0.36) & (z > 0.69)) | (z < 0.1))
+# 上着と靴を外したときのために、腕と足先は残す
+delete_vertices(body, (z > 0.69) & (x < 0.12) & ((z < 0.9) | (x > 0.07)))
 skirt = data.objects['Skirt']
 tag = {g.index for g in skirt.vertex_groups if g.name.startswith('Waist Acc')}
 weight = np.array([sum(g.weight for g in v.groups if g.group in tag) for v in skirt.data.vertices])
@@ -151,10 +152,15 @@ for obj in meshes:
     for slot, name in zip(obj.material_slots, SLOTS[obj.name]):
         slot.link = 'DATA'
         slot.material = material(name)
-body.data.materials.append(material('m_tights'))
+for name in ('m_tights', 'm_arms', 'm_feet'):
+    body.data.materials.append(material(name))
 for p in body.data.polygons:
-    if body.data.vertices[p.vertices[0]].co.z < 0.7 and abs(body.data.vertices[p.vertices[0]].co.x) < 0.3:
-        p.material_index = 1
+    at = np.array([body.data.vertices[i].co for i in p.vertices])
+    side, low = abs(at[:, 0]), at[:, 2].min()
+    if at[0, 2] < 0.7 and side[0] < 0.3:
+        p.material_index = 3 if low < 0.1 else 1
+    elif 0.07 < side.max() and side.min() < 0.36:
+        p.material_index = 2
 
 # 面が細かすぎる服と手を間引く。陰影が変わらないように、法線は元の形から写す
 for name, ratio in (('Jacket', 0.5), ('Boots', 0.5), ('Body Base', 0.55)):

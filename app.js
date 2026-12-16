@@ -2,6 +2,7 @@
 // ほかのモジュールが画面の要素を探す前に作るため、script.js の最初に読み込む
 import { createMetaroom, loadPlugins } from 'metaroom';
 import plugins from 'virtual:metaroom-plugins';
+import avatarCustomize, { lang as avatarCustomizeLang } from 'metaroom/plugins/avatar-customize';
 import emotes, { lang as emoteLang } from 'metaroom/plugins/emotes';
 import gamepad from 'metaroom/plugins/gamepad';
 import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
@@ -106,6 +107,10 @@ host.use(emotes({ config: pluginConfig('emotes') }));
 loadPlugins(host, plugins, {
   config: Object.fromEntries(plugins.map(({ name }) => [name, pluginConfig(name)]))
 });
+
+// 標準アバターのカスタマイズ（metaroom の avatar-customize プラグイン）
+addLang(avatarCustomizeLang);
+host.use(avatarCustomize({ player: host.plugins.get('player') }));
 
 // ゲームコントローラーと VR（metaroom の gamepad・vr プラグイン）。ボタンの操作・走る・VR のカメラはプラグインが扱う
 addLang(gamepadLang);
