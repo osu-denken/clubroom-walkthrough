@@ -119,7 +119,6 @@ host.use(
     follow: () => {
       const player = host.plugins.get('player');
       return { position: player.group.position, yaw: player.view.state.yaw };
-    },
-    button: document.getElementById('top-bar') ?? document.body
+    }
   })
 );
