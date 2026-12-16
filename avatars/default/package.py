@@ -464,7 +464,7 @@ def axis(y, *bones):
 
 
 # 高さごとの太さ。足は靴に隠れる所をさらに細くし、靴は履き口だけ広げる。腰は元の太さに戻す
-for name, *width in (('tights', [0.12, 0.17, 0.52, 0.64], [0.55, 0.72, 0.74, 1]), ('feet', [0.03, 0.12], [0.8, 0.55]), ('boots', [0.12, 0.2, 0.28], [0.64, 0.66, 0.8])):
+for name, *width in (('tights', [0.12, 0.17, 0.52, 0.64], [0.55, 0.72, 0.74, 1]), ('feet', [0.03, 0.1], [0.8, 0.55]), ('boots', [0.12, 0.2, 0.28], [0.64, 0.66, 0.8])):
     part = by_name[name]
     p = part['position']
     # 左右は、付いている骨で分ける（靴の内側は中心線をまたぐため、位置では分けられない）
@@ -799,7 +799,34 @@ paint('boots', 'warmers', ~shoe)
 paint('boots', 'shoeAccent', shoe)
 paint('boots', 'shoes', shoe & (lum(load('boots')) >= 165) & (height >= -0.03))
 
-# 足。高さで、ショートパンツ・素肌・ひざ下までの靴下に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
+# 靴下。ひざ下から足先までの面を少し外側へ写し、上端をそろえる（足の面はそのまま残し、靴下を外すと素足になる）
+SOCK = 0.31
+leg, foot = by_name['tights'], by_name['feet']
+tri = leg['indices'].reshape(-1, 3)
+low_faces = tri[(leg['position'][tri][:, :, 1] < SOCK).any(1)]
+joined = {k: np.concatenate([leg[k], foot[k]]) for k in ('position', 'normal', 'uv', 'joints', 'weights')}
+# 同じ位置の頂点は同じ向きへずらし、足首の継ぎ目を開かせない
+_, weld = np.unique(joined['position'].round(4), axis=0, return_inverse=True)
+out = np.stack([np.bincount(weld.ravel(), joined['normal'][:, k]) for k in range(3)], 1)[weld.ravel()]
+sock = joined['position'] + out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-9) * 0.003
+sock[:, 1] = np.minimum(sock[:, 1], SOCK)
+sock = {
+    **joined,
+    'position': sock.astype('<f4'),
+    'uv': np.stack([np.full(len(sock), 0.5), np.clip(sock[:, 1] / 0.32, 0.02, 0.98)], 1).astype('<f4'),
+    'morphs': {},
+}
+parts.append({**sock, 'name': 'socks', 'indices': low_faces.ravel().astype(np.uint32)})
+parts.append({**sock, 'name': 'sockFeet', 'indices': (foot['indices'].ravel() + len(leg['position'])).astype(np.uint32)})
+images['socks'] = images['sockFeet'] = np.zeros((256, 8, 4)) + 255
+stripe = (np.arange(256) + 0.5) / 256 * 0.32 > 0.298
+images['socks'][..., :3] = (44, 50, 92)
+images['socks'][stripe, :, :3] = SKY
+paint('socks', 'socks')
+paint('socks', 'line', np.broadcast_to(stripe[:, None], (256, 8)))
+zones['sockFeet'] = zones['socks']
+
+# 足。高さで、ショートパンツと素肌に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
 leg = by_name['tights']
 low, high = 0.09, 0.7
 leg['uv'] = np.stack([np.full(len(leg['position']), 0.5), (leg['position'][:, 1] - low) / (high - low)], 1).astype('<f4')
@@ -807,14 +834,10 @@ tights = np.zeros((512, 8, 4)) + 255
 level = low + (np.arange(512) + 0.5) / 512 * (high - low)
 tights[..., :3] = (255, 245, 236)
 tights[level > 0.515, :, :3] = NAVY
-tights[level < 0.31, :, :3] = SKY
-tights[level < 0.298, :, :3] = (44, 50, 92)
 images['tights'] = images['hips'] = images['feet'] = tights
-by_name['feet']['uv'] = np.full_like(by_name['feet']['uv'], 0.02)  # 靴下の色
+by_name['feet']['uv'] = np.stack([np.full(len(foot['position']), 0.5), np.clip(foot['position'][:, 1] * 3, 0.1, 0.4)], 1).astype('<f4')  # 素肌
 paint('tights', 'skin')
 paint('tights', 'bottom', np.broadcast_to((level > 0.515)[:, None], (512, 8)))
-paint('tights', 'line', np.broadcast_to((level < 0.31)[:, None], (512, 8)))
-paint('tights', 'socks', np.broadcast_to((level < 0.298)[:, None], (512, 8)))
 zones['hips'] = zones['feet'] = zones['tights']
 next(p for p in parts if p['name'] == 'hips')['uv'] = leg['uv']
 
@@ -959,7 +982,7 @@ GROUPS = {
     'head': ['head'],
     'hair': ['hair', 'ears'],
     'skin': ['skin', 'arms'],
-    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'tights', 'feet', 'hips', 'shorts'],
+    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'tights', 'feet', 'socks', 'sockFeet', 'hips', 'shorts'],
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）
 MESHES = {
@@ -970,6 +993,8 @@ MESHES = {
     'Arms': [('skin', ['arms'])],
     'Legs': [('clothes', ['tights'])],
     'Feet': [('clothes', ['feet'])],
+    'Socks': [('clothes', ['socks'])],
+    'Sock Feet': [('clothes', ['sockFeet'])],
     'Jacket': [('clothes', ['jacket'])],
     'Shirt': [('clothes', ['shirt'])],
     'Shoes': [('clothes', ['boots'])],
@@ -1212,10 +1237,10 @@ customize = {
             'options': [{'id': 'round', 'morphs': {'eyes': own(False)}}, {'id': 'sharp', 'morphs': {'eyes': own(True)}}],
         },
     ],
-    # 上着と靴は、外すと下の腕と足先（instead）を表示する
+    # 上着と靴を着けている間は、突き抜けないように下の腕と足先（covers）を隠す
     'toggles': [
-        {'id': i, 'nodes': nodes, **({'instead': instead} if instead else {})}
-        for i, nodes, instead in (
+        {'id': i, 'nodes': nodes, **({'covers': covers} if covers else {})}
+        for i, nodes, covers in (
             ('clipFace', ['Clip Face'], None),
             ('clipWindow', ['Clip Window'], None),
             ('ears', ['Ears'], None),
@@ -1225,9 +1250,10 @@ customize = {
             ('jacket', ['Jacket'], ['Arms']),
             ('shirt', ['Shirt'], None),
             ('bottom', ['Skirt', 'Shorts'], None),
-            ('skin', ['Skin'], None),
-            ('legs', ['Legs'], None),
-            ('shoes', ['Shoes'], ['Feet']),
+            ('skin', ['Skin', 'Arms'], None),
+            ('legs', ['Legs', 'Feet'], None),
+            ('socks', ['Socks', 'Sock Feet'], None),
+            ('shoes', ['Shoes'], ['Feet', 'Sock Feet']),
         )
     ],
 }
