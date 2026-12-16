@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 source, textures, output = sys.argv[1:]
 raw = Path(source).read_bytes()
@@ -141,6 +141,11 @@ for side in (-1, 1):
     toward /= np.linalg.norm(toward, axis=1, keepdims=True)
     inner[half] = np.clip((toward * ears['normal'][half]).sum(1) * 2, 0, 1)
 inner *= shell
+# 毛の房は、耳の根元から生えて見えるように広げて下げる
+for side in (-1, 1):
+    half = (np.sign(ears['position'][:, 0]) == side) & ~shell
+    root = ears['position'][half].mean(0)
+    ears['position'][half] = (ears['position'][half] - root) * [1.2, 1.3, 1] + root + [-side * 0.004, -0.026, 0.006]
 # 耳の後ろ側の縁を下へ伸ばし、頭とのすき間をふさぐ
 for side in (-1, 1):
     half = (np.sign(ears['position'][:, 0]) == side) & shell
@@ -233,7 +238,7 @@ brow = by_name['face']
 pick = (brow['position'][:, 1] > 1.13) & (brow['position'][:, 1] < 1.16)
 q = brow['position'][pick]
 arch = np.polyval(np.polyfit(abs(q[:, 0]), q[:, 1], 2), abs(q[:, 0]))
-brow['position'][pick] = np.stack([q[:, 0], arch + (q[:, 1] - arch) * 0.6 + 0.004, q[:, 2]], 1)
+brow['position'][pick] = np.stack([q[:, 0], arch + (q[:, 1] - arch) * 0.6 + 0.008, q[:, 2]], 1)
 brow['uv'][pick] = [0.01, 0.42]
 
 # 口は、閉じたほほえみを標準の形にする。口を動かす表情は、その分を差し引いて元の形に合わせる
@@ -251,14 +256,14 @@ def axis(y, *bones):
     return np.stack([np.interp(y, points[:, 1], points[:, k]) for k in (0, 2)], 1)
 
 
-for name, width in (('tights', 0.74), ('boots', 0.76)):
+# 高さごとの太さ。タイツは靴に隠れる所をさらに細くし、靴は履き口だけ広げる。腰は元の太さに戻す
+for name, *width in (('tights', [0.22, 0.28, 0.52, 0.64], [0.5, 0.74, 0.74, 1]), ('boots', [0.12, 0.2, 0.28], [0.64, 0.66, 0.8])):
     p = by_name[name]['position']
     for side in ('Left', 'Right'):
         half = np.sign(p[:, 0]) == np.sign(position[index[side + 'UpperLeg']][0])
         y = p[half, 1]
         center = axis(y, *(side + b for b in ('UpperLeg', 'LowerLeg', 'Foot')))
-        # 靴は足首より下で元の大きさに近づけ、腰は元の太さに戻す
-        scale = np.interp(y, [0.05, 0.14, 0.52, 0.64], [0.88, width, width, 1])[:, None]
+        scale = np.interp(y, *width)[:, None]
         p[half] = np.insert(center + (p[half][:, [0, 2]] - center) * scale, 1, y, axis=1)
 waist = by_name['skirt']['position'][:, 1].max()
 for name in ('shirt', 'jacket', 'tie'):
@@ -375,6 +380,29 @@ shoulder = ((x > 0.125) & (x < 0.215)) | (x > 0.405) | (y < 0.69)
 border = ((x >= 0.215) & (x < 0.23)) | ((x > 0.392) & (x <= 0.405)) | ((y >= 0.69) & (y < 0.7) & (x < 0.2))
 jacket[..., :3] = np.where(shoulder[..., None], np.array(BLUE) * shade, jacket[..., :3])
 jacket[..., :3] = np.where(border[..., None], np.array(SKY) * shade, jacket[..., :3])
+
+
+# 両袖の外側の文字。腕を下ろしたときに、横から見て正しく読める向きにする
+def label(*lines, width=1200, height=800):
+    sheet = Image.new('L', (width, height))
+    d = ImageDraw.Draw(sheet)
+    for i, line in enumerate(lines):
+        font = ImageFont.load_default(height * 0.44)
+        d.text((width / 2, height * (i + 0.5) / len(lines)), line, 255, font, 'mm', stroke_width=10)
+    # テクスチャの細かさに合わせて縮め、縁を滑らかにする
+    sheet = sheet.crop(sheet.getbbox())
+    return np.asarray(sheet.resize((150, 150 * sheet.height // sheet.width), Image.LANCZOS)) / 255
+
+
+text = label('OSU', 'Denken')
+size = np.array([0.13, 0.13 * text.shape[0] / text.shape[1]])
+outside = bake(by_name['jacket'], by_name['jacket']['normal'])[..., 1] > 0.1
+column = 0.5 - np.sign(place[..., 0]) * (place[..., 2] - 0.097) / size[0]
+row = 0.5 + (x - 0.312) / size[1]
+inside = outside & (x > 0.2) & (column > 0) & (column < 1) & (row > 0) & (row < 1)
+ink = np.zeros((N, N))
+ink[inside] = text[(row[inside] * text.shape[0]).astype(int), (column[inside] * text.shape[1]).astype(int)]
+blend(jacket, COBALT, ink)
 images['jacket'] = jacket
 
 dark_cloth = [(60, (22, 30, 66)), (90, (32, 46, 98)), (115, (42, 60, 122)), (170, SKY), (255, SKY)]
@@ -447,12 +475,12 @@ for k, (cx, cy, angle) in enumerate([(0.088, 1.205, 0.16), (-0.088, 1.222, -0.3)
     u, v = squircle(np.cos(a)), squircle(np.sin(a))
     center = np.array([cx, cy, z - 0.004])
     start = sum(len(p) for p in clip['position'])
-    rings = [(0.0, 0.0015), (0.93, 0.001), (1.0, -0.002), (1.0, -0.016)]
+    rings = [(0.0, 0.0015), (0.93, 0.001), (1.0, -0.002), (1.0, -0.009)]
     pts, uvs, nor = [], [], []
     for scale, lift in rings:
-        r = 0.0235 * scale
+        r = 0.028 * scale
         pts.append(center + np.outer(u * r, right) + np.outer(v * r, over) + normal * lift)
-        edge = min(scale, 0.995) if lift > -0.01 else 0.998
+        edge = min(scale, 0.995) if lift > -0.005 else 0.998
         uvs.append(np.stack([(0.5 - u * edge / 2 + k) / 2, 0.5 - v * edge / 2], 1))
         outward = np.outer(u, right) + np.outer(v, over)
         mixed = normal + outward * (0 if scale < 0.95 else 0.8)
@@ -629,9 +657,13 @@ def collider(bone, *spheres):
 colliders = [
     collider('Head', (0, 0.12, 0.02, 0.11)),
     collider('Chest', (0, 0.04, 0, 0.08), (0, -0.06, 0, 0.09)),
-    collider('LeftUpperLeg', (0, -0.04, 0, 0.07), (0, -0.14, 0.01, 0.065)),
-    collider('RightUpperLeg', (0, -0.04, 0, 0.07), (0, -0.14, 0.01, 0.065)),
+    collider('LeftUpperLeg', *((x, -y, 0, 0.075) for x in (0, 0.05) for y in (0.02, 0.07, 0.12, 0.17, 0.22))),
+    collider('RightUpperLeg', *((-x, -y, 0, 0.075) for x in (0, 0.05) for y in (0.02, 0.07, 0.12, 0.17, 0.22))),
+    collider('Hips', (0, 0.02, 0.01, 0.1)),
+    collider('LeftUpperArm', (0, 0, 0, 0.045)),
+    collider('RightUpperArm', (0, 0, 0, 0.045)),
 ]
+LONG = r'Hair (Back|Back Inner|Back\.[LR]|Back Inner\.[LR]|Side\.[LR]|Outer\.[LR]) 1'
 
 
 def springs(pattern, stiffness, drag, gravity, radius, groups):
@@ -683,8 +715,10 @@ vrm = {
     },
     'secondaryAnimation': {
         'boneGroups': [
-            springs(r'Hair .* 1|Hair Ahoge', 1.1, 0.45, 0.08, 0.015, [0, 1]),
-            springs(r'Skirt \d\d', 1.6, 0.5, 0.05, 0.02, [2, 3]),
+            # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は控えめに揺らす
+            springs(LONG, 0.6, 0.12, 0.4, 0.015, [0, 1, 4, 5, 6]),
+            springs(rf'(?!{LONG})Hair .* 1', 2.6, 0.2, 0.05, 0.015, [0]),
+            springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3]),
             springs(r'Tie Tip', 1.2, 0.5, 0.1, 0.01, [1]),
         ],
         'colliderGroups': colliders,
