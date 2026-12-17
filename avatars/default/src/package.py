@@ -27,8 +27,8 @@ SAMPLE_COLORS = {
 VARIANTS = {
     'kernel': {'title': 'Kernel', 'base': 'kernel'},
     'shell': {'title': 'Shell', 'base': 'shell'},
-    'pixel': {'title': 'Pixel', 'base': 'kernel', 'plain': True, 'colors': SAMPLE_COLORS},
-    'voxel': {'title': 'Voxel', 'base': 'shell', 'plain': True, 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
+    'pixel': {'title': 'Tsumugi', 'base': 'kernel', 'plain': True, 'colors': SAMPLE_COLORS},
+    'voxel': {'title': 'Nagi', 'base': 'shell', 'plain': True, 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
 }
 parser = argparse.ArgumentParser()
 parser.add_argument('names', nargs='*', metavar='name', help=' / '.join(VARIANTS))
@@ -605,6 +605,19 @@ lens['weights'] = np.tile(brow['weights'][iris][:1], (len(lens['position']), 1))
 lens['strand'] = np.zeros(len(lens['position']), bool)
 parts.append(lens)
 by_name['lens'] = lens
+
+# 視線を動かす骨。瞳・瞳孔・レンズを、瞳の面の奥に置いた軸で回し、面に沿ってすべらせる
+EYE_PIVOT = 0.15  # 瞳の面から軸までの距離（m）。遠いほど、瞳が傾かずに平行に動く
+behind = np.array([-plane[0], -plane[1], 1]) / np.hypot(1, np.hypot(*plane[:2]))
+middle = np.array([*EYE_CENTER, plane[0] * EYE_CENTER[0] + plane[1] * EYE_CENTER[1] + plane[2]])
+for side, label in ((-1, 'LeftEye'), (1, 'RightEye')):
+    index[label] = len(names)
+    names.append(label)
+    up.append(index['Head'])
+    position = np.vstack([position, (middle + behind * EYE_PIVOT) * [side, 1, 1]])
+    for part, moved in ((brow, iris | pupil), (lens, np.ones(len(lens['position']), bool))):
+        pick = moved & (np.sign(part['position'][:, 0]) == side)
+        part['joints'][pick], part['weights'][pick] = [index[label], 0, 0, 0], [1, 0, 0, 0]
 
 # 選べる目の形。丸めを基準にし、ほかの形へはモーフ eyes_* で切り替える（細い目を基準にすると、丸めの目が閉じきらない）
 EYES = {'sharp': sharpen, 'narrower': lambda q: sharpen(q, 1, name == 'face')}
@@ -1744,7 +1757,7 @@ out_nodes = joints + [{'name': m['name'], 'mesh': i, 'skin': 0} for i, m in enum
 # ---- VRM ----
 human = {'hips': 'Hips', 'spine': 'Spine', 'chest': 'Chest', 'neck': 'Neck', 'head': 'Head'}
 for side in ('Left', 'Right'):
-    for bone in ('Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes'):
+    for bone in ('Eye', 'Shoulder', 'UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes'):
         human[side.lower() + bone] = side + bone
     for finger in ('Thumb', 'Index', 'Middle', 'Ring', 'Little'):
         for link in ('Proximal', 'Intermediate', 'Distal'):
@@ -1814,7 +1827,7 @@ vrm = {
         ],
         'lookAtTypeName': 'Bone',
         **{
-            'lookAt' + d: {'curve': [0, 0, 0, 1, 1, 1, 1, 0], 'xRange': 90, 'yRange': 10}
+            'lookAt' + d: {'curve': [0, 0, 0, 1, 1, 1, 1, 0], 'xRange': 90, 'yRange': 14}
             for d in ('HorizontalInner', 'HorizontalOuter', 'VerticalDown', 'VerticalUp')
         },
     },
