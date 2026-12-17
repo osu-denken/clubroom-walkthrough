@@ -50,6 +50,7 @@ export function addBox(w, h, d, colorOrMat, x, y, z, parent) {
     mat = boxMatCache.get(colorOrMat);
     if (!mat) {
       mat = new THREE.MeshLambertMaterial({ color: colorOrMat });
+      mat.userData.bakeColor = true;
       boxMatCache.set(colorOrMat, mat);
     }
   }

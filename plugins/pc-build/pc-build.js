@@ -1,6 +1,7 @@
 // PC の組み立て台。床に置いたケースへ、マットの上のパーツを1つずつ取り付ける。
 // 座標は組み立て台のローカル座標（m）。+Z がケースの開いた側面、-X がケースの背面、+Y が上
 import * as THREE from 'three';
+import { freezeStatic, mergeStaticMeshes } from 'metaroom/static-batch.js';
 
 const DEG = Math.PI / 180;
 const ease = (k) => THREE.MathUtils.smootherstep(k, 0, 1);
@@ -16,6 +17,7 @@ function mat(color, emissive = null) {
   if (!matCache.has(key)) {
     const m = new THREE.MeshLambertMaterial({ color });
     if (emissive) m.emissive.set(emissive);
+    else m.userData.bakeColor = true;
     matCache.set(key, m);
   }
   return matCache.get(key);
@@ -456,6 +458,26 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
     pos: new THREE.Vector3(-0.13, 0.065, 0.0),
     quat: new THREE.Quaternion()
   });
+
+  // 動かない部品を、動く部品ごとにまとめて描画の回数を減らす
+  for (const object of [
+    group,
+    ...Object.values(parts).map((p) => p.object),
+    ...fans.map((f) => f.rotor),
+    ...latches.flat(),
+    ...boardScrews,
+    ...coolerScrews,
+    ssdScrew,
+    gpuScrew,
+    gpuSlotCovers,
+    powerButton,
+    lever,
+    hddLatch,
+    driver
+  ])
+    object.userData.moving = true;
+  freezeStatic([group]);
+  mergeStaticMeshes([group], new Set());
 
   // ==========================================
   // 手順
