@@ -8,6 +8,8 @@
 <img width="1498" height="800" alt="image" src="https://github.com/user-attachments/assets/207f67c8-cbbf-469b-9b8b-87b6517b2450" />
 
 
+開発方針・調査・現在地は [開発資料](docs/README.md) を参照。
+
 ## ローカルでの起動
 
 歩行・アバター・マルチプレイなどの汎用部分は [metaroom](https://github.com/kmmz532/metaroom) とその部品（[metaroom-avatar](https://github.com/kmmz532/metaroom-avatar)・[metaroom-p2p](https://github.com/kmmz532/metaroom-p2p)）を利用する。これらは `npm install` で GitHub から取得する。隣のフォルダー（`../metaroom` など）にリポジトリを置いた場合は、開発サーバーがそちらを直接読み込む。ビルドにはViteを使用する。
@@ -137,7 +139,7 @@ npm run preview  # ビルドした dist/ を配信する
 | `plugins/` | 部室の機能（プレイヤー・ドア・照明・扇風機・冷蔵庫・家具とその持ち運び・モニター・調べる・拾う・所持品・PCの組み立て・ホワイトボード・チャット・実績）と、マルチプレイ（`online/`）・デバッグ表示（`debug/`・`avatar-debug/`）。モニター内に表示するサイトが読み込むスクリプトは `monitor/fullscreen.js` に置き、公開URLはルートの `monitor-fullscreen.js` のままとする（`vite.config.js` の `STATIC_FILES`）。各機能の条件（扉を通る間は座らないなど）は、その機能のプラグインがフックで渡す |
 | `avatars/` | 標準アバター。直下に置いたVRMは、アバターの選択に自動で表示される。編集方法は [avatars/README.md](avatars/README.md) を参照 |
 | `config/` | プラグインの設定の上書き（`<プラグインの ID>.json`。効果音の音量は `audio.json`） |
-| `sw.js` | Service Worker。スコープをサイト全体にするため、ルートに置く |
+| 公開時の `sw.js` | 共通ライブラリのService WorkerをViteでサイトのルートへ出力する |
 
 ## コードの整形
 
@@ -160,7 +162,7 @@ npm run lint          # 未使用のインポート・変数を検出する
 ホーム画面やデスクトップにアプリとしてインストールできる。一度オンラインで開くと、以後はオフラインでも起動する（モニター内のサイトの表示には通信が必要）。
 
 - `manifest.webmanifest`: アプリ名・アイコンなどの定義。
-- `sw.js`: オフライン用の保存処理。部室のファイルは通信を優先するため、更新時にキャッシュの番号を変更する必要はない。
+- 公開時の `sw.js`: 共通ライブラリのService WorkerをViteで配信する。現行は部室のファイルを通信優先で保存する方式。新旧ビルドの混在や完全なオフライン動作は別途検証する。
 
 Service Workerは、HTTPSまたは `localhost` で開いた場合に動作する。
 
