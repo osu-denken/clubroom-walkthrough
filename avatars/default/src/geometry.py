@@ -76,7 +76,7 @@ EXPRESSIONS = {
     'angry': {'eye_anger': 1, 'mouth_^': 1, 'eyebrow_anger': 1},
     'sorrow': {'eye_halfclose': 0.5, 'mouth_^': 0.7, 'eyebrow_sad': 1},
     # アプリの「ジト目」は、VRM の fun（relaxed）を使用する
-    'fun': {'eye_jito': 1, 'eye_halfclose': 0.5, 'eyebrow_down': 0.4},
+    'fun': {'eye_jito': 0.8, 'eyebrow_down': 0.4},
     # package.py が標準の口の形に使う
     'smile': {'mouth_smile': 1},
 }
