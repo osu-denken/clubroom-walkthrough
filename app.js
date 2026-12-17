@@ -12,12 +12,13 @@ import { registerPwa } from 'metaroom/pwa/register.js';
 import achievements from 'metaroom/plugins/achievements';
 import audio from 'metaroom/plugins/audio';
 import chat, { lang as chatLang } from 'metaroom/plugins/chat';
-import assets from 'virtual:metaroom-assets';
+import assets, { shaders } from 'virtual:metaroom-assets';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
 export const app = createMetaroom({
   title: '電研部室',
   assets,
+  shaders,
   help: template('help-content'),
   // ポインターロック中（視点の操作中）は上部のバーを出さない
   autoHide: () => !document.pointerLockElement,
