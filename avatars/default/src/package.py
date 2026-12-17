@@ -202,13 +202,21 @@ sink = ease(hair['position'][:, 1], 1.235, 1.27) * hair['strand'] * np.where(mid
 hair['position'] = crown + (hair['position'] - crown) * (1 - sink[:, None])
 
 p = hair['position']
-# 横の跳ねは、顔のすぐ横の前髪から、目の高さで斜め下へ大きく伸ばす。元の房は、跳ねを抑えて横のすき間を埋める
+# 横の跳ねは、顔のすぐ横の前髪から、目の高さで斜め下へ大きく伸ばす。
 flick = p[fan]
 wing = ease(abs(flick[:, 0]), 0.15, 0.23)
 flick[:, 1] += (1 - ease(flick[:, 1], 1.1, 1.25)) * 0.09 - wing * 0.075
 flick[:, 0] += np.sign(flick[:, 0]) * wing * 0.05
 flick[:, 2] -= np.interp(flick[:, 1], [1.06, 1.15, 1.25], [0.14, 0.085, 0])
-p[fan, 0] = np.clip(p[fan, 0], -0.18, 0.18)
+# もみあげの横で、跳ねる房を外側かつ手前に通す。頭頂の付け根と毛先の幅は保つ。
+crossing = ease(abs(flick[:, 0]), 0.08, 0.17) * (1 - ease(flick[:, 1], 1.16, 1.24))
+flick[:, 0] += np.sign(flick[:, 0]) * 0.018 * crossing * (1 - ease(abs(flick[:, 0]), 0.18, 0.235))
+flick[:, 2] -= 0.018 * crossing
+# 元の房はもみあげの後ろに回し、横のすき間を埋める。
+side_fill = p[fan]
+side_fill[:, 0] = np.clip(side_fill[:, 0], -0.18, 0.18)
+side_fill[:, 2] += 0.031 * ease(abs(side_fill[:, 0]), 0.08, 0.17) * (1 - ease(side_fill[:, 1], 1.13, 1.23))
+p[fan] = side_fill
 
 
 # 横髪は、まっすぐ下ろす（揺れる骨も同じ位置へ動かす）
@@ -1501,7 +1509,7 @@ colliders = [
     collider('LeftUpperArm', (0, 0, 0, 0.045)),
     collider('RightUpperArm', (0, 0, 0, 0.045)),
     # 顔。前髪が顔に埋まらないようにする（z は手前が正）
-    collider('Head', (0, 0.08, 0.055, 0.105), (0, 0.14, 0.055, 0.105), (0.07, 0.12, 0.06, 0.085), (-0.07, 0.12, 0.06, 0.085)),
+    collider('Head', (0, 0.08, 0.071, 0.105), (0, 0.14, 0.071, 0.105), (0.07, 0.12, 0.076, 0.085), (-0.07, 0.12, 0.076, 0.085)),
 ]
 # シャツの表面。歩いたときに、ネクタイが服の中へ入らないようにする
 levels = np.linspace(tie_low, 0.93, 7)
