@@ -455,7 +455,8 @@ for name in ('head', 'face', 'detail'):
     for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun'):
         part['morphs'][k] = part['morphs'][k] - smile
 
-# 目を少し細く、つり目ぎみにする（細め）。flat を1にすると、下まぶたも平たくする（眠め）。表情も同じ変形を通す
+# 目を少し細く、つり目ぎみにする（細め）。flat を1にすると、下まぶたも平たくする（より細め）。表情も同じ変形を通す
+EYE_DROP = 0.009  # より細めの目を下げる量（m）
 LOWER_LID, LID_DEPTH, LID_SLOPE = 1.064, 0.019, 0.2  # 下まぶたを上げ始める高さ、目の下端までの深さの目安（小さいほど細い）、目尻側を下げる傾き
 def sharpen(q, flat=0):
     q = q.copy()
@@ -468,11 +469,14 @@ def sharpen(q, flat=0):
     lift = depth - limit * np.tanh(depth / limit)
     side = ease(x, 0.012, 0.035) * (1 - ease(x, 0.1, 0.135)) * (q[:, 2] < -0.02)
     q[:, 1] += flat * side * np.minimum(lift, 0.02) * (1 - ease(depth, 0.032, 0.062))
+    # まつ毛や瞳ごと、目を下げる（眉は動かさない）
+    around = ease(x, 0.012, 0.035) * (1 - ease(x, 0.125, 0.155)) * ease(y, 0.995, 1.03) * (1 - ease(y, 1.115, 1.142))
+    q[:, 1] -= flat * EYE_DROP * around * (1 - ease(q[:, 2], 0.005, 0.04))
     return q
 
 
 # 選べる目の形。標準の形を基準にし、ほかの形へはモーフ eyes_* で切り替える
-EYES = {'round': lambda q: q, 'sharp': sharpen, 'sleepy': lambda q: sharpen(q, 1)}
+EYES = {'round': lambda q: q, 'sharp': sharpen, 'narrower': lambda q: sharpen(q, 1)}
 EYE = 'sharp' if SHELL else 'round'
 for name in ('head', 'face', 'detail'):
     part = by_name[name]
@@ -483,9 +487,9 @@ for name in ('head', 'face', 'detail'):
         if k != EYE:
             part['morphs'][f'eyes_{k}'] = (EYES[k](base) - part['position']).astype('<f4')
     if name == 'face':
-        # 眠めの目を閉じたときに、上げた下まぶたの肌が、まつ毛に被らないようにする
+        # より細めの目を閉じたときに、上げた下まぶたの肌が、まつ毛に被らないようにする
         lash = part['uv'][:, 1] < 0.27
-        part['morphs']['eyes_sleepy'][lash, 2] -= 0.005 + 0.005 * (1 - ease(abs(base[lash, 0]), 0.045, 0.065))
+        part['morphs']['eyes_narrower'][lash, 2] -= 0.005 + 0.005 * (1 - ease(abs(base[lash, 0]), 0.045, 0.065))
 
 # ---- 体型。足を細く、胸を小さくする ----
 def axis(y, *bones):
