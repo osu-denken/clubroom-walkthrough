@@ -26,10 +26,10 @@ python avatars/default/src/package.py
 python avatars/default/src/package.py shell
 ```
 
-`pixel` と `voxel` は、metaroomのサンプルに置く色違いのアバターである。ネクタイ・髪飾り・袖の文字を除いている。配色は `package.py` の `VARIANTS` で変更する。metaroomのサンプルのアバターは、次のコマンドで作り直す。`--surprised` は、サンプルだけで使用する表情「驚き」を加える。
+`pixel` と `voxel` は、metaroomのサンプルに置く色違いのアバターである。ネクタイ・髪飾り・袖の文字を除いている。配色は `package.py` の `VARIANTS` で変更する。metaroomのサンプルのアバターは、次のコマンドで作り直す。
 
 ```sh
-python avatars/default/src/package.py kernel shell pixel voxel --surprised --output ../metaroom/sample/avatars
+python avatars/default/src/package.py kernel shell pixel voxel --output ../metaroom/sample/avatars
 ```
 
 | 変更する内容 | 方法 |
