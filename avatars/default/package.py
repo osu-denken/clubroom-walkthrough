@@ -250,12 +250,17 @@ if SHELL:
         if len(ring) and p[pick, 1].min() < 1.1:
             p[pick] = crop(p[pick], ring.mean(0), 1.14, 1.06)
         hair['joints'][pick], hair['weights'][pick] = [index['Head'], 0, 0, 0], [1, 0, 0, 0]
-    # 横髪は、あごの高さまで短くする
+    # もみあげ（顔の横に垂れる髪）は、頬の高さまで短くし、細くして量を減らす
+    SIDEBURN_LENGTH, SIDEBURN_WIDTH = 0.5, 0.55
     side = strand('Hair Side.') & ~fan & ~middle & ~fringe
     swing = [i for i, n in enumerate(names) if n.startswith('Hair Side.')]
     for points, rows in ((p, side), (position, swing)):
         y = points[rows, 1]
-        points[rows, 1] = np.where(y < 1.12, 1.12 + (y - 1.12) * 0.85, y)
+        thin = 1 - (1 - SIDEBURN_WIDTH) * (1 - ease(y, 1.08, 1.2))
+        x = points[rows, 0]
+        points[rows, 0] = np.sign(x) * (0.146 + (abs(x) - 0.146) * thin)
+        points[rows, 2] = -0.055 + (points[rows, 2] + 0.055) * thin
+        points[rows, 1] = np.where(y < 1.12, 1.12 + (y - 1.12) * SIDEBURN_LENGTH, y)
     # 揺れる骨は、表面に沿って下ろす
     for chain in {n.rsplit(' ', 1)[0] for n in names if n.startswith(('Hair Back', 'Hair Outer', 'Hair Side Rear'))}:
         swing = [i for i, n in enumerate(names) if n.rsplit(' ', 1)[0] == chain]
