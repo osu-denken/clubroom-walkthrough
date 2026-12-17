@@ -263,6 +263,9 @@ try{
       while (performance.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 30)); }
       return false;
     };
+    // 隠すパーツは毎回変わる。先に付けられるパーツがない組み合わせもあるため、すべて持っていることにする
+    const collect = host.plugins.get('collect'), { hasPcPart } = collect;
+    collect.hasPcPart = () => true;
     player.group.position.set(.7, 0, -.5);
     const before = build.partIds.filter(build.isInstalled).length;
     host.registries.of('interactable').get('pc').action().run();
@@ -274,6 +277,7 @@ try{
     const finished = await until(() => build.phase() === 'none' && !build.busy());
     const added = build.partIds.filter(build.isInstalled).length - before;
     build.reset();
+    collect.hasPcPart = hasPcPart;
     return { opened, working, doorsBlocked, finished, added, doorsFree: hooks.check('doors:use') };
   });
   assert.deepEqual(buildResult, { opened: true, working: true, doorsBlocked: true, finished: true, added: 1, doorsFree: true });
