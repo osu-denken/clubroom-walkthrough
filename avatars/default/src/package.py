@@ -9,6 +9,8 @@ import re
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +22,9 @@ targets = [a for a in sys.argv[1:] if a not in OPTIONS] or ['kernel', 'shell']
 if unknown := set(targets) - {'kernel', 'shell'} | OPTIONS - {'--export'}:
     sys.exit(f'unknown: {" ".join(sorted(unknown))}')
 if len(targets) > 1:
-    for name in targets:
-        subprocess.run([sys.executable, __file__, name, *OPTIONS], check=True)
-    sys.exit()
+    # 同時に作る
+    running = [subprocess.Popen([sys.executable, __file__, name, *OPTIONS]) for name in targets]
+    sys.exit(max([abs(p.wait()) for p in running]))
 TARGET = targets[0]
 SHELL = TARGET == 'shell'
 source, textures, output = HERE / 'geometry.glb', HERE / 'Texture', HERE.parents[1] / f'{TARGET}.vrm'
@@ -124,10 +126,11 @@ def pieces(part):
     _, weld = np.unique(part['position'].round(5), axis=0, return_inverse=True)
     weld = weld.ravel()
     piece = np.arange(weld.max() + 1)
+    triangles = weld[part['indices']].reshape(-1, 3)
     while True:
         lowest = piece.copy()
-        for t in weld[part['indices']].reshape(-1, 3):
-            lowest[t] = lowest[t].min()
+        np.minimum.at(lowest, triangles, piece[triangles].min(1, keepdims=True))
+        lowest = lowest[lowest]
         if (lowest == piece).all():
             return piece[weld]
         piece = lowest
@@ -617,8 +620,18 @@ N = 1024
 grid_y, grid_x = np.mgrid[0:N, 0:N] / N
 
 
+def read_image(path):
+    return np.asarray(Image.open(path).convert('RGBA').resize((N, N), Image.LANCZOS))
+
+
+# 元の画像は大きいため、まとめて並列に読み込む
+paths = list(textures.glob('*.png'))
+with ThreadPoolExecutor() as pool:
+    originals = dict(zip([path.stem for path in paths], pool.map(read_image, paths)))
+
+
 def load(name):
-    return np.asarray(Image.open(Path(textures) / f'{name}.png').convert('RGBA').resize((N, N), Image.LANCZOS)).astype(float)
+    return originals[name].astype(float)
 
 
 def lum(a):
@@ -635,23 +648,41 @@ def ramp(a, stops, where=None):
     return out
 
 
-# 頂点ごとの値をテクスチャ上に描く（立体の位置に合わせて塗るため）
-def bake(part, values):
-    out = np.full((N, N, values.shape[1]), np.nan)
-    uv = part['uv'] * N
-    for t in part['indices'].reshape(-1, 3):
-        (ax, ay), (bx, by), (cx, cy) = uv[t]
-        d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-        if abs(d) < 1e-9:
+# 面ごとに、テクスチャ上の画素・頂点の番号・重みを求める
+@cache
+def rasterize(name):
+    part, found = by_name[name], []
+    faces = part['indices'].reshape(-1, 3)
+    a, b, c = (part['uv'][faces] * N).transpose(1, 0, 2)
+    d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    low = np.maximum(np.minimum(np.minimum(a, b), c).astype(int) - 1, 0)
+    high = np.minimum(np.maximum(np.maximum(a, b), c).astype(int) + 1, N - 1)
+    size = np.maximum(high - low + 1, 0)
+    count = np.where(abs(d) < 1e-9, 0, size[:, 0] * size[:, 1])
+    # 画素をまとめて計算する。重なる画素は、後の面の値にする
+    group = np.cumsum(count) // 2_000_000
+    for g in np.unique(group):
+        k = np.flatnonzero(group == g)
+        t = np.repeat(k, count[k])
+        if not len(t):
             continue
-        x0, x1 = max(0, int(min(ax, bx, cx)) - 1), min(N - 1, int(max(ax, bx, cx)) + 1)
-        y0, y1 = max(0, int(min(ay, by, cy)) - 1), min(N - 1, int(max(ay, by, cy)) + 1)
-        gy, gx = np.mgrid[y0 : y1 + 1, x0 : x1 + 1]
-        u = ((gx - ax) * (cy - ay) - (gy - ay) * (cx - ax)) / d
-        v = ((gy - ay) * (bx - ax) - (gx - ax) * (by - ay)) / d
+        order = np.arange(len(t)) - np.repeat(np.cumsum(count[k]) - count[k], count[k])
+        x, y = low[t, 0] + order % size[t, 0], low[t, 1] + order // size[t, 0]
+        ax, ay = x - a[t, 0], y - a[t, 1]
+        u = (ax * (c[t, 1] - a[t, 1]) - ay * (c[t, 0] - a[t, 0])) / d[t]
+        v = (ay * (b[t, 0] - a[t, 0]) - ax * (b[t, 1] - a[t, 1])) / d[t]
         w = 1 - u - v
         inside = (u > -0.15) & (v > -0.15) & (w > -0.15)
-        out[gy[inside], gx[inside]] = (w[..., None] * values[t[0]] + u[..., None] * values[t[1]] + v[..., None] * values[t[2]])[inside]
+        t, weight = faces[t[inside]], np.stack([w, u, v], 1)[inside]
+        found.append((y[inside], x[inside], t, weight))
+    return [np.concatenate(v) for v in zip(*found)]
+
+
+# 頂点ごとの値をテクスチャ上に描く（立体の位置に合わせて塗るため）
+def bake(part, values):
+    y, x, t, weight = rasterize(part['name'])
+    out = np.full((N, N, values.shape[1]), np.nan)
+    out[y, x] = sum(weight[:, n, None] * values[t[:, n]] for n in range(3))
     return out
 
 
