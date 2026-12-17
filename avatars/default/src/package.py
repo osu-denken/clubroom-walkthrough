@@ -673,8 +673,8 @@ SIZE = {  # 高さ: 外側, 内側, 中心, 前, 後ろ（中心を0にした高
     0.49: (0.147, 0.014, 0.08, 0.001, 0.141),
     0.525: (0.147, 0.007, 0.074, -0.003, 0.15),
     0.545: (0.146, 0, 0.06, -0.006, 0.157),
-    0.59: (0.142, 0, 0, -0.02, 0.173),
-    0.625: (0.138, 0, 0, -0.021, 0.175),
+    0.59: (0.142, 0, 0, -0.02, 0.18),
+    0.625: (0.138, 0, 0, -0.021, 0.18),
     0.66: (0.13, 0, 0, -0.021, 0.168),
     0.7: (0.114, 0, 0, -0.02, 0.141),
 }
@@ -727,7 +727,9 @@ parts.append({'name': 'shorts', 'morphs': {}, 'position': p.astype('<f4'), 'norm
 torso = by_name['torso']
 _, weld = np.unique(torso['position'].round(5), axis=0, return_inverse=True)
 out = np.stack([np.bincount(weld.ravel(), torso['normal'][:, k]) for k in range(3)], 1)[weld.ravel()]
-torso['position'] = (torso['position'] - out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-9) * TORSO_INSET).astype('<f4')
+# 前かがみで服の腰から出ないように、くびれはさらに縮める
+inset = TORSO_INSET + 0.005 * np.exp(-(((torso['position'][:, 1:2] - 0.73) / 0.022) ** 2))
+torso['position'] = (torso['position'] - out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-9) * inset).astype('<f4')
 
 # 靴の筒を短くし、靴下を見せる
 p = by_name['boots']['position']

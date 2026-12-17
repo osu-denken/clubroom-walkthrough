@@ -14,6 +14,7 @@ import { registerPwa } from 'metaroom/pwa/register.js';
 import achievements from 'metaroom/plugins/achievements';
 import audio from 'metaroom/plugins/audio';
 import chat, { lang as chatLang } from 'metaroom/plugins/chat';
+import shaderStyles from 'metaroom/plugins/shaders';
 import assets, { shaders } from 'virtual:metaroom-assets';
 
 const template = (id) => document.getElementById(id).content.cloneNode(true);
@@ -104,6 +105,9 @@ host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector
 // ほかのプラグインも context.register('emote', id, 定義) でエモートを追加できる
 addLang(emoteLang);
 host.use(emotes({ config: pluginConfig('emotes') }));
+
+// 見た目（シェーダー）の切り替え（metaroom の shaders プラグイン）。物の素材に手を加えるため、物を置くプラグインより先に使う
+host.use(shaderStyles(pluginConfig('shaders')));
 
 // plugins/ のプラグイン。読み込む物と順番はビルド時に決まる（vite.config.js の metaroomPlugins）。
 // 設定は config/<名前>.json で渡す
