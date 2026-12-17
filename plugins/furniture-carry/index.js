@@ -120,6 +120,8 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
       hooks.guard('player:sit', (seat) => !seat || !furniture?.isSeatCarried(seat));
       // 今いるエリアに置いた家具（持ち運べる物）にも当たる
       hooks.filter('player:colliders', (list) => (furniture ? [...list, ...furniture.carriedColliders()] : list));
+      // 上面の高さ（movable の top）を持つ家具には乗れる
+      hooks.filter('player:supports', (list) => (furniture ? [...list, ...furniture.carriedColliders()] : list));
 
       const distanceTo = (target) => {
         const p = player().group.position;

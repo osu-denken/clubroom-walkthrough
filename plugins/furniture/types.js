@@ -312,7 +312,10 @@ function fridge() {
 function takeFreeContainer() {
   const g = new THREE.Group();
   const box = addBox(0.42, 0.3, 0.48, 0x16a34a, 0, 0.15, 0, g);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), new THREE.MeshBasicMaterial({ map: takeFreeTex }));
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.34, 0.22),
+    new THREE.MeshLambertMaterial({ map: takeFreeTex })
+  );
   label.rotation.y = -Math.PI / 2;
   label.position.set(-0.215, 0, 0);
   box.add(label);
@@ -389,7 +392,7 @@ export const FURNITURE_TYPES = {
   fridge: { create: fridge },
   'take-free-container': {
     create: takeFreeContainer,
-    traits: { movable: { radius: 0.32, gripHeight: 0.22, gripWidth: 0.21, lift: 0.55 } }
+    traits: { movable: { radius: 0.32, gripHeight: 0.22, gripWidth: 0.21, lift: 0.55, top: 0.3, size: [0.42, 0.48] } }
   },
   bookshelf: { create: bookshelf }
 };
