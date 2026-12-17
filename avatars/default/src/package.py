@@ -1403,6 +1403,8 @@ def floats(a):
 EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
 # 表情のカスタマイズで個別に調節する部分（metaroom-avatar の EXPRESSION_PARTS と同じ名前にする）
 EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff']
+# 上の表情を組み合わせて作る表情（重みは0〜100）。VRM 0.xの標準にない「驚き」は、VRM 1.0と同じ名前にする
+COMBINED_EXPRESSIONS = {'surprised': {'eyeWide': 100, 'browUp': 85, 'o': 65}}
 GROUPS = {
     'face': ['face', 'detail', 'clipFace', 'clipWindow'],
     'head': ['head'],
@@ -1835,6 +1837,15 @@ vrm = {
         'blendShapeGroups': [
             {'name': e, 'presetName': e if e in EXPRESSIONS else 'unknown', 'binds': [{'mesh': 0, 'index': i, 'weight': 100}], 'materialValues': [], 'isBinary': False}
             for i, e in enumerate([*EXPRESSIONS, *EXPRESSION_PARTS])
+        ] + [
+            {
+                'name': name,
+                'presetName': 'unknown',
+                'binds': [{'mesh': 0, 'index': [*EXPRESSIONS, *EXPRESSION_PARTS].index(e), 'weight': w} for e, w in mix.items()],
+                'materialValues': [],
+                'isBinary': False,
+            }
+            for name, mix in COMBINED_EXPRESSIONS.items()
         ]
     },
     'secondaryAnimation': {
