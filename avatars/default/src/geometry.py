@@ -79,6 +79,19 @@ EXPRESSIONS = {
     'fun': {'eye_jito': 0.8, 'eyebrow_down': 0.4},
     # package.py が標準の口の形に使う
     'smile': {'mouth_smile': 1},
+    # 表情のカスタマイズで、個別に調節する部分
+    'eyeSmile': {'eye_smile': 1},
+    'eyeAngry': {'eye_anger': 1},
+    'eyeJito': {'eye_jito': 0.8},
+    'eyeWide': {'eye_surprised': 1},
+    'browUp': {'eyebrow_up': 1},
+    'browDown': {'eyebrow_down': 1},
+    'browSad': {'eyebrow_sad': 1},
+    'browAngry': {'eyebrow_anger': 1},
+    'mouthSmile': {'mouth_smile': 1},
+    'mouthGrin': {'mouth_smile_open': 1},
+    'mouthFrown': {'mouth_^': 1},
+    'cheekPuff': {'mouth_cheek_puff': 1},
 }
 morphs = {name: sum(delta[k] * w for k, w in mix.items()) for name, mix in EXPRESSIONS.items()}
 # 涙・汗・ハートの目など、使わない表情の部品を取り除く

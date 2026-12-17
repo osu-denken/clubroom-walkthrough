@@ -171,6 +171,9 @@ for side in (-1, 1):
     middle_y, middle_z = np.median(q[:, 1]), np.median(q[:, 2])
     low = np.clip((middle_y - q[:, 1]) / 0.04, 0, 1) * np.clip((q[:, 2] - middle_z) / 0.02, 0, 1)
     ears['position'][half] = q - low[:, None] * [0, 0.045, 0]
+# 横幅を狭め、縦長の耳にする
+q = ears['position']
+q[:, 0] += np.sign(q[:, 0]) * (0.13 - abs(q[:, 0])) * 0.14 * np.interp(q[:, 1], [1.18, 1.28], [0, 1])
 ears['uv'] = np.stack([0.06 + 0.88 * inner, np.full(len(inner), 0.5)], 1).astype('<f4')
 
 # ---- 髪型。房ごとに形を変える ----
@@ -459,7 +462,7 @@ for name in ('head', 'face', 'detail'):
     around = (1 - ease(abs(part['position'][:, :1]), 0.03, 0.05)) * (1 - ease(part['position'][:, 1:2], 1.012, 1.03))
     smile = part['morphs']['smile'] * around * 0.45
     part['position'] += smile
-    for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun'):
+    for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'cheekPuff'):
         part['morphs'][k] = part['morphs'][k] - smile
 
 # 目を少し細く、つり目ぎみにする（細め）。flat を1にすると、下まぶたも平たくする（より細め）。表情も同じ変形を通す
@@ -500,6 +503,8 @@ pupil = np.isin(number, [k for k, v in low.items() if 1.05 < v < 1.06])
 # 瞳の面の傾きを求め、レンズの縁を沿わせる
 plane = np.linalg.lstsq(np.stack([abs(q[iris, 0]), q[iris, 1], np.ones(iris.sum())], 1), q[iris, 2], rcond=None)[0]
 q[iris | pupil, 2] += (IRIS_DEPTH * np.maximum(1 - away**2, 0))[iris | pupil]
+# 瞳の位置（|x|, y）から、テクスチャの位置を求める係数
+IRIS_UV = np.linalg.lstsq(np.stack([abs(q[iris, 0]), q[iris, 1], np.ones(iris.sum())], 1), np.stack([abs(brow['uv'][iris, 0] - 0.5), brow['uv'][iris, 1]], 1), rcond=None)[0]
 RINGS, STEPS = 8, 32
 radius = np.repeat(np.arange(RINGS + 1) / RINGS, STEPS)
 turn = np.tile(np.arange(STEPS) / STEPS * 2 * np.pi, RINGS + 1)
@@ -834,12 +839,19 @@ face[lid, :3] = (255, 236, 228)
 # 上まぶたが瞳に落とす影
 face[..., :3] *= 1 - 0.12 * ((1 - step(grid_y, 0.38, 0.54)) * iris)[..., None]
 images['face'] = face
-# レンズ。縁に近いほど濃く重ねる。瞳孔が白いため、白い光の点は描かない
+# レンズ。高さごとの瞳の色を、縁に近いほど濃く重ねる。斜めから見ると、瞳の色がふくらんで見える。
+# 瞳孔が白いため、白い光の点は描かない
 gx, gy = (np.mgrid[0:256, 0:256][::-1] + 0.5) / 128 - 1
 edge = np.hypot(gx, gy)
-images['lens'] = np.dstack([np.zeros((256, 256, 3)), 255 * (0.06 + 0.34 * step(edge, 0.25, 0.85)) * (1 - step(edge, 0.7, 0.9))])
-# レンズの陰影。上は暗く、下は明るい球面とする
-SPHERE = Image.fromarray((np.array([16, 40, 120]) + (np.array([150, 225, 255]) - [16, 40, 120]) * step(gy + 0.15 * gx, -0.45, 0.75)[..., None]).astype('uint8'))
+across, high = np.meshgrid(np.linspace(0.45, 0.7, 24) * EYE_SIZE[0], EYE_CENTER[1] - np.clip(gy[:, 0], -0.8, 0.75) * EYE_SIZE[1])
+spot = np.stack([EYE_CENTER[0] + across, high, np.ones(high.shape)], -1) @ IRIS_UV
+pixel = np.clip(np.stack([0.5 + spot[..., 0], spot[..., 1]], -1) * N, 0, N - 1).astype(int)
+tone = np.median(face[pixel[..., 1], pixel[..., 0], :3], axis=1)
+tone = np.stack([np.convolve(np.pad(tone[:, k], 12, 'edge'), np.ones(25) / 25, 'valid') for k in range(3)], 1)
+images['lens'] = np.dstack([np.repeat(tone[:, None], 256, 1), 255 * (0.04 + 0.66 * step(edge, 0.3, 0.85)) * (1 - step(edge, 0.82, 0.98))])
+paint('lens', 'eyes')
+# レンズの陰影。下側をわずかに明るくした球面とする。瞳の色を変えても合うよう、無彩色にする
+SPHERE = Image.fromarray(np.rint(np.repeat((70 * step(gy + 0.15 * gx, -0.2, 0.8))[..., None], 3, 2)).astype('uint8'))
 paint('face', 'lashes', lashes | ((grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)))
 paint('face', 'eyes', iris & (grid_x >= 0.022))
 paint('face', 'skin', lid)
@@ -1105,6 +1117,8 @@ def floats(a):
 
 # 描画回数を減らすため、同じ描き方の部品を1つの材質にまとめ、テクスチャの使っている範囲を1枚に並べる
 EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
+# 表情のカスタマイズで個別に調節する部分（metaroom-avatar の EXPRESSION_PARTS と同じ名前にする）
+EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'cheekPuff']
 GROUPS = {
     'face': ['face', 'detail', 'clipFace', 'clipWindow'],
     'head': ['head'],
@@ -1134,7 +1148,7 @@ MESHES = {
     'Clip Window': [('face', ['clipWindow'])],
     'Lens': [('lens', ['lens'])],
 }
-MORPHS = {'Face': [*EXPRESSIONS, *(f'eyes_{k}' for k in EYES)], 'Lens': [f'eyes_{k}' for k in EYES], 'Jacket': ['length'], 'Shirt': ['length']}
+MORPHS = {'Face': [*EXPRESSIONS, *EXPRESSION_PARTS, *(f'eyes_{k}' for k in EYES)], 'Lens': [f'eyes_{k}' for k in EYES], 'Jacket': ['length'], 'Shirt': ['length']}
 SMALL = {'skin': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 # 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
 for key, image in images.items():
@@ -1343,7 +1357,7 @@ def standard(zone):
     if zone == 'earInner':
         return 250, 190, 196
     k = ZONES.index(zone) + 1
-    pixels = np.concatenate([np.asarray(sheets[n])[..., :3][(m[..., 0] == k) & (m[..., 2] == 0)] for n, m in masks.items()])
+    pixels = np.concatenate([np.asarray(sheets[n])[..., :3][(m[..., 0] == k) & (m[..., 2] == 0)] for n, m in masks.items() if n != 'lens'])
     # 濃い線や影が多い部分は、目に付く明るい側の色を選ぶ
     level = 70 if zone in ('eyes', 'shoeAccent', 'clipWindow') else 50
     light = lum(pixels)
@@ -1491,8 +1505,8 @@ vrm = {
     },
     'blendShapeMaster': {
         'blendShapeGroups': [
-            {'name': e, 'presetName': e, 'binds': [{'mesh': 0, 'index': i, 'weight': 100}], 'materialValues': [], 'isBinary': False}
-            for i, e in enumerate(EXPRESSIONS)
+            {'name': e, 'presetName': e if e in EXPRESSIONS else 'unknown', 'binds': [{'mesh': 0, 'index': i, 'weight': 100}], 'materialValues': [], 'isBinary': False}
+            for i, e in enumerate([*EXPRESSIONS, *EXPRESSION_PARTS])
         ]
     },
     'secondaryAnimation': {
