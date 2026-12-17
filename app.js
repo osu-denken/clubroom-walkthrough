@@ -51,6 +51,13 @@ hooks.guard('dialog:open', () => !modal.isOpen());
 frame.toolbar.append(template('toolbar-items'));
 frame.addButton({
   area: 'toolbarEnd',
+  id: 'btn-settings',
+  icon: 'gear',
+  label: t('metaroom.settings.title'),
+  onClick: () => app.settings.open()
+});
+frame.addButton({
+  area: 'toolbarEnd',
   id: 'btn-toggle-help',
   label: '操作',
   shortcut: 'help',
