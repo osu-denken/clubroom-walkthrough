@@ -9,6 +9,7 @@ import expressionCustomize, { lang as expressionCustomizeLang } from 'metaroom/p
 import gamepad from 'metaroom/plugins/gamepad';
 import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
 import vr, { lang as vrLang } from 'metaroom/plugins/vr';
+import worldLink, { lang as worldLinkLang } from 'metaroom/plugins/world-link';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
 import achievements from 'metaroom/plugins/achievements';
@@ -130,6 +131,10 @@ addLang(expressionCustomizeLang);
 addLang(emoteCustomizeLang);
 host.use(expressionCustomize({ player: host.plugins.get('player') }));
 host.use(emoteCustomize({ player: host.plugins.get('player') }));
+
+// ほかのワールドから移ってきたときに、URL に付いた値を外す（metaroom の world-link プラグイン）
+addLang(worldLinkLang);
+host.use(worldLink({ player: host.plugins.get('player') }));
 
 // ゲームコントローラーと VR（metaroom の gamepad・vr プラグイン）。ボタンの操作・走る・VR のカメラはプラグインが扱う
 addLang(gamepadLang);
