@@ -455,10 +455,9 @@ for name in ('head', 'face', 'detail'):
     for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun'):
         part['morphs'][k] = part['morphs'][k] - smile
 
-# 目を少し細く、つり目ぎみにする。表情も同じ変形を通す
-LID_AMOUNT = 0.5  # 下まぶたを上げる強さ（0で丸い目、1で最も平たい目）
+# 目を少し細く、つり目ぎみにする（細め）。flat を1にすると、下まぶたも平たくする（眠め）。表情も同じ変形を通す
 LOWER_LID, LID_DEPTH, LID_SLOPE = 1.064, 0.019, 0.2  # 下まぶたを上げ始める高さ、目の下端までの深さの目安（小さいほど細い）、目尻側を下げる傾き
-def sharpen(q):
+def sharpen(q, flat=0):
     q = q.copy()
     x, y = abs(q[:, 0]), q[:, 1]
     w = ease(x, 0.015, 0.035) * (1 - ease(x, 0.11, 0.135)) * ease(y, 1.0, 1.03) * (1 - ease(y, 1.115, 1.14)) * (q[:, 2] < -0.02)
@@ -468,19 +467,25 @@ def sharpen(q):
     limit = LID_DEPTH + LID_SLOPE * (np.clip(x, 0.035, 0.095) - 0.066)
     lift = depth - limit * np.tanh(depth / limit)
     side = ease(x, 0.012, 0.035) * (1 - ease(x, 0.1, 0.135)) * (q[:, 2] < -0.02)
-    q[:, 1] += LID_AMOUNT * side * np.minimum(lift, 0.02) * (1 - ease(depth, 0.032, 0.062))
+    q[:, 1] += flat * side * np.minimum(lift, 0.02) * (1 - ease(depth, 0.032, 0.062))
     return q
 
 
-# 標準の目の形（シェルは細め）を基準にし、もう一方の形へはモーフ eyes で切り替える
+# 選べる目の形。標準の形を基準にし、ほかの形へはモーフ eyes_* で切り替える
+EYES = {'round': lambda q: q, 'sharp': sharpen, 'sleepy': lambda q: sharpen(q, 1)}
+EYE = 'sharp' if SHELL else 'round'
 for name in ('head', 'face', 'detail'):
     part = by_name[name]
-    base = part['position']
-    moved = sharpen(base)
-    if SHELL:
-        part['morphs'] = {k: (sharpen(base + d) - moved).astype('<f4') for k, d in part['morphs'].items()}
-        part['position'] = moved
-    part['morphs']['eyes'] = ((base - moved) if SHELL else (moved - base)).astype('<f4')
+    base, shape = part['position'], EYES[EYE]
+    part['position'] = shape(base)
+    part['morphs'] = {k: (shape(base + d) - part['position']).astype('<f4') for k, d in part['morphs'].items()}
+    for k in EYES:
+        if k != EYE:
+            part['morphs'][f'eyes_{k}'] = (EYES[k](base) - part['position']).astype('<f4')
+    if name == 'face':
+        # 眠めの目を閉じたときに、上げた下まぶたの肌が、まつ毛に被らないようにする
+        lash = part['uv'][:, 1] < 0.27
+        part['morphs']['eyes_sleepy'][lash, 2] -= 0.005 + 0.005 * (1 - ease(abs(base[lash, 0]), 0.045, 0.065))
 
 # ---- 体型。足を細く、胸を小さくする ----
 def axis(y, *bones):
@@ -1059,7 +1064,7 @@ MESHES = {
     'Clip Face': [('face', ['clipFace'])],
     'Clip Window': [('face', ['clipWindow'])],
 }
-MORPHS = {'Face': [*EXPRESSIONS, 'eyes'], 'Jacket': ['length'], 'Shirt': ['length']}
+MORPHS = {'Face': [*EXPRESSIONS, *(f'eyes_{k}' for k in EYES if k != EYE)], 'Jacket': ['length'], 'Shirt': ['length']}
 SMALL = {'skin': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 # 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
 for key, image in images.items():
@@ -1297,8 +1302,8 @@ customize = {
         },
         {
             'id': 'eyes',
-            'value': 'sharp' if SHELL else 'round',
-            'options': [{'id': 'round', 'morphs': {'eyes': own(False)}}, {'id': 'sharp', 'morphs': {'eyes': own(True)}}],
+            'value': EYE,
+            'options': [{'id': k, 'morphs': {f'eyes_{m}': int(m == k) for m in EYES if m != EYE}} for k in EYES],
         },
     ],
     # 上着と靴を着けている間は、突き抜けないように下の腕と足先（covers）を隠す
