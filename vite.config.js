@@ -49,6 +49,8 @@ function packageAddons() {
 const { metaroomAssets } = await import(pathToFileURL(metaroomFile('vite/assets.js')).href);
 // avatars/ の VRM の一覧（virtual:metaroom-avatars）
 const { metaroomAvatars } = await import(pathToFileURL(metaroomFile('vite/avatars.js')).href);
+// three.js を別のファイルに分ける
+const { libraryChunks } = await import(pathToFileURL(metaroomFile('vite/chunks.js')).href);
 // plugins/ のプラグインの一覧と読み込む順（virtual:metaroom-plugins）
 const { metaroomPlugins } = await import(pathToFileURL(metaroomFile('vite/plugins.js')).href);
 
@@ -71,7 +73,12 @@ export default defineConfig({
     ],
     exclude: Object.keys(LOCAL_PACKAGES)
   },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    // three.js だけで 500 kB を超える
+    chunkSizeWarningLimit: 900,
+    rollupOptions: { output: { manualChunks: libraryChunks } }
+  },
   plugins: [
     // Service Worker（sw.js）は metaroom のものを使用する
     servePwaWorker(metaroomFile('pwa/sw.js')),
