@@ -951,17 +951,8 @@ white = (abs(abs(grid_x - 0.5) - 0.38) < 0.15) & (abs(grid_y - 0.545) < 0.16) & 
 paint('head', 'skin', (images['head'][..., 0] - images['head'][..., 2] > 4) & (lum(images['head']) > 140) & ~white)  # 白目は含めない
 paint('skin', 'skin')
 zones['arms'] = zones['skin']
-# 胴体。首元を丸く開けた肌着を着せる
-place = bake(by_name['torso'], by_name['torso']['position'])
-neckline = 0.885 + 0.035 * step(abs(place[..., 0]), 0.03, 0.075)
-inner = (place[..., 1] < neckline) & (abs(place[..., 0]) < 0.118)
-# 面に覆われない画素は、縮小時に隣の色がにじまないように、近くの画素にそろえる
-spread = np.asarray(Image.fromarray(inner).convert('L').filter(ImageFilter.MaxFilter(15))) > 0
-inner |= np.isnan(place[..., 0]) & spread
-images['torso'] = images['skin'].copy()
-images['torso'][inner, :3] = NAVY
-paint('torso', 'skin')
-paint('torso', 'inner', inner)
+zones['torso'] = zones['skin']
+images['torso'] = images['skin']
 
 jacket = ramp(load('jacket'), [(150, (150, 170, 214)), (200, (206, 219, 244)), (228, (246, 249, 255)), (255, WHITE)])
 place = bake(by_name['jacket'], by_name['jacket']['position'])
@@ -1063,20 +1054,78 @@ paint('socks', 'socks')
 paint('socks', 'line', np.broadcast_to(stripe[:, None], (256, 8)))
 zones['sockFeet'] = zones['socks']
 
-# 足。高さで、肌着と素肌に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
-leg = by_name['tights']
-low, high = 0.09, 0.7
-leg['uv'] = np.stack([np.full(len(leg['position']), 0.5), (leg['position'][:, 1] - low) / (high - low)], 1).astype('<f4')
-tights = np.zeros((512, 8, 4)) + 255
-level = low + (np.arange(512) + 0.5) / 512 * (high - low)
-tights[..., :3] = (255, 245, 236)
-tights[level > 0.515, :, :3] = NAVY
-images['tights'] = images['hips'] = images['feet'] = tights
-by_name['feet']['uv'] = np.stack([np.full(len(foot['position']), 0.5), np.clip(foot['position'][:, 1] * 3, 0.1, 0.4)], 1).astype('<f4')  # 素肌
+# 足と腰の素肌
+hips = next(p for p in parts if p['name'] == 'hips')
+for p in (by_name['tights'], by_name['feet'], hips):
+    p['uv'] = np.full((len(p['position']), 2), 0.5, '<f4')
+images['tights'] = images['hips'] = images['feet'] = np.zeros((8, 8, 4)) + (255, 245, 236, 255)
 paint('tights', 'skin')
-paint('tights', 'inner', np.broadcast_to((level > 0.515)[:, None], (512, 8)))
 zones['hips'] = zones['feet'] = zones['tights']
-next(p for p in parts if p['name'] == 'hips')['uv'] = leg['uv']
+
+
+# 面を value が 0 の線で切り分け、正の側と負の側を返す（value は頂点ごとの値）
+def divide(part, value):
+    keys = ('position', 'normal', 'uv', 'weights')
+    full = np.zeros((len(value), len(names)))
+    np.add.at(full, (np.arange(len(value))[:, None], part['joints'].astype(int)), part['weights'])
+    data = {**{k: part[k] for k in keys[:3]}, 'weights': full}
+    extra, cuts = {k: [] for k in keys}, {}
+
+    def cut(a, b):
+        a, b = sorted((a, b))
+        if (a, b) not in cuts:
+            t = value[a] / (value[a] - value[b])
+            for k in keys:
+                extra[k].append(data[k][a] * (1 - t) + data[k][b] * t)
+            cuts[a, b] = len(value) + len(cuts)
+        return cuts[a, b]
+
+    sides = ([], [])
+    for face in part['indices'].reshape(-1, 3).tolist():
+        for faces, sign in zip(sides, (1, -1)):
+            loop = []
+            for a, b in zip(face, face[1:] + face[:1]):
+                if value[a] * sign >= 0:
+                    loop.append(a)
+                if value[a] * value[b] < 0:
+                    loop.append(cut(a, b))
+            for k in range(1, len(loop) - 1):
+                faces += [loop[0], loop[k], loop[k + 1]]
+    if cuts:
+        data = {k: np.concatenate([v, extra[k]]) for k, v in data.items()}
+    joint = np.argsort(-data['weights'], 1, 'stable')[:, :4]
+    weight = np.take_along_axis(data['weights'], joint, 1)
+    shared = {
+        **{k: data[k].astype('<f4') for k in keys[:3]},
+        'joints': joint.astype(np.uint8),
+        'weights': (weight / weight.sum(1, keepdims=True)).astype('<f4'),
+        'morphs': {},
+    }
+    return [{**shared, 'indices': np.array(faces, np.uint32)} for faces in sides]
+
+
+# 肌着。首元を丸く開けた上と、腰の下までの下。肌と陰の色が違うため、面を切り分けて服の材質で描く
+def neckline(q):
+    return 0.885 + 0.035 * step(abs(q[:, 0]), 0.03, 0.075) - q[:, 1]
+
+
+for part, edges in (
+    (by_name['torso'], (neckline, lambda q: 0.118 - abs(q[:, 0]))),
+    (by_name['tights'], (lambda q: q[:, 1] - 0.515,)),
+    (hips, (lambda q: q[:, 1] - 0.515,)),
+):
+    inner, bare = part, []
+    for edge in edges:
+        inner, rest = divide(inner, edge(inner['position']))
+        bare.append(rest)
+    offsets = np.cumsum([0] + [len(p['position']) for p in bare])
+    name = part['name']
+    part.update({k: np.concatenate([p[k] for p in bare]) for k in ('position', 'normal', 'uv', 'joints', 'weights')})
+    part.update(indices=np.concatenate([p['indices'] + o for p, o in zip(bare, offsets)]).astype(np.uint32), morphs={})
+    inner.update(name=f'{name}Inner', uv=np.full((len(inner['position']), 2), 0.5, '<f4'))
+    parts.append(inner)
+    images[inner['name']] = np.zeros((8, 8, 4)) + (*NAVY, 255)
+    paint(inner['name'], 'inner')
 
 pants = Image.new('RGB', (512, 512), (38, 54, 110))
 d = ImageDraw.Draw(pants)
@@ -1221,26 +1270,26 @@ GROUPS = {
     'head': ['head'],
     'hair': ['hair', 'ears'],
     'skin': ['skin', 'arms', 'tights', 'feet', 'torso', 'hips'],
-    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'shorts'],
+    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'shorts', 'torsoInner', 'tightsInner', 'hipsInner'],
     'lens': ['lens'],
 }
-# 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）
+# 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）。名前で探すため、骨と同じ名前は付けない
 MESHES = {
     'Face': [('head', ['head']), ('face', ['face', 'detail'])],
     'Hair': [('hair', ['hair'])],
     'Ears': [('hair', ['ears'])],
     'Skin': [('skin', ['skin'])],
-    'Torso': [('skin', ['torso'])],
-    'Hips': [('skin', ['hips'])],
+    'Torso': [('skin', ['torso']), ('clothes', ['torsoInner'])],
+    'Pelvis': [('skin', ['hips']), ('clothes', ['hipsInner'])],
     'Arms': [('skin', ['arms'])],
-    'Legs': [('skin', ['tights'])],
+    'Legs': [('skin', ['tights']), ('clothes', ['tightsInner'])],
     'Feet': [('skin', ['feet'])],
     'Socks': [('clothes', ['socks'])],
     'Sock Feet': [('clothes', ['sockFeet'])],
     'Jacket': [('clothes', ['jacket'])],
     'Shirt': [('clothes', ['shirt'])],
     'Shoes': [('clothes', ['boots'])],
-    'Tie': [('clothes', ['tie'])],
+    'Necktie': [('clothes', ['tie'])],
     'Skirt': [('clothes', ['skirt'])],
     'Shorts': [('clothes', ['shorts'])],
     'Clip Face': [('face', ['clipFace'])],
@@ -1252,6 +1301,7 @@ if PLAIN_STYLE:
     GROUPS = {k: [n for n in members if n not in dropped] for k, members in GROUPS.items()}
     MESHES = {k: v for k, v in MESHES.items() if not dropped & {n for _, members in v for n in members}}
     parts = [p for p in parts if p['name'] not in dropped]
+assert not set(MESHES) & set(names), 'メッシュと骨の名前が重なっている'
 MORPHS = {'Face': [*EXPRESSIONS, *EXPRESSION_PARTS, *(f'eyes_{k}' for k in EYES)], 'Lens': [f'eyes_{k}' for k in EYES], 'Jacket': ['length'], 'Shirt': ['length']}
 SMALL = {'skin': 512, 'torso': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 # 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
@@ -1521,7 +1571,7 @@ customize = {
             'value': 'shorts' if SHELL else 'skirt',
             'options': [
                 {'id': 'skirt', 'nodes': ['Skirt'], 'morphs': {'length': own(False)}},
-                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Hips'], 'morphs': {'length': own(True)}},
+                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Pelvis'], 'morphs': {'length': own(True)}},
             ],
         },
         {
@@ -1540,11 +1590,11 @@ customize = {
             ('hair', ['Hair'], None),
             ('face', ['Face', 'Lens'], None),
             ('lens', ['Lens'], None),
-            ('tie', ['Tie'], None),
+            ('tie', ['Necktie'], None),
             ('jacket', ['Jacket'], ['Arms']),
             ('shirt', ['Shirt'], None),
             ('bottom', ['Skirt', 'Shorts'], None),
-            ('skin', ['Skin', 'Torso', 'Hips', 'Arms'], None),
+            ('skin', ['Skin', 'Torso', 'Pelvis', 'Arms'], None),
             ('legs', ['Legs', 'Feet'], None),
             ('socks', ['Socks', 'Sock Feet'], None),
             ('shoes', ['Shoes'], ['Feet', 'Sock Feet']),
