@@ -1171,8 +1171,8 @@ GROUPS = {
     'face': ['face', 'detail', 'clipFace', 'clipWindow'],
     'head': ['head'],
     'hair': ['hair', 'ears'],
-    'skin': ['skin', 'arms'],
-    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'tights', 'feet', 'socks', 'sockFeet', 'hips', 'shorts'],
+    'skin': ['skin', 'arms', 'tights', 'feet'],
+    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'hips', 'shorts'],
     'lens': ['lens'],
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）
@@ -1182,8 +1182,8 @@ MESHES = {
     'Ears': [('hair', ['ears'])],
     'Skin': [('skin', ['skin'])],
     'Arms': [('skin', ['arms'])],
-    'Legs': [('clothes', ['tights'])],
-    'Feet': [('clothes', ['feet'])],
+    'Legs': [('skin', ['tights'])],
+    'Feet': [('skin', ['feet'])],
     'Socks': [('clothes', ['socks'])],
     'Sock Feet': [('clothes', ['sockFeet'])],
     'Jacket': [('clothes', ['jacket'])],
@@ -1357,7 +1357,8 @@ for n in GROUPS:
             },
             'vectorProperties': {
                 '_Color': [1, 1, 1, 1],
-                '_ShadeColor': [1, 0.86, 0.84, 1] if warm else [1, 1, 1, 1] if n in PLAIN else [0.8, 0.84, 0.96, 1],
+                # 部屋は全体を照らす光が強く、影の色は3割ほどしか効かないため、濃いめにする（髪は、房の境目の影が目立つため薄くする）
+                '_ShadeColor': [0.9, 0.65, 0.64, 1] if warm else [1, 1, 1, 1] if n in PLAIN else [0.72, 0.77, 0.92, 1] if n == 'hair' else [0.54, 0.6, 0.8, 1],
                 '_OutlineColor': [0.62, 0.42, 0.44, 1] if warm else [0.26, 0.3, 0.5, 1],
             },
             'textureProperties': {'_MainTex': k, '_ShadeTexture': k, **({'_SphereAdd': len(GROUPS)} if n in BLEND else {})},
