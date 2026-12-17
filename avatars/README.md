@@ -1,17 +1,49 @@
 # 標準アバター
 
-| フォルダー | 内容 | ライセンス |
-| --- | --- | --- |
-| `default/` | 標準アバターのカーネル（`kernel.vrm`）とシェル（`shell.vrm`）。CC0のモデル「サリオン」（かにランゲージ）を改変し、「シャペル」（lowteq）の耳を組み合わせたもの。シェルは髪型・服装・目の形が異なる。色・服装・目の形・部位の表示は、アクションメニューの「カスタマイズ」で変更できる | [CC0 1.0](default/LICENSE) |
+`avatars/` の直下に置いたVRMは、アクションメニューの「アバター」のアバター選択に自動で表示される。
 
-標準アバターは `plugins/player/index.js` で指定する。URLに `?noavatar` を付けると、標準アバターを読み込まない。
+| パス | 内容 |
+| --- | --- |
+| `kernel.vrm`・`shell.vrm` | 標準アバターのカーネルとシェル。シェルは髪型・服装・目の形が異なる |
+| `avatars.json` | 表示名（`name`）と身長（`height`。耳の先まで、単位は m）。記載した順に並び、先頭が初期のアバターとなる。記載のないVRMは、ファイル名で末尾に表示する |
+| `default/src/` | カーネルとシェルの素材と生成スクリプト |
+| `default/LICENSE` | カーネルとシェル、およびその素材のライセンス（CC0 1.0） |
 
-## 生成
+カーネルとシェルは、CC0のモデル「サリオン」（かにランゲージ）を改変し、「シャペル」（lowteq）の耳を組み合わせたものである。色・服装・目の形・部位の表示は、アクションメニューの「カスタマイズ」で変更できる。
 
-`default/` の生成には、Blender 4.3、Python（numpy・Pillow）、元のモデルのファイルを使用する。元のモデルは本リポジトリに含まない。
+URLに `?noavatar` を付けると、標準アバターを読み込まない。
+
+## アバターの追加
+
+VRMを `avatars/` に置き、必要に応じて `avatars.json` に表示名と身長を記載する。ファイル名はアバターの識別に使用するため、半角英数字とし、追加後は変更しない。公開サイトで配布されるため、再配布が許可されたモデルに限る。
+
+## カーネルとシェルの編集
+
+Python（numpy・Pillow）を使用する。次のコマンドで `kernel.vrm` と `shell.vrm` を作り直す。名前を付けると、一方だけを作る。
 
 ```sh
-blender -b --factory-startup -P avatars/default/geometry.py -- Thalion.fbx shapell_parts.fbx geometry.glb
-python avatars/default/package.py geometry.glb Texture avatars/default/kernel.vrm
-python avatars/default/package.py geometry.glb Texture avatars/default/shell.vrm --shell
+python avatars/default/src/package.py
+python avatars/default/src/package.py shell
+```
+
+| 変更する内容 | 方法 |
+| --- | --- |
+| 髪型・配色・揺れ方 | `package.py` を編集する |
+| テクスチャ | 下記の手順で画像を差し替える |
+| 元の形状 | `Thalion.fbx`・`shapell_parts.fbx` または `geometry.py` を編集し、`geometry.glb` を作り直す |
+
+### テクスチャの差し替え
+
+1. `python avatars/default/src/package.py --export` を実行する。塗り替え後の画像が `default/src/export/kernel/` と `default/src/export/shell/` に出力される。
+2. 編集する画像だけを `default/src/override/kernel/` または `default/src/override/shell/` へ、同じファイル名で保存する。
+3. `python avatars/default/src/package.py` を実行する。
+
+`default/src/Texture/` は塗り替え前の元の画像である。「カスタマイズ」の色の変更は標準の配色を基準とするため、基調の色は `package.py` で変更する。
+
+### 形状の作り直し
+
+Blender 4.3と、元のモデルのFBXを使用する。FBXは本リポジトリに含まないため、サリオンの `Thalion.fbx` とシャペルの `shapell_parts.fbx` を配布元から入手し、`default/src/` に置く。実行後に `package.py` を実行する。
+
+```sh
+blender -b --factory-startup -P avatars/default/src/geometry.py
 ```

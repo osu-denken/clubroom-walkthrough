@@ -1,19 +1,31 @@
-# geometry.py が出力した GLB に、塗り替えたテクスチャと VRM 0.x の設定を加えて、標準アバターを作る
-#   python package.py <geometry.glb> <サリオンの Texture フォルダー> <出力.vrm> [--shell]
-# 長い髪とスカートの「カーネル」を作る。--shell は、短い髪と半ズボン、細めのつり目の「シェル」を作る
+# geometry.glb と Texture/ から、標準アバター（avatars/kernel.vrm・avatars/shell.vrm）を作る
+#   python package.py [kernel] [shell] [--export]
+# 名前を省略すると両方を作る。カーネルは長い髪とスカート、シェルは短い髪と半ズボン、細めのつり目
+# --export は、塗り替えた後のテクスチャを export/<名前>/ に書き出す。
+# 編集した画像を override/<名前>/ に同じファイル名で置くと、次に作るときにその画像を使用する
 import io
 import json
 import re
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-OPTIONS = {a for a in sys.argv if a.startswith('--')}
-SHELL = '--shell' in OPTIONS
-source, textures, output = [a for a in sys.argv[1:] if a not in OPTIONS]
+HERE = Path(__file__).resolve().parent
+OPTIONS = {a for a in sys.argv[1:] if a.startswith('--')}
+targets = [a for a in sys.argv[1:] if a not in OPTIONS] or ['kernel', 'shell']
+if unknown := set(targets) - {'kernel', 'shell'} | OPTIONS - {'--export'}:
+    sys.exit(f'unknown: {" ".join(sorted(unknown))}')
+if len(targets) > 1:
+    for name in targets:
+        subprocess.run([sys.executable, __file__, name, *OPTIONS], check=True)
+    sys.exit()
+TARGET = targets[0]
+SHELL = TARGET == 'shell'
+source, textures, output = HERE / 'geometry.glb', HERE / 'Texture', HERE.parents[1] / f'{TARGET}.vrm'
 raw = Path(source).read_bytes()
 size = struct.unpack('<I', raw[12:16])[0]
 gltf = json.loads(raw[20 : 20 + size])
@@ -353,15 +365,16 @@ hair['indices'] = np.concatenate(faces).ravel()
 hair['position'] = np.concatenate(points).astype('<f4')
 for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
     hair[k] = hair[k][np.concatenate(rows)]
+# 耳の下の房の色を、隣の髪と揃える（写して作った横の跳ねは、元の色のままにする）。カーネルの色は、テクスチャを作った後に決める
+low = np.flatnonzero(fan & (p[:, 2] > 0.01) & (p[:, 1] < 1.16))
 if SHELL:
-    # 耳の下の房の色を、隣の短い後ろ髪と揃える（写して作った横の跳ねは、元の色のままにする）
-    low = np.flatnonzero(fan & (p[:, 2] > 0.01) & (p[:, 1] < 1.16))
     hair['uv'][low] = nape_uv(p[low, 1])
 if not SHELL:
     fixed = slice(len(hair['weights']) - len(nape), None)
     hair['joints'][fixed] = [index['Head'], 0, 0, 0]
     hair['weights'][fixed] = [1, 0, 0, 0]
 used, again = np.unique(hair['indices'], return_inverse=True)
+below_ear = np.flatnonzero(np.isin(used, low))
 hair['indices'] = again.ravel().astype(np.uint32)
 for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
     hair[k] = hair[k][used]
@@ -688,6 +701,8 @@ p['uv'][~p['strand']] = plain
 if SHELL:
     # 房の下に見える首元の髪
     p['uv'][~p['strand']] = nape_uv(p['position'][~p['strand'], 1])
+else:
+    p['uv'][below_ear] = plain
 # 頭頂の房の端に残る暗い縁も同じ色にする
 pixel = np.clip(p['uv'] * N, 0, N - 1).astype(int)
 p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < np.median(bright) - 6)] = plain
@@ -1007,6 +1022,15 @@ MESHES = {
 }
 MORPHS = {'Face': [*EXPRESSIONS, 'eyes'], 'Jacket': ['length'], 'Shirt': ['length']}
 SMALL = {'skin': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
+# 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
+for key, image in images.items():
+    if '--export' in OPTIONS:
+        folder = HERE / 'export' / TARGET
+        folder.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(np.clip(image, 0, 255).astype('uint8'), 'RGBA').save(folder / f'{key}.png')
+    edited = HERE / 'override' / TARGET / f'{key}.png'
+    if edited.exists():
+        images[key] = np.asarray(Image.open(edited).convert('RGBA').resize(image.shape[1::-1], Image.LANCZOS)).astype(float)
 GUTTER = 8  # 縮小表示で隣の絵がにじまないように、ふちの色を広げる幅
 
 

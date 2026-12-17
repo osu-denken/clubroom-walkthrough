@@ -5,13 +5,29 @@
 // playerRules: アバターの姿勢（pose）と視点の上書き（viewOverride）を、あとから読み込むモジュールが設定する
 // options（config/player.json）: spawn・heading（度）・radius・ceiling・keys・interaction・session・photo
 import { createPlayer } from 'metaroom';
-import kernelUrl from '../../avatars/default/kernel.vrm?url';
-import shellUrl from '../../avatars/default/shell.vrm?url';
+import avatarSettings from '../../avatars/avatars.json';
 import { initAvatarLoader, onAvatarChange } from '../avatar/loader.js';
 import { DEBUG, debugLog } from '../debug/log.js';
 
 // 動作確認用: URL に ?noavatar を付けると、標準アバターのモデルを読み込まない（箱型のアバターのままにする）
 const NO_AVATAR = new URLSearchParams(location.search).has('noavatar');
+
+// 標準アバター。avatars/ に置いた VRM を自動で一覧に加える（id はファイル名）。
+// avatars/avatars.json に書いたものを先に並べ、名前と身長（耳の先まで。m）を反映する
+const AVATAR_FILES = Object.fromEntries(
+  Object.entries(import.meta.glob('../../avatars/*.vrm', { query: '?url', import: 'default', eager: true })).map(
+    ([path, url]) => [
+      path
+        .split('/')
+        .pop()
+        .replace(/\.vrm$/, ''),
+      url
+    ]
+  )
+);
+const AVATARS = [...new Set([...Object.keys(avatarSettings), ...Object.keys(AVATAR_FILES)])]
+  .filter((id) => AVATAR_FILES[id])
+  .map((id) => ({ id, name: id, ...avatarSettings[id], url: AVATAR_FILES[id] }));
 
 export let player = null;
 export const playerRules = { pose: {}, viewOverride: () => false };
@@ -50,13 +66,7 @@ export default function playerPlugin({
           debugLog,
           debug: DEBUG,
           session,
-          // 部室の標準アバター。身長は耳の先まで（m）
-          defaultModels: NO_AVATAR
-            ? []
-            : [
-                { id: 'kernel', name: 'カーネル', url: kernelUrl, height: 1.545 },
-                { id: 'shell', name: 'シェル', url: shellUrl, height: 1.545 }
-              ],
+          defaultModels: NO_AVATAR ? [] : AVATARS,
           onChange: (info) => onAvatarChange(info)
         },
         sitting: {

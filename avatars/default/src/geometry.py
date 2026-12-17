@@ -1,12 +1,14 @@
 # 標準アバターの形を作る（Blender 4.3 のバックグラウンドで実行する）。続けて package.py で VRM にする
-#   blender -b --factory-startup -P geometry.py -- <Thalion.fbx> <shapell_parts.fbx> <出力.glb>
+#   blender -b --factory-startup -P geometry.py
 # 素材はどちらも CC0。サリオン（かにランゲージ）の体・髪・服と、シャペル（lowteq）の獣耳を使用する
-import sys
+from pathlib import Path
+
 import bpy
 import numpy as np
 from mathutils import Matrix
 
-thalion, shapell, output = sys.argv[sys.argv.index('--') + 1 :]
+HERE = Path(__file__).resolve().parent
+thalion, shapell, output = (str(HERE / name) for name in ('Thalion.fbx', 'shapell_parts.fbx', 'geometry.glb'))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 data = bpy.data
 
