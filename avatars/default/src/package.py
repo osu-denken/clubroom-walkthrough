@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 # サンプル（metaroom の sample/avatars/）の2体。形は base と同じで、ネクタイ・髪飾り・袖の文字を除き、色を変える
 SAMPLE_COLORS = {
     'jacket': '#f1e5d1', 'accent': '#436557', 'line': '#93ae98', 'shirt': '#735651', 'bottom': '#3f4845', 'frill': '#dfd9ce',
-    'inner': '#3f4845', 'socks': '#474640', 'warmers': '#ddd1bf', 'shoes': '#eee5d6', 'shoeAccent': '#50635b',
+    'inner': '#d3dccd', 'socks': '#474640', 'warmers': '#ddd1bf', 'shoes': '#eee5d6', 'shoeAccent': '#50635b',
 }
 VARIANTS = {
     'kernel': {'title': 'Kernel', 'base': 'kernel'},
@@ -725,6 +725,7 @@ parts.append({'name': 'shorts', 'morphs': {}, 'position': p.astype('<f4'), 'norm
 
 # 胴体は、服や首・腕・足と重なる面がちらつかないように、少し内側へ縮める
 torso = by_name['torso']
+BODY = {k: v.copy() for k, v in torso.items() if isinstance(v, np.ndarray)}
 _, weld = np.unique(torso['position'].round(5), axis=0, return_inverse=True)
 out = np.stack([np.bincount(weld.ravel(), torso['normal'][:, k]) for k in range(3)], 1)[weld.ravel()]
 # 前かがみで服の腰から出ないように、くびれはさらに縮める
@@ -762,6 +763,53 @@ def surface(name, points):
             depth[i] = (a[:, 2] + u * (b[:, 2] - a[:, 2]) + v * (c[:, 2] - a[:, 2]))[inside].min()
     return depth
 
+
+# 男の子の胸を平らにする。服との間隔が変わらないように、体と服へ同じ変形を掛ける
+def flatten_chest(step=0.004):
+    xs, ys = np.arange(-0.14, 0.1401, step), np.arange(0.7, 0.9801, step)
+    grid = np.stack(np.meshgrid(xs, ys), -1)
+    flat = grid.reshape(-1, 2)
+    body = np.fmin(surface('torso', flat), surface('skin', flat)).reshape(grid.shape[:2])
+    x, y = abs(grid[..., 0]), grid[..., 1]
+    # 腹から鎖骨へまっすぐ続き、左右へなだらかに下がる面
+    kernel = np.exp(-0.5 * (np.arange(-6, 7) / 2.5) ** 2)
+    smooth = lambda v, axis: np.apply_along_axis(lambda line: np.convolve(np.pad(line, 6, 'edge'), kernel / kernel.sum(), 'valid'), axis, v)
+    goal = np.interp(y, [0.7, 0.76, 0.8, 0.84, 0.88, 0.92, 0.98], [-0.012, -0.007, -0.002, 0.005, 0.017, 0.039, 0.07]) + 4.2 * x**2
+    goal = smooth(goal, 0)
+    amount = ease(y, 0.72, 0.78) * (1 - ease(y, 0.89, 0.94)) * (1 - ease(x, 0.09, 0.125))
+    depth = smooth(smooth(np.nan_to_num(np.maximum(goal - body, 0)) * amount, 0), 1)
+    slope_y, slope_x = np.gradient(depth, step)
+    goal_y, goal_x = np.gradient(goal, step)
+
+    def sample(field, p):
+        u = np.clip((p[:, 0] - xs[0]) / step, 0, len(xs) - 1.001)
+        v = np.clip((p[:, 1] - ys[0]) / step, 0, len(ys) - 1.001)
+        i, j = u.astype(int), v.astype(int)
+        u, v = u - i, v - j
+        low = field[j, i] * (1 - u) + field[j, i + 1] * u
+        return low * (1 - v) + (field[j + 1, i] * (1 - u) + field[j + 1, i + 1] * u) * v
+
+    # 体の前面は、細かい起伏を残さないように目標の面へ直接合わせる
+    for name in ('torso', 'skin'):
+        p, n = by_name[name]['position'], by_name[name]['normal']
+        near = (sample(amount, p) * (1 - ease(p[:, 2] - sample(goal, p), 0.012, 0.045)))[:, None]  # わき腹と背中は動かさない
+        flat = np.stack([sample(goal_x, p), sample(goal_y, p), np.full(len(p), -1.0)], 1)
+        turned = n * (1 - near) + flat / np.linalg.norm(flat, axis=1, keepdims=True) * near
+        n[:] = turned / np.maximum(np.linalg.norm(turned, axis=1, keepdims=True), 1e-9)
+        p[:, 2] += (sample(goal, p) - p[:, 2]) * near[:, 0]
+    for name in ('shirt', 'jacket', 'tie'):
+        p, n = by_name[name]['position'], by_name[name]['normal']
+        front = np.clip((0.11 - p[:, 2]) / 0.08, 0, 1)
+        # 面の傾きの変化に合わせて、陰の向きも直す
+        squeeze = 1 - np.where((front > 0) & (front < 1), sample(depth, p) / 0.08, 0)
+        nz = n[:, 2] / squeeze
+        turned = np.stack([n[:, 0] - sample(slope_x, p) * front * nz, n[:, 1] - sample(slope_y, p) * front * nz, nz], 1)
+        n[:] = turned / np.maximum(np.linalg.norm(turned, axis=1, keepdims=True), 1e-9)
+        p[:, 2] += sample(depth, p) * front
+
+
+if SHELL:
+    flatten_chest()
 
 # ネクタイがシャツに埋もれないように、表面から離す
 tie = by_name['tie']['position']
@@ -952,7 +1000,11 @@ paint('head', 'skin', (images['head'][..., 0] - images['head'][..., 2] > 4) & (l
 paint('skin', 'skin')
 zones['arms'] = zones['skin']
 zones['torso'] = zones['skin']
-images['torso'] = images['skin']
+images['torso'] = images['skin'].copy()
+if SHELL:
+    # 元の画像に描かれた胸の陰を消す
+    place = bake(by_name['torso'], by_name['torso']['position'])
+    images['torso'][(place[..., 2] < 0.09) & (abs(place[..., 1] - 0.83) < 0.09), :3] = (255, 245, 236)
 
 jacket = ramp(load('jacket'), [(150, (150, 170, 214)), (200, (206, 219, 244)), (228, (246, 249, 255)), (255, WHITE)])
 place = bake(by_name['jacket'], by_name['jacket']['position'])
@@ -1104,28 +1156,98 @@ def divide(part, value):
     return [{**shared, 'indices': np.array(faces, np.uint32)} for faces in sides]
 
 
-# 肌着。首元を丸く開けた上と、腰の下までの下。肌と陰の色が違うため、面を切り分けて服の材質で描く
-def neckline(q):
-    return 0.885 + 0.035 * step(abs(q[:, 0]), 0.03, 0.075) - q[:, 1]
+# ---- 下着 ----
+# 体の表面を写し取って外側へ離し、縁取りと厚みを付けた、体とは別の布にする
+TRIM, THICK = 0.006, 0.003  # 縁取りの幅と、布の厚み（m）
 
 
-for part, edges in (
-    (by_name['torso'], (neckline, lambda q: 0.118 - abs(q[:, 0]))),
-    (by_name['tights'], (lambda q: q[:, 1] - 0.515,)),
-    (hips, (lambda q: q[:, 1] - 0.515,)),
-):
-    inner, bare = part, []
+def combine(members):
+    offsets = np.cumsum([0] + [len(p['position']) for p in members])
+    return {
+        **{k: np.concatenate([p[k] for p in members]) for k in ('position', 'normal', 'uv', 'joints', 'weights')},
+        'indices': np.concatenate([p['indices'].ravel() + o for p, o in zip(members, offsets)]).astype(np.uint32),
+        'morphs': {},
+    }
+
+
+# 布の端を体の側へ折り返し、厚みを見せる
+def fold(part, back):
+    tri = part['indices'].reshape(-1, 3)
+    weld = np.unique(part['position'].round(5), axis=0, return_inverse=True)[1].ravel()
+    edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    key = np.sort(weld[edges], 1)
+    _, again, count = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    rim = edges[(count[again.ravel()] == 1) & (key[:, 0] != key[:, 1])]
+    used, at = np.unique(rim, return_inverse=True)
+    inner = {**{k: part[k][used] for k in ('normal', 'uv', 'joints', 'weights')}, 'position': (part['position'] - back)[used]}
+    a, b = rim.T
+    c, d = at.reshape(-1, 2).T + len(part['position'])
+    faces = np.concatenate([np.stack([a, c, d], 1), np.stack([a, d, b], 1)])
+    out = {k: np.concatenate([part[k], inner[k]]).astype(part[k].dtype) for k in inner}
+    return {**part, **out, 'indices': np.concatenate([tri, faces]).ravel().astype(np.uint32)}
+
+
+# edges は、布の中で正になる、端からのおよその距離（m）
+def garment(name, members, edges):
+    cloth = combine(members)
+    weld = np.unique(cloth['position'].round(4), axis=0, return_inverse=True)[1].ravel()
+    out = np.stack([np.bincount(weld, cloth['normal'][:, k]) for k in range(3)], 1)[weld]
+    cloth['normal'] = (out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-9)).astype('<f4')
     for edge in edges:
-        inner, rest = divide(inner, edge(inner['position']))
-        bare.append(rest)
-    offsets = np.cumsum([0] + [len(p['position']) for p in bare])
-    name = part['name']
-    part.update({k: np.concatenate([p[k] for p in bare]) for k in ('position', 'normal', 'uv', 'joints', 'weights')})
-    part.update(indices=np.concatenate([p['indices'] + o for p, o in zip(bare, offsets)]).astype(np.uint32), morphs={})
-    inner.update(name=f'{name}Inner', uv=np.full((len(inner['position']), 2), 0.5, '<f4'))
-    parts.append(inner)
-    images[inner['name']] = np.zeros((8, 8, 4)) + (*NAVY, 255)
-    paint(inner['name'], 'inner')
+        cloth = divide(cloth, edge(cloth['position']))[0]
+    trims = []
+    for edge in edges:
+        cloth, band = divide(cloth, edge(cloth['position']) - TRIM)
+        trims.append(band)
+    cloth['uv'] = np.full((len(cloth['position']), 2), [0.25, 0.5], '<f4')
+    trim = combine(trims)
+    trim['uv'] = np.full((len(trim['position']), 2), [0.75, 0.5], '<f4')
+    cloth = combine([cloth, trim])
+    cloth['position'] = (cloth['position'] + cloth['normal'] * THICK).astype('<f4')
+    parts.append({**fold(cloth, cloth['normal'] * (THICK + 0.002)), 'name': name})
+    images[name] = np.zeros((32, 64, 4)) + (*ICE, 255)
+    images[name][:, 32:, :3] = BLUE
+    right = np.zeros((32, 64), bool)
+    right[:, 32:] = True
+    paint(name, 'inner', ~right)
+    paint(name, 'accent', right)
+
+
+# スカートと半ズボンの腰は体より太いため、隙間から中が見えないよう、上の縁の内側をふさぐ
+def close_waist(part, turns=32):
+    p = part['position']
+    ring = np.flatnonzero(p[:, 1] > p[:, 1].max() - 0.03)
+    middle = (p[ring].min(0) + p[ring].max(0)) / 2
+    angle = np.arctan2(p[ring, 2] - middle[2], p[ring, 0] - middle[0])
+    # 縁の高さは場所ごとに違うため、向きごとに最も高い頂点へつなぐ
+    sector = np.floor((angle + np.pi) / (2 * np.pi) * turns).astype(int) % turns
+    rim = [max(ring[sector == i], key=lambda v: p[v, 1]) for i in range(turns) if (sector == i).any()]
+    turns, rim = len(rim), np.array([*rim, rim[0]])
+    inner = middle + (p[rim] - middle) * [0.6, 1, 0.6]
+    points = np.concatenate([p[rim], inner]).astype('<f4')
+    near = np.concatenate([rim, rim])
+    k = np.arange(turns)
+    n = turns + 1
+    faces = np.concatenate([np.stack([k, k + n, k + 1], 1), np.stack([k + 1, k + n, k + n + 1], 1)]) + len(p)
+    added = {'position': points, 'normal': np.tile([0, 1, 0], (len(points), 1)), 'uv': np.tile(part['uv'][near[0]], (len(points), 1)),
+        'joints': part['joints'][near], 'weights': part['weights'][near]}
+    for key, v in added.items():
+        part[key] = np.concatenate([part[key], v.astype(part[key].dtype)])
+    part['indices'] = np.concatenate([part['indices'].ravel(), faces.ravel()]).astype(np.uint32)
+
+
+close_waist(by_name['skirt'])
+close_waist(next(p for p in parts if p['name'] == 'shorts'))
+
+# 無地のブラジャー。帯を背中まで回し、肩ひもでつなぐ
+if not SHELL:
+    garment('bra', [BODY, by_name['skin'], by_name['arms']], (
+        lambda q: q[:, 1] - 0.79,
+        lambda q: (np.hypot(q[:, 0] / 0.064, np.minimum(q[:, 1] - 0.975, 0) / 0.075) - 1) * 0.064,
+        lambda q: 0.104 - abs(q[:, 0]),
+    ))
+# 短いパンツ
+garment('briefs', [hips, by_name['tights']], (lambda q: q[:, 1] - 0.515, lambda q: 0.685 - q[:, 1]))
 
 pants = Image.new('RGB', (512, 512), (38, 54, 110))
 d = ImageDraw.Draw(pants)
@@ -1270,7 +1392,7 @@ GROUPS = {
     'head': ['head'],
     'hair': ['hair', 'ears'],
     'skin': ['skin', 'arms', 'tights', 'feet', 'torso', 'hips'],
-    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'shorts', 'torsoInner', 'tightsInner', 'hipsInner'],
+    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'shorts', 'bra', 'briefs'],
     'lens': ['lens'],
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）。名前で探すため、骨と同じ名前は付けない
@@ -1279,10 +1401,12 @@ MESHES = {
     'Hair': [('hair', ['hair'])],
     'Ears': [('hair', ['ears'])],
     'Skin': [('skin', ['skin'])],
-    'Torso': [('skin', ['torso']), ('clothes', ['torsoInner'])],
-    'Pelvis': [('skin', ['hips']), ('clothes', ['hipsInner'])],
+    'Torso': [('skin', ['torso'])],
+    'Pelvis': [('skin', ['hips'])],
+    'Bra': [('clothes', ['bra'])],
+    'Briefs': [('clothes', ['briefs'])],
     'Arms': [('skin', ['arms'])],
-    'Legs': [('skin', ['tights']), ('clothes', ['tightsInner'])],
+    'Legs': [('skin', ['tights'])],
     'Feet': [('skin', ['feet'])],
     'Socks': [('clothes', ['socks'])],
     'Sock Feet': [('clothes', ['sockFeet'])],
@@ -1296,8 +1420,8 @@ MESHES = {
     'Clip Window': [('face', ['clipWindow'])],
     'Lens': [('lens', ['lens'])],
 }
-if PLAIN_STYLE:
-    dropped = {'tie', 'clipFace', 'clipWindow'}
+dropped = ({'tie', 'clipFace', 'clipWindow'} if PLAIN_STYLE else set()) | ({'bra'} if SHELL else set())
+if dropped:
     GROUPS = {k: [n for n in members if n not in dropped] for k, members in GROUPS.items()}
     MESHES = {k: v for k, v in MESHES.items() if not dropped & {n for _, members in v for n in members}}
     parts = [p for p in parts if p['name'] not in dropped]
@@ -1452,7 +1576,7 @@ def sparse(delta):
     return len(accessors) - 1
 
 
-CUTOUT, BLEND, DOUBLE, PLAIN = {'face'}, {'lens'}, {'face', 'hair', 'clothes'}, {'face', 'head', 'lens'}
+CUTOUT, BLEND, DOUBLE, PLAIN = {'face'}, {'lens'}, {'face', 'hair', 'skin', 'clothes'}, {'face', 'head', 'lens'}
 image_list, materials, properties = [], [], []
 for n in GROUPS:
     buffer = io.BytesIO()
@@ -1571,7 +1695,7 @@ customize = {
             'value': 'shorts' if SHELL else 'skirt',
             'options': [
                 {'id': 'skirt', 'nodes': ['Skirt'], 'morphs': {'length': own(False)}},
-                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Pelvis'], 'morphs': {'length': own(True)}},
+                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Pelvis', 'Briefs'], 'morphs': {'length': own(True)}},
             ],
         },
         {
@@ -1592,9 +1716,9 @@ customize = {
             ('lens', ['Lens'], None),
             ('tie', ['Necktie'], None),
             ('jacket', ['Jacket'], ['Arms']),
-            ('shirt', ['Shirt'], None),
+            ('shirt', ['Shirt'], None if SHELL else ['Bra']),
             ('bottom', ['Skirt', 'Shorts'], None),
-            ('skin', ['Skin', 'Torso', 'Pelvis', 'Arms'], None),
+            ('skin', ['Skin', 'Torso', 'Pelvis', 'Arms', 'Briefs', *([] if SHELL else ['Bra'])], None),
             ('legs', ['Legs', 'Feet'], None),
             ('socks', ['Socks', 'Sock Feet'], None),
             ('shoes', ['Shoes'], ['Feet', 'Sock Feet']),
