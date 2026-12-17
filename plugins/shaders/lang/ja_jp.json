@@ -3,5 +3,12 @@
   "shaders.style": "見た目",
   "shaders.none": "なし",
   "shaders.simple": "シンプル",
-  "shaders.rich": "リッチ"
+  "shaders.rich": "リッチ",
+  "shaders.custom": "カスタム",
+  "shaders.code": "カスタムのコード（GLSL）",
+  "shaders.codeNote": "断片シェーダーを入力し、画面全体に適用します",
+  "shaders.edit": "編集",
+  "shaders.apply": "適用（Ctrl+Enter）",
+  "shaders.applied": "適用しました",
+  "shaders.reset": "サンプルに戻す"
 }

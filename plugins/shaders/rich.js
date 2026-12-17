@@ -1,32 +1,24 @@
 // 「リッチ」の見た目。天井からの光の影（shadows.js）、物の隅の陰（AO）、明るい部分のにじみ（ブルーム）、色の調整を画面全体に加える。
 // 描画した画像と奥行きから、陰 → にじみ → 合成の順に描く。GLSL は assets/ に置く
 import * as THREE from 'three';
+import { createSceneTarget, createScreen, createTarget, outputSize, SCREEN_MATERIAL, SCREEN_VERTEX } from './screen.js';
 import { createShadows } from './shadows.js';
 
-const VERTEX = `varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
 const BLOOM_SCALE = 4;
 const AO_SCALE = 2;
 
 export function createRichStyle(context) {
   const { renderer, shaders } = context;
   const shadows = createShadows(context, { ambient: 0.72, direct: 1.9, size: 2048, blur: 5 });
-  const target = (options) =>
-    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...options });
-  const image = target({ depthBuffer: true, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
-  const shade = target({ type: THREE.UnsignedByteType });
-  const bloom = [target(), target()];
+  const image = createSceneTarget();
+  const shade = createTarget({ type: THREE.UnsignedByteType });
+  const bloom = [createTarget(), createTarget()];
 
   const pass = (name, uniforms) =>
     shaders.material(`shaders/${name}`, {
-      vertex: VERTEX,
-      uniforms,
-      depthTest: false,
-      depthWrite: false,
-      blending: THREE.NoBlending
+      ...SCREEN_MATERIAL,
+      vertex: SCREEN_VERTEX,
+      uniforms
     });
   const ao = pass('ao', {
     depth: { value: image.depthTexture },
@@ -42,21 +34,12 @@ export function createRichStyle(context) {
     bloom: { value: bloom[0].texture }
   });
 
-  const scene = new THREE.Scene();
-  const screenCamera = new THREE.Camera();
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
-  quad.frustumCulled = false;
-  scene.add(quad);
-  const run = (material, output) => {
-    quad.material = material;
-    renderer.setRenderTarget(output);
-    renderer.render(scene, screenCamera);
-  };
+  const screen = createScreen(renderer);
+  const { run } = screen;
 
   const size = new THREE.Vector2();
   function resize(output) {
-    if (output) size.set(output.width, output.height);
-    else renderer.getDrawingBufferSize(size);
+    outputSize(renderer, output, size);
     const scaled = (scale) => [Math.max(1, Math.round(size.x / scale)), Math.max(1, Math.round(size.y / scale))];
     image.setSize(size.x, size.y);
     shade.setSize(...scaled(AO_SCALE));
@@ -93,7 +76,7 @@ export function createRichStyle(context) {
   function dispose() {
     shadows.dispose();
     image.depthTexture.dispose();
-    for (const item of [image, shade, ...bloom, ao, bright, blur, composite, quad.geometry]) item.dispose();
+    for (const item of [image, shade, ...bloom, ao, bright, blur, composite, screen]) item.dispose();
   }
   return { render, dispose };
 }
