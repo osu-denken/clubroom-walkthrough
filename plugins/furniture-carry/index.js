@@ -51,10 +51,9 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
           locks: () => multiplayer()?.locks,
           flush: async (key) => (await multiplayer()?.flush(key)) ?? true,
           isSeated: () => player().sitState.active,
-          canCarry: () => {
-            const { movement } = player();
-            return !(movement.isProne() || movement.jump.active);
-          },
+          canCarry: () => !player().movement.isProne(),
+          // 持ったままジャンプできる。空中では持ち上げたり置いたりしない
+          canHandle: () => !player().movement.jump.active,
           ui: {
             isOpen: () => modal.isOpen('furniture'),
             open: () => modal.open('furniture'),
