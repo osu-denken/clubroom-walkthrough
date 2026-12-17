@@ -8,7 +8,8 @@ function officeChair({ backColor = 0x1e293b, jacket = false }) {
   const g = new THREE.Group();
   addBox(0.44, 0.03, 0.44, 0x111827, 0, 0.02, 0, g);
   addBox(0.05, 0.4, 0.05, 0x111827, 0, 0.22, 0, g);
-  addBox(0.48, 0.06, 0.46, 0x1f2937, 0, 0.44, 0, g);
+  // 前縁（ローカル -X）を引き、座ったときにすねが座面を通らないようにする。
+  addBox(0.4, 0.06, 0.46, 0x1f2937, 0.04, 0.44, 0, g);
   addBox(0.06, 0.48, 0.44, backColor, 0.22, 0.72, 0, g);
   if (jacket) {
     const mat = new THREE.MeshLambertMaterial({ color: 0x505f37 });
