@@ -488,10 +488,46 @@ def sharpen(q, flat=0, lash=False):
     return q
 
 
+# 瞳をすり鉢状にくぼませ、手前に透明な丸いレンズを置く。角度を変えると、レンズの映り込みと瞳がずれて奥行きが出る
+EYE_CENTER, EYE_SIZE = np.array([0.0664, 1.064]), np.array([0.0262, 0.0362])  # 瞳の中心（右目は左右反転）と半径
+IRIS_DEPTH, LENS_GAP, LENS_DOME = 0.01, 0.003, 0.007  # 瞳をくぼませる深さ、瞳の縁とレンズのすき間、レンズのふくらみ（m）
+q = brow['position']
+away = np.hypot(*((np.stack([abs(q[:, 0]), q[:, 1]]) - EYE_CENTER[:, None]) / EYE_SIZE[:, None]))
+number = pieces(brow)
+low = {k: q[number == k, 1].min() for k in np.unique(number)}
+iris = np.isin(number, [k for k, v in low.items() if 1.02 < v < 1.04])
+pupil = np.isin(number, [k for k, v in low.items() if 1.05 < v < 1.06])
+# 瞳の面の傾きを求め、レンズの縁を沿わせる
+plane = np.linalg.lstsq(np.stack([abs(q[iris, 0]), q[iris, 1], np.ones(iris.sum())], 1), q[iris, 2], rcond=None)[0]
+q[iris | pupil, 2] += (IRIS_DEPTH * np.maximum(1 - away**2, 0))[iris | pupil]
+RINGS, STEPS = 8, 32
+radius = np.repeat(np.arange(RINGS + 1) / RINGS, STEPS)
+turn = np.tile(np.arange(STEPS) / STEPS * 2 * np.pi, RINGS + 1)
+disc = np.stack([radius * np.cos(turn), radius * np.sin(turn)], 1)
+a = (np.arange(RINGS)[:, None] * STEPS + np.arange(STEPS)).ravel()
+b = (np.arange(RINGS)[:, None] * STEPS + (np.arange(STEPS) + 1) % STEPS).ravel()
+quads = np.concatenate([np.stack([a, b, a + STEPS], 1), np.stack([b, b + STEPS, a + STEPS], 1)])
+lens = {'name': 'lens', 'morphs': {}}
+sides = []
+for side in (-1, 1):
+    x, y = (EYE_CENTER + [side, 1] * disc * EYE_SIZE).T
+    z = plane[0] * x + plane[1] * y + plane[2] - LENS_GAP - LENS_DOME * (1 - radius**2)
+    sides.append(np.stack([side * x, y, z], 1))
+lens['position'] = np.concatenate(sides).astype('<f4')
+lens['normal'] = np.tile(np.array([0, 0, -1], '<f4'), (len(lens['position']), 1))
+# 映り込みの向きは、左右の目で揃える（VRM 0.x は -Z が正面のため、見た目の右は -X）
+lens['uv'] = np.tile(np.stack([0.5 - disc[:, 0] * 0.49, 0.5 - disc[:, 1] * 0.49], 1), (2, 1)).astype('<f4')
+lens['indices'] = np.concatenate([quads, quads + len(disc)]).ravel().astype(np.uint32)
+lens['joints'] = np.tile(brow['joints'][iris][:1], (len(lens['position']), 1))
+lens['weights'] = np.tile(brow['weights'][iris][:1], (len(lens['position']), 1))
+lens['strand'] = np.zeros(len(lens['position']), bool)
+parts.append(lens)
+by_name['lens'] = lens
+
 # 選べる目の形。丸めを基準にし、ほかの形へはモーフ eyes_* で切り替える（細い目を基準にすると、丸めの目が閉じきらない）
 EYES = {'sharp': sharpen, 'narrower': lambda q: sharpen(q, 1, name == 'face')}
 EYE = 'sharp' if SHELL else 'round'
-for name in ('head', 'face', 'detail'):
+for name in ('head', 'face', 'detail', 'lens'):
     part = by_name[name]
     base = part['position']
     for k, shape in EYES.items():
@@ -793,7 +829,16 @@ face = ramp(
 )
 face[(grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)] = (20, 18, 30, 255)
 face[lid, :3] = (255, 236, 228)
+# 上まぶたが瞳に落とす影
+face[..., :3] *= 1 - 0.3 * ((1 - step(grid_y, 0.38, 0.54)) * iris)[..., None]
 images['face'] = face
+# レンズの映り込み。白い窓の光と小さな光、下の縁の淡い光を、透明度だけで描く
+gx, gy = (np.mgrid[0:256, 0:256][::-1] + 0.5) / 128 - 1
+spot = lambda x, y, w, h: 1 - step(np.hypot((gx - x + 0.25 * (gy - y)) / w, (gy - y) / h), 0.75, 1.1)
+edge = np.hypot(gx, gy)
+glow = step(edge, 0.62, 0.86) * (1 - step(edge, 0.9, 0.97)) * step(gy, 0.1, 0.7)
+shine = np.maximum.reduce([0.95 * spot(-0.4, -0.22, 0.2, 0.17), 0.75 * spot(0.4, 0.3, 0.09, 0.08), 0.4 * glow, 0.1 * (1 - step(edge, 0.85, 0.95)) * (1 - step(gy + gx * 0.3, -0.15, 0.05))])
+images['lens'] = np.dstack([np.full((256, 256, 3), 255.0), shine * 255])
 paint('face', 'lashes', lashes | ((grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)))
 paint('face', 'eyes', iris & (grid_x >= 0.022))
 paint('face', 'skin', lid)
@@ -1065,6 +1110,7 @@ GROUPS = {
     'hair': ['hair', 'ears'],
     'skin': ['skin', 'arms'],
     'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'tights', 'feet', 'socks', 'sockFeet', 'hips', 'shorts'],
+    'lens': ['lens'],
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）
 MESHES = {
@@ -1085,8 +1131,9 @@ MESHES = {
     'Shorts': [('clothes', ['shorts'])],
     'Clip Face': [('face', ['clipFace'])],
     'Clip Window': [('face', ['clipWindow'])],
+    'Lens': [('lens', ['lens'])],
 }
-MORPHS = {'Face': [*EXPRESSIONS, *(f'eyes_{k}' for k in EYES)], 'Jacket': ['length'], 'Shirt': ['length']}
+MORPHS = {'Face': [*EXPRESSIONS, *(f'eyes_{k}' for k in EYES)], 'Lens': [f'eyes_{k}' for k in EYES], 'Jacket': ['length'], 'Shirt': ['length']}
 SMALL = {'skin': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 # 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
 for key, image in images.items():
@@ -1191,11 +1238,11 @@ def sparse(delta):
     return len(accessors) - 1
 
 
-CUTOUT, DOUBLE, PLAIN = {'face'}, {'face', 'hair', 'clothes'}, {'face', 'head'}
+CUTOUT, BLEND, DOUBLE, PLAIN = {'face'}, {'lens'}, {'face', 'hair', 'clothes'}, {'face', 'head', 'lens'}
 image_list, materials, properties = [], [], []
 for n in GROUPS:
     buffer = io.BytesIO()
-    if n in CUTOUT:
+    if n in CUTOUT | BLEND:
         sheets[n].save(buffer, 'PNG', optimize=True)
         mime = 'image/png'
     else:
@@ -1208,7 +1255,7 @@ for n in GROUPS:
         {
             'name': n,
             'pbrMetallicRoughness': {'baseColorTexture': texture, 'metallicFactor': 0, 'roughnessFactor': 1},
-            'alphaMode': 'MASK' if n in CUTOUT else 'OPAQUE',
+            'alphaMode': 'MASK' if n in CUTOUT else 'BLEND' if n in BLEND else 'OPAQUE',
             'doubleSided': n in DOUBLE,
             'extensions': {'KHR_materials_unlit': {}},
         }
@@ -1219,7 +1266,7 @@ for n in GROUPS:
         {
             'name': n,
             'shader': 'VRM/MToon',
-            'renderQueue': 2450 if n in CUTOUT else 2000,
+            'renderQueue': 2450 if n in CUTOUT else 3000 if n in BLEND else 2000,
             'floatProperties': {
                 '_Cutoff': 0.5,
                 '_BumpScale': 1,
@@ -1235,14 +1282,14 @@ for n in GROUPS:
                 '_OutlineWidth': 0.09 if outline else 0,
                 '_OutlineScaledMaxDistance': 1,
                 '_OutlineLightingMix': 1,
-                '_BlendMode': 1 if n in CUTOUT else 0,
+                '_BlendMode': 1 if n in CUTOUT else 2 if n in BLEND else 0,
                 '_CullMode': 0 if n in DOUBLE else 2,
                 '_OutlineWidthMode': 1 if outline else 0,
                 '_OutlineColorMode': 0,
                 '_OutlineCullMode': 1,
-                '_SrcBlend': 1,
-                '_DstBlend': 0,
-                '_ZWrite': 1,
+                '_SrcBlend': 5 if n in BLEND else 1,
+                '_DstBlend': 10 if n in BLEND else 0,
+                '_ZWrite': 0 if n in BLEND else 1,
                 '_AlphaToMask': 1 if n in CUTOUT else 0,
             },
             'vectorProperties': {
@@ -1252,10 +1299,10 @@ for n in GROUPS:
             },
             'textureProperties': {'_MainTex': k, '_ShadeTexture': k},
             'keywordMap': {
-                **({'_ALPHATEST_ON': True} if n in CUTOUT else {}),
+                **({'_ALPHATEST_ON': True} if n in CUTOUT else {'_ALPHABLEND_ON': True} if n in BLEND else {}),
                 **({'MTOON_OUTLINE_WIDTH_WORLD': True, 'MTOON_OUTLINE_COLOR_FIXED': True} if outline else {}),
             },
-            'tagMap': {'RenderType': 'TransparentCutout' if n in CUTOUT else 'Opaque'},
+            'tagMap': {'RenderType': 'TransparentCutout' if n in CUTOUT else 'Transparent' if n in BLEND else 'Opaque'},
         }
     )
 
@@ -1336,7 +1383,8 @@ customize = {
             ('clipWindow', ['Clip Window'], None),
             ('ears', ['Ears'], None),
             ('hair', ['Hair'], None),
-            ('face', ['Face'], None),
+            ('face', ['Face', 'Lens'], None),
+            ('lens', ['Lens'], None),
             ('tie', ['Tie'], None),
             ('jacket', ['Jacket'], ['Arms']),
             ('shirt', ['Shirt'], None),
@@ -1429,7 +1477,7 @@ vrm = {
         'firstPersonBone': index['Head'],
         'firstPersonBoneOffset': {'x': 0, 'y': 0.08, 'z': -0.1},
         'meshAnnotations': [
-            {'mesh': i, 'firstPersonFlag': 'ThirdPersonOnly' if m['name'].startswith(('Face', 'Hair', 'Clip')) else 'Both'} for i, m in enumerate(meshes)
+            {'mesh': i, 'firstPersonFlag': 'ThirdPersonOnly' if m['name'].startswith(('Face', 'Hair', 'Clip', 'Lens')) else 'Both'} for i, m in enumerate(meshes)
         ],
         'lookAtTypeName': 'Bone',
         **{
