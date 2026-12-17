@@ -39,13 +39,14 @@ export function createShadows(context, { ambient: ambientScale, direct: directSc
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     return mesh.geometry.boundingSphere.radius * mesh.matrixWorld.getMaxScaleOnAxis() >= MIN_RADIUS;
   };
+  // 画面などの光る面、半透明の面、アバターの輪郭線、userData.castShadow が false の素材（天井や壁）は影を作らない
+  const casts = (m) => !m.isMeshBasicMaterial && !m.transparent && !m.isOutline && m.userData.castShadow !== false;
   function prepare(mesh) {
     if (!mesh.isMesh || scanned.get(mesh) === mesh.material) return;
     scanned.set(mesh, mesh.material);
     const materials = [].concat(mesh.material);
     mesh.receiveShadow = true;
-    // 画面などの光る面、半透明の面、アバターの輪郭線は影を作らない
-    mesh.castShadow = materials.some((m) => !m.isMeshBasicMaterial && !m.transparent && !m.isOutline) && isLarge(mesh);
+    mesh.castShadow = materials.some(casts) && isLarge(mesh);
     // 光の側を向いた面だけで影を作り、内側を向いた天井や壁の面が部屋全体を陰にしないようにする
     for (const m of materials) if (m.isMeshLambertMaterial) m.shadowSide = THREE.FrontSide;
   }

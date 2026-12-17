@@ -204,6 +204,7 @@ export const roomLightBarMat = lightBarMat.clone();
     new THREE.BoxGeometry(0.88, 0.06, 0.88),
     new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
   );
+  ac.material.userData.castShadow = false;
   ac.position.set(0, ROOM_H - 0.03, zPos);
   roomGroup.add(ac);
 });

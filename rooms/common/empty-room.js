@@ -22,6 +22,7 @@ export function createEmptyRoom(centerX) {
   entrance.position.x = centerX;
   const emptyFloorMat = new THREE.MeshLambertMaterial({ color: 0xb8bec5 });
   const emptyCeilMat = new THREE.MeshLambertMaterial({ map: ceilingTex });
+  emptyCeilMat.userData.castShadow = false;
   const emptyRoomSurfaces = {
     floor: addBox(halfW * 2, 0.04, halfD * 2, emptyFloorMat, 0, -0.02, 0, emptyRoomGroup),
     ceiling: addBox(halfW * 2, 0.04, halfD * 2, emptyCeilMat, 0, ROOM_H + 0.02, 0, emptyRoomGroup),

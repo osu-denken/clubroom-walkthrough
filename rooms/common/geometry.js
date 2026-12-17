@@ -35,7 +35,10 @@ export const ceilingTex = makeCanvasTexture(
   16
 );
 
+// 壁と梁。userData.castShadow が false の素材は影を作らない（shaders プラグイン）。
+// 影の光源は天井より上に置くため、照明と同じ高さの物や壁が影を作ると、その下が不自然に陰になる
 export const wallMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, emissive: 0xe2e8f0, emissiveIntensity: 0.14 });
+wallMat.userData.castShadow = false;
 
 export const lightBarMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
