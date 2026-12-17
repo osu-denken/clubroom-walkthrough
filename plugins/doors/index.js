@@ -335,8 +335,7 @@ export default function doors({ area, radius = 0.26, shared = {} } = {}) {
             view: { firstPerson: () => player.view.state.mode === VIEW.FIRST, yaw: () => player.view.state.yaw },
             posture,
             canUse,
-            advanceGait: (dt, speed) => player.gait.advance(dt, speed),
-            wrapAngle
+            advanceGait: (dt, speed) => player.gait.advance(dt, speed)
           })
         );
         Object.assign(

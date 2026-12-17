@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**/*.js", "**/*.css", "**/*.json", "!rooms/**/*.json", "!package-lock.json", "!dist"]
+    "includes": ["**/*.js", "**/*.css", "**/*.json", "!rooms/**/*.json", "!package-lock.json", "!dist", "!_tmp"]
   },
   "formatter": {
     "enabled": true,
@@ -18,7 +18,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": false,
+      "preset": "none",
       "correctness": {
         "noUndeclaredVariables": "error",
         "noUnusedImports": "error",

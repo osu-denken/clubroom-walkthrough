@@ -1,6 +1,5 @@
 // 部室を組み立てて動かす入口。app.js（土台）→ プラグイン → 部屋の順に読み込む（評価の順に意味があるため、並べ替えない）
 import { app, camera, host, hooks } from './app.js';
-import { restoreAvatarSession } from './plugins/avatar/loader.js';
 import * as roomModule from './rooms/room8/structure.js';
 import * as corridorModule from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
@@ -68,4 +67,4 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 host.plugins.get('furniture-carry').init();
 host.plugins.get('collect').init();
 app.start((dt) => player.update(dt));
-restoreAvatarSession();
+player.avatar.restore();

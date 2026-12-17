@@ -12,13 +12,19 @@ export default function inspect({ closeDistance = 1.6 } = {}) {
     id: 'inspect',
     setup(context) {
       const list = [];
+      const actions = []; // list と同じ順の、調べる操作
       const position = new THREE.Vector3();
       context.register('object-trait', 'inspect', {
         apply({ id, value, object }) {
           object.getWorldPosition(position);
           const item = { id, ...value, x: position.x, z: position.z, wz: position.z };
+          const action = actionOf(item);
           list.push(item);
-          return () => list.splice(list.indexOf(item), 1);
+          actions.push(action);
+          return () => {
+            list.splice(list.indexOf(item), 1);
+            actions.splice(actions.indexOf(action), 1);
+          };
         }
       });
 
@@ -46,21 +52,21 @@ export default function inspect({ closeDistance = 1.6 } = {}) {
         card.style.display = 'none';
       }
 
-      context.register('interactable', 'inspectables', {
-        action: () =>
-          list.map((it) => ({
-            target: it,
-            margin: 0.15,
-            verb: it.verb ?? '調べる',
-            opensUi: true,
-            name: it.title,
-            run: () => {
-              if (it.command) context.registry('command').get(it.command)?.();
-              else if (current === it) hide();
-              else show(it);
-            }
-          }))
-      });
+      function actionOf(it) {
+        return {
+          target: it,
+          margin: 0.15,
+          verb: it.verb ?? '調べる',
+          opensUi: true,
+          name: it.title,
+          run: () => {
+            if (it.command) context.registry('command').get(it.command)?.();
+            else if (current === it) hide();
+            else show(it);
+          }
+        };
+      }
+      context.register('interactable', 'inspectables', { action: () => actions });
       // 離れたら閉じる
       context.on('frame', () => {
         if (current && distanceTo(current) > closeDistance) hide();

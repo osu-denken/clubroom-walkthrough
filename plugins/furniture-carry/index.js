@@ -8,7 +8,6 @@
 // options（config/furniture-carry.json）: keyPrefix: 共有状態のキーの接頭辞
 // API: init() と、object-move の API（getCarry・sampleCarry・isCarried など）に toggle()・editNearby()・canEditNearby() を加えたもの
 import objectMove, { lang } from 'metaroom/plugins/object-move';
-import { wrapAngle } from 'metaroom';
 
 export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
   return {
@@ -61,7 +60,6 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
           },
           syncCarry: options.syncCarry,
           showToast,
-          wrapAngle,
           keyPrefix
         }).setup(context);
         Object.assign(api, furniture);
