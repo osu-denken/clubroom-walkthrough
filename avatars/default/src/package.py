@@ -446,6 +446,13 @@ for side in (-1, 1):
         for delta in brow['morphs'].values():
             delta[bump] = delta[a] + (delta[b] - delta[a]) * ratio[bump, None]
 
+# まつ毛の裏に隠れる瞳の上端を低くし、まぶたを下げたときに、まつ毛の上へはみ出さないようにする
+for k in np.unique(number):
+    iris = number == k
+    if 1.02 < q[iris, 1].min() < 1.04:
+        top = iris & (q[:, 1] > 1.085)
+        q[top, 1] = 1.085 + (q[top, 1] - 1.085) * 0.2
+
 # 口は、閉じた控えめなほほえみを標準の形にする。口を動かす表情は、その分を差し引いて元の形に合わせる
 for name in ('head', 'face', 'detail'):
     part = by_name[name]
@@ -457,6 +464,7 @@ for name in ('head', 'face', 'detail'):
 
 # 目を少し細く、つり目ぎみにする（細め）。flat を1にすると、下まぶたも平たくする（より細め）。表情も同じ変形を通す
 EYE_DROP, UPPER_TILT = 0.009, 0.08  # より細めの目を下げる量（m）と、上まつ毛の目尻側を下げる傾き
+LID_BACK = 0.007  # より細めの目で、下まぶたを奥へ引く量（m）
 PUPIL_RISE = 0.005  # より細めの目で、瞳孔を上げる量（m）
 LOWER_LID, LID_DEPTH, LID_SLOPE = 1.064, 0.019, 0.1  # 下まぶたを上げ始める高さ、目の下端までの深さの目安（小さいほど細い）、目尻側を下げる傾き
 def sharpen(q, flat=0, lash=False):
@@ -488,15 +496,18 @@ for name in ('head', 'face', 'detail'):
     base = part['position']
     for k, shape in EYES.items():
         part['morphs'][f'eyes_{k}'] = (shape(base) - base).astype('<f4')
+    # より細めの目を閉じたときに、上げた下まぶたの肌がまつ毛に被らないよう、目の中と下まぶたを奥へ引く
+    x, y = abs(base[:, 0]), base[:, 1]
+    inside = ease(x, 0.012, 0.035) * (1 - ease(x, 0.1, 0.135)) * ease(y, 0.995, 1.03) * (1 - ease(y, 1.075, 1.1)) * (base[:, 2] < -0.01)
     if name == 'face':
-        # より細めの目を閉じたときに、上げた下まぶたの肌が、まつ毛に被らないようにする
+        inside = np.where(part['uv'][:, 1] < 0.27, 0, inside)
+    part['morphs']['eyes_narrower'][:, 2] += LID_BACK * inside
+    if name == 'face':
         # 瞳孔と瞳の模様を上げる（瞳の外枠は動かさない）
         away = np.hypot((abs(base[:, 0]) - 0.066) / 0.026, (base[:, 1] - 1.063) / 0.036)
         pupil = (abs(part['uv'][:, 0] - 0.5) > 0.3) & (part['uv'][:, 1] > 0.755)
         inner = np.where(pupil, 1, np.maximum(1 - away**2, 0)) * (part['uv'][:, 1] > 0.31) * (base[:, 1] > 1.02)
         part['morphs']['eyes_narrower'][:, 1] += PUPIL_RISE * inner
-        lash = part['uv'][:, 1] < 0.27
-        part['morphs']['eyes_narrower'][lash, 2] -= 0.005 + 0.005 * (1 - ease(abs(base[lash, 0]), 0.045, 0.065))
 
 # ---- 体型。足を細く、胸を小さくする ----
 def axis(y, *bones):
