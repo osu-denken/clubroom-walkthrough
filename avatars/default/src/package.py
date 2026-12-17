@@ -510,7 +510,7 @@ for name in ('head', 'face', 'detail'):
     around = (1 - ease(abs(part['position'][:, :1]), 0.03, 0.05)) * (1 - ease(part['position'][:, 1:2], 1.012, 1.03))
     smile = part['morphs']['smile'] * around * 0.45
     part['position'] += smile
-    for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'cheekPuff'):
+    for k in ('a', 'i', 'u', 'e', 'o', 'joy', 'angry', 'sorrow', 'fun', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff'):
         part['morphs'][k] = part['morphs'][k] - smile
 
 # 目を少し細く、つり目ぎみにする（細め）。flat を1にすると、下まぶたも平たくする（より細め）。表情も同じ変形を通す
@@ -1166,7 +1166,7 @@ def floats(a):
 # 描画回数を減らすため、同じ描き方の部品を1つの材質にまとめ、テクスチャの使っている範囲を1枚に並べる
 EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
 # 表情のカスタマイズで個別に調節する部分（metaroom-avatar の EXPRESSION_PARTS と同じ名前にする）
-EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'cheekPuff']
+EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff']
 GROUPS = {
     'face': ['face', 'detail', 'clipFace', 'clipWindow'],
     'head': ['head'],

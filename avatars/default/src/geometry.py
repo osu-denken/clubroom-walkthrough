@@ -91,6 +91,7 @@ EXPRESSIONS = {
     'mouthSmile': {'mouth_smile': 1},
     'mouthGrin': {'mouth_smile_open': 1},
     'mouthFrown': {'mouth_^': 1},
+    'mouthTriangle': {'mouth_sankaku': 1},
     'cheekPuff': {'mouth_cheek_puff': 1},
 }
 morphs = {name: sum(delta[k] * w for k, w in mix.items()) for name, mix in EXPRESSIONS.items()}
