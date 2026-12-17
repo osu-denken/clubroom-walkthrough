@@ -29,3 +29,13 @@ jobs:
           npx vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/room-server.log 2>&1 &
           npx --yes wait-on --timeout 60000 http://127.0.0.1:5173/
           node tests/browser-smoke.mjs
+      - name: Upload browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-smoke-failure
+          path: |
+            test-artifacts/
+            /tmp/room-server.log
+          if-no-files-found: ignore
+          retention-days: 7

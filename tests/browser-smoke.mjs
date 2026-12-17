@@ -1,9 +1,23 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
 
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const artifacts='test-artifacts';
+let context,page,tracing=false;
+const diagnostics=[];
 try{
-  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:960,height:640}});
+  context=await browser.newContext({serviceWorkers:'block',viewport:{width:960,height:640}});
+  await context.tracing.start({screenshots:true,snapshots:true,sources:true});
+  tracing=true;
+  page=await context.newPage();
+  const record=(kind,message)=>{
+    diagnostics.push({kind,message:String(message).slice(0,4000)});
+    if(diagnostics.length>200)diagnostics.shift();
+  };
+  page.on('console',message=>{if(['error','warning'].includes(message.type()))record(message.type(),message.text());});
+  page.on('pageerror',error=>record('pageerror',error.stack||error.message));
+  page.on('requestfailed',request=>record('requestfailed',`${request.url()} ${request.failure()?.errorText||''}`));
   const errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error(error);});
   page.on('requestfailed',request=>console.error('Request failed:',request.url(),request.failure()?.errorText));
@@ -310,4 +324,19 @@ try{
   assert.deepEqual(deviceResult, { lights: true, fan: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
-}finally{await browser.close();}
+}catch(error){
+  // Keep the original assertion/error; diagnostics must not replace it.
+  try{
+    await mkdir(artifacts,{recursive:true});
+    await Promise.allSettled([
+      writeFile(artifacts+'/diagnostics.json',JSON.stringify({error:error.stack||String(error),events:diagnostics},null,2)),
+      page?.screenshot({path:artifacts+'/failure.png',timeout:5000}),
+      tracing?context.tracing.stop({path:artifacts+'/trace.zip'}):undefined
+    ]);
+    tracing=false;
+  }catch(diagnosticError){console.error('Unable to save browser diagnostics',diagnosticError);}
+  throw error;
+}finally{
+  if(tracing)await context.tracing.stop().catch(error=>console.error('Unable to stop trace',error));
+  await browser.close();
+}
