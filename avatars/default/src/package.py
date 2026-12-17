@@ -33,6 +33,7 @@ VARIANTS = {
 parser = argparse.ArgumentParser()
 parser.add_argument('names', nargs='*', metavar='name', help=' / '.join(VARIANTS))
 parser.add_argument('--export', action='store_true')
+parser.add_argument('--surprised', action='store_true', help='表情「驚き」を加える（metaroom のサンプル用）')
 parser.add_argument('--output', type=Path, default=HERE.parents[1])
 args = parser.parse_args()
 targets = args.names or ['kernel', 'shell']
@@ -40,7 +41,7 @@ if unknown := set(targets) - set(VARIANTS):
     parser.error(f'unknown: {" ".join(sorted(unknown))}')
 if len(targets) > 1:
     # 同時に作る
-    options = ['--output', str(args.output), *(['--export'] if args.export else [])]
+    options = ['--output', str(args.output), *(['--export'] if args.export else []), *(['--surprised'] if args.surprised else [])]
     running = [subprocess.Popen([sys.executable, __file__, name, *options]) for name in targets]
     sys.exit(max([abs(p.wait()) for p in running]))
 TARGET = targets[0]
@@ -1404,7 +1405,7 @@ EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'a
 # 表情のカスタマイズで個別に調節する部分（metaroom-avatar の EXPRESSION_PARTS と同じ名前にする）
 EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff']
 # 上の表情を組み合わせて作る表情（重みは0〜100）。VRM 0.xの標準にない「驚き」は、VRM 1.0と同じ名前にする
-COMBINED_EXPRESSIONS = {'surprised': {'eyeWide': 100, 'browUp': 85, 'o': 65}}
+COMBINED_EXPRESSIONS = {'surprised': {'eyeWide': 100, 'browUp': 85, 'o': 65}} if args.surprised else {}
 GROUPS = {
     'face': ['face', 'detail', 'clipFace', 'clipWindow'],
     'head': ['head'],
