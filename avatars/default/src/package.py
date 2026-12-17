@@ -488,9 +488,9 @@ def sharpen(q, flat=0, lash=False):
     return q
 
 
-# 瞳をすり鉢状にくぼませ、手前に透明な丸いレンズを置く。角度を変えると、レンズの映り込みと瞳がずれて奥行きが出る
+# 瞳を浅くくぼませ、手前に角膜にあたる丸いレンズを重ねる。レンズの法線を球面にし、陰影（MatCap）で丸くふくらんで見せる
 EYE_CENTER, EYE_SIZE = np.array([0.0664, 1.064]), np.array([0.0262, 0.0362])  # 瞳の中心（右目は左右反転）と半径
-IRIS_DEPTH, LENS_GAP, LENS_DOME = 0.01, 0.003, 0.007  # 瞳をくぼませる深さ、瞳の縁とレンズのすき間、レンズのふくらみ（m）
+IRIS_DEPTH, LENS_GAP, LENS_DOME, LENS_ROUND = 0.003, 0.002, 0.006, 0.85  # 瞳をくぼませる深さ、瞳の縁とレンズのすき間、レンズのふくらみ（m）、縁での法線の傾き
 q = brow['position']
 away = np.hypot(*((np.stack([abs(q[:, 0]), q[:, 1]]) - EYE_CENTER[:, None]) / EYE_SIZE[:, None]))
 number = pieces(brow)
@@ -514,7 +514,9 @@ for side in (-1, 1):
     z = plane[0] * x + plane[1] * y + plane[2] - LENS_GAP - LENS_DOME * (1 - radius**2)
     sides.append(np.stack([side * x, y, z], 1))
 lens['position'] = np.concatenate(sides).astype('<f4')
-lens['normal'] = np.tile(np.array([0, 0, -1], '<f4'), (len(lens['position']), 1))
+lens['normal'] = np.concatenate(
+    [np.stack([side * disc[:, 0] * LENS_ROUND, disc[:, 1] * LENS_ROUND, -np.sqrt(1 - (radius * LENS_ROUND) ** 2)], 1) for side in (-1, 1)]
+).astype('<f4')
 # 映り込みの向きは、左右の目で揃える（VRM 0.x は -Z が正面のため、見た目の右は -X）
 lens['uv'] = np.tile(np.stack([0.5 - disc[:, 0] * 0.49, 0.5 - disc[:, 1] * 0.49], 1), (2, 1)).astype('<f4')
 lens['indices'] = np.concatenate([quads, quads + len(disc)]).ravel().astype(np.uint32)
@@ -830,15 +832,14 @@ face = ramp(
 face[(grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)] = (20, 18, 30, 255)
 face[lid, :3] = (255, 236, 228)
 # 上まぶたが瞳に落とす影
-face[..., :3] *= 1 - 0.3 * ((1 - step(grid_y, 0.38, 0.54)) * iris)[..., None]
+face[..., :3] *= 1 - 0.12 * ((1 - step(grid_y, 0.38, 0.54)) * iris)[..., None]
 images['face'] = face
-# レンズの映り込み。白い窓の光と小さな光、下の縁の淡い光を、透明度だけで描く
+# レンズ。縁に近いほど濃く重ねる。瞳孔が白いため、白い光の点は描かない
 gx, gy = (np.mgrid[0:256, 0:256][::-1] + 0.5) / 128 - 1
-spot = lambda x, y, w, h: 1 - step(np.hypot((gx - x + 0.25 * (gy - y)) / w, (gy - y) / h), 0.75, 1.1)
 edge = np.hypot(gx, gy)
-glow = step(edge, 0.62, 0.86) * (1 - step(edge, 0.9, 0.97)) * step(gy, 0.1, 0.7)
-shine = np.maximum.reduce([0.95 * spot(-0.4, -0.22, 0.2, 0.17), 0.75 * spot(0.4, 0.3, 0.09, 0.08), 0.4 * glow, 0.1 * (1 - step(edge, 0.85, 0.95)) * (1 - step(gy + gx * 0.3, -0.15, 0.05))])
-images['lens'] = np.dstack([np.full((256, 256, 3), 255.0), shine * 255])
+images['lens'] = np.dstack([np.zeros((256, 256, 3)), 255 * (0.06 + 0.34 * step(edge, 0.25, 0.85)) * (1 - step(edge, 0.7, 0.9))])
+# レンズの陰影。上は暗く、下は明るい球面とする
+SPHERE = Image.fromarray((np.array([16, 40, 120]) + (np.array([150, 225, 255]) - [16, 40, 120]) * step(gy + 0.15 * gx, -0.45, 0.75)[..., None]).astype('uint8'))
 paint('face', 'lashes', lashes | ((grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)))
 paint('face', 'eyes', iris & (grid_x >= 0.022))
 paint('face', 'skin', lid)
@@ -1297,7 +1298,7 @@ for n in GROUPS:
                 '_ShadeColor': [1, 0.86, 0.84, 1] if warm else [1, 1, 1, 1] if n in PLAIN else [0.8, 0.84, 0.96, 1],
                 '_OutlineColor': [0.62, 0.42, 0.44, 1] if warm else [0.26, 0.3, 0.5, 1],
             },
-            'textureProperties': {'_MainTex': k, '_ShadeTexture': k},
+            'textureProperties': {'_MainTex': k, '_ShadeTexture': k, **({'_SphereAdd': len(GROUPS)} if n in BLEND else {})},
             'keywordMap': {
                 **({'_ALPHATEST_ON': True} if n in CUTOUT else {'_ALPHABLEND_ON': True} if n in BLEND else {}),
                 **({'MTOON_OUTLINE_WIDTH_WORLD': True, 'MTOON_OUTLINE_COLOR_FIXED': True} if outline else {}),
@@ -1305,6 +1306,9 @@ for n in GROUPS:
             'tagMap': {'RenderType': 'TransparentCutout' if n in CUTOUT else 'Transparent' if n in BLEND else 'Opaque'},
         }
     )
+buffer = io.BytesIO()
+SPHERE.save(buffer, 'PNG', optimize=True)
+image_list.append({'name': 'sphere', 'mimeType': 'image/png', 'bufferView': view(buffer.getvalue())})
 
 meshes = []
 for label, primitives in MESHES.items():
