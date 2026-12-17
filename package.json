@@ -16,10 +16,10 @@
     "vite": "^6.4.6"
   },
   "dependencies": {
-    "@metaroom/avatar": "github:kmmz532/metaroom-avatar#a71cc2fa39668ae6c13eb335cec48f01a93866f2",
+    "@metaroom/avatar": "github:kmmz532/metaroom-avatar#c9336582ed1dfcd58cccea68d9d7d9574f7a54f9",
     "@metaroom/p2p": "github:kmmz532/metaroom-p2p#595bc0a50ca0eb85012b78ee03554534b4a68dae",
     "@pixiv/three-vrm": "^3.6.1",
-    "metaroom": "github:kmmz532/metaroom#a4ab50a467fc4ad9f0db84a443ce3f7bed91c942",
+    "metaroom": "github:kmmz532/metaroom#312fac933b4c4af3ec270ec9d802df2166ada4a9",
     "peerjs": "1.5.5",
     "qrcode-generator": "^1.4.4",
     "three": "^0.168.0"
