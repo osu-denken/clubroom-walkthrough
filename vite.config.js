@@ -47,6 +47,8 @@ function packageAddons() {
 
 // 素材の一覧（virtual:metaroom-assets）。metaroom のプラグインの素材を、部室のプラグイン・部屋・assets/ の素材で上書きする
 const { metaroomAssets } = await import(pathToFileURL(metaroomFile('vite/assets.js')).href);
+// avatars/ の VRM の一覧（virtual:metaroom-avatars）
+const { metaroomAvatars } = await import(pathToFileURL(metaroomFile('vite/avatars.js')).href);
 // plugins/ のプラグインの一覧と読み込む順（virtual:metaroom-plugins）
 const { metaroomPlugins } = await import(pathToFileURL(metaroomFile('vite/plugins.js')).href);
 
@@ -74,6 +76,7 @@ export default defineConfig({
     // Service Worker（sw.js）は metaroom のものを使用する
     servePwaWorker(metaroomFile('pwa/sw.js')),
     metaroomAssets(),
+    metaroomAvatars(),
     metaroomPlugins(),
     {
       name: 'copy-static-files',

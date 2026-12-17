@@ -1,8 +1,10 @@
 # geometry.glb と Texture/ から、標準アバター（avatars/kernel.vrm・avatars/shell.vrm）を作る
-#   python package.py [kernel] [shell] [--export]
-# 名前を省略すると両方を作る。カーネルは長い髪とスカート、シェルは短い髪と半ズボン、細めのつり目
+#   python package.py [kernel] [shell] [pixel] [voxel] [--export] [--output フォルダー]
+# 名前を省略すると、カーネルとシェルを作る。ピクセルとボクセルは、metaroom のサンプルに置く色違い。
+# カーネルは長い髪とスカート、シェルは短い髪と半ズボン、細めのつり目
 # --export は、塗り替えた後のテクスチャを export/<名前>/ に書き出す。
 # 編集した画像を override/<名前>/ に同じファイル名で置くと、次に作るときにその画像を使用する
+import argparse
 import io
 import json
 import re
@@ -17,17 +19,34 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 HERE = Path(__file__).resolve().parent
-OPTIONS = {a for a in sys.argv[1:] if a.startswith('--')}
-targets = [a for a in sys.argv[1:] if a not in OPTIONS] or ['kernel', 'shell']
-if unknown := set(targets) - {'kernel', 'shell'} | OPTIONS - {'--export'}:
-    sys.exit(f'unknown: {" ".join(sorted(unknown))}')
+# サンプル（metaroom の sample/avatars/）の2体。形は base と同じで、ネクタイ・髪飾り・袖の文字を除き、色を変える
+SAMPLE_COLORS = {
+    'jacket': '#f1e5d1', 'accent': '#436557', 'line': '#93ae98', 'shirt': '#735651', 'bottom': '#3f4845', 'frill': '#dfd9ce',
+    'inner': '#3f4845', 'socks': '#474640', 'warmers': '#ddd1bf', 'shoes': '#eee5d6', 'shoeAccent': '#50635b',
+}
+VARIANTS = {
+    'kernel': {'title': 'Kernel', 'base': 'kernel'},
+    'shell': {'title': 'Shell', 'base': 'shell'},
+    'pixel': {'title': 'Pixel', 'base': 'kernel', 'plain': True, 'colors': SAMPLE_COLORS},
+    'voxel': {'title': 'Voxel', 'base': 'shell', 'plain': True, 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
+}
+parser = argparse.ArgumentParser()
+parser.add_argument('names', nargs='*', metavar='name', help=' / '.join(VARIANTS))
+parser.add_argument('--export', action='store_true')
+parser.add_argument('--output', type=Path, default=HERE.parents[1])
+args = parser.parse_args()
+targets = args.names or ['kernel', 'shell']
+if unknown := set(targets) - set(VARIANTS):
+    parser.error(f'unknown: {" ".join(sorted(unknown))}')
 if len(targets) > 1:
     # 同時に作る
-    running = [subprocess.Popen([sys.executable, __file__, name, *OPTIONS]) for name in targets]
+    options = ['--output', str(args.output), *(['--export'] if args.export else [])]
+    running = [subprocess.Popen([sys.executable, __file__, name, *options]) for name in targets]
     sys.exit(max([abs(p.wait()) for p in running]))
 TARGET = targets[0]
-SHELL = TARGET == 'shell'
-source, textures, output = HERE / 'geometry.glb', HERE / 'Texture', HERE.parents[1] / f'{TARGET}.vrm'
+VARIANT = VARIANTS[TARGET]
+SHELL, PLAIN_STYLE = VARIANT['base'] == 'shell', VARIANT.get('plain', False)
+source, textures, output = HERE / 'geometry.glb', HERE / 'Texture', args.output / f'{TARGET}.vrm'
 raw = Path(source).read_bytes()
 size = struct.unpack('<I', raw[12:16])[0]
 gltf = json.loads(raw[20 : 20 + size])
@@ -117,7 +136,7 @@ def merge(name):
     return {'name': name, 'indices': np.concatenate(indices), 'morphs': group[0]['morphs'], **joined}
 
 
-ORDER = ['head', 'face', 'detail', 'skin', 'arms', 'tights', 'feet', 'hair', 'ears', 'shirt', 'jacket', 'tie', 'skirt', 'boots']
+ORDER = ['head', 'face', 'detail', 'skin', 'torso', 'arms', 'tights', 'feet', 'hair', 'ears', 'shirt', 'jacket', 'tie', 'skirt', 'boots']
 parts = [merge(n) for n in ORDER]
 by_name = {p['name']: p for p in parts}
 
@@ -640,23 +659,24 @@ for name in ('jacket', 'shirt'):
     if SHELL:
         p += drop
     part['morphs'] = {'length': -drop if SHELL else drop}
+TORSO_INSET = 0.002  # 胴体を縮める量（m）
 HEM, CUFF, WAIST = 0.465, 0.486, 0.7  # 半ズボンの裾、折り返しの上端、腰の高さ
 # 半ズボン。左右の裾と腰回りを、高さごとの寸法から作る
 leg = by_name['tights']
 tri = leg['indices'].reshape(-1, 3)
-# 半ズボンのときに隠れる足の面は、スカートと一緒に表示する（動いても透けて見えないようにする）
+# 腰。半ズボンから突き抜けないように足と分け、半ズボンを着けている間だけ隠す
 covered = (leg['position'][tri][:, :, 1] >= HEM + 0.035).all(1)
 parts.append({**leg, 'name': 'hips', 'indices': tri[covered].ravel()})
 leg['indices'] = tri[~covered].ravel()
-SIZE = {  # 高さ: 外側, 内側, 中心, 前, 後ろ
+SIZE = {  # 高さ: 外側, 内側, 中心, 前, 後ろ（中心を0にした高さでは、左右が1つの輪になる）
     0.44: (0.146, 0.017, 0.081, 0.003, 0.137),
     0.49: (0.147, 0.014, 0.08, 0.001, 0.141),
     0.525: (0.147, 0.007, 0.074, -0.003, 0.15),
     0.545: (0.146, 0, 0.06, -0.006, 0.157),
-    0.59: (0.141, 0, 0.035, -0.011, 0.168),
-    0.625: (0.126, 0, 0.03, -0.006, 0.162),
-    0.66: (0.1, 0, 0.03, 0.004, 0.14),
-    0.7: (0.092, 0, 0.03, 0.01, 0.12),
+    0.59: (0.142, 0, 0, -0.02, 0.173),
+    0.625: (0.138, 0, 0, -0.021, 0.175),
+    0.66: (0.13, 0, 0, -0.021, 0.168),
+    0.7: (0.114, 0, 0, -0.02, 0.141),
 }
 levels = [HEM, 0.475, CUFF, CUFF + 0.001, 0.498, 0.51, 0.525, 0.535, 0.545, 0.565, 0.59, 0.61, 0.63, 0.66, WAIST]
 RING = 24
@@ -702,6 +722,12 @@ joint = np.argsort(-weights, 1)[:, :4]
 weight = np.take_along_axis(weights, joint, 1)
 parts.append({'name': 'shorts', 'morphs': {}, 'position': p.astype('<f4'), 'normal': normal.astype('<f4'), 'uv': np.concatenate(sheet).astype('<f4'),
     'joints': joint.astype(np.uint8), 'weights': (weight / weight.sum(1, keepdims=True)).astype('<f4'), 'indices': faces})
+
+# 胴体は、服や首・腕・足と重なる面がちらつかないように、少し内側へ縮める
+torso = by_name['torso']
+_, weld = np.unique(torso['position'].round(5), axis=0, return_inverse=True)
+out = np.stack([np.bincount(weld.ravel(), torso['normal'][:, k]) for k in range(3)], 1)[weld.ravel()]
+torso['position'] = (torso['position'] - out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-9) * TORSO_INSET).astype('<f4')
 
 # 靴の筒を短くし、靴下を見せる
 p = by_name['boots']['position']
@@ -835,7 +861,7 @@ images = {}
 
 # ---- 色を変えられる部分 ----
 # zones[画像] の各画素は (部分の番号, 混ざる部分の番号, 混ざる割合)。番号 0 は色を変えない
-ZONES = ['hair', 'hairTip', 'earInner', 'eyes', 'lashes', 'skin', 'jacket', 'accent', 'line', 'shirt', 'tie', 'bottom', 'frill', 'socks', 'warmers', 'shoes', 'shoeAccent', 'clipFace', 'clipWindow', 'clipBase', 'clipLine']
+ZONES = ['hair', 'hairTip', 'earInner', 'eyes', 'lashes', 'skin', 'jacket', 'accent', 'line', 'shirt', 'tie', 'bottom', 'frill', 'inner', 'socks', 'warmers', 'shoes', 'shoeAccent', 'clipFace', 'clipWindow', 'clipBase', 'clipLine']
 zones = {}
 
 
@@ -923,6 +949,17 @@ white = (abs(abs(grid_x - 0.5) - 0.38) < 0.15) & (abs(grid_y - 0.545) < 0.16) & 
 paint('head', 'skin', (images['head'][..., 0] - images['head'][..., 2] > 4) & (lum(images['head']) > 140) & ~white)  # 白目は含めない
 paint('skin', 'skin')
 zones['arms'] = zones['skin']
+# 胴体。首元を丸く開けた肌着を着せる
+place = bake(by_name['torso'], by_name['torso']['position'])
+neckline = 0.885 + 0.035 * step(abs(place[..., 0]), 0.03, 0.075)
+inner = (place[..., 1] < neckline) & (abs(place[..., 0]) < 0.118)
+# 面に覆われない画素は、縮小時に隣の色がにじまないように、近くの画素にそろえる
+spread = np.asarray(Image.fromarray(inner).convert('L').filter(ImageFilter.MaxFilter(15))) > 0
+inner |= np.isnan(place[..., 0]) & spread
+images['torso'] = images['skin'].copy()
+images['torso'][inner, :3] = NAVY
+paint('torso', 'skin')
+paint('torso', 'inner', inner)
 
 jacket = ramp(load('jacket'), [(150, (150, 170, 214)), (200, (206, 219, 244)), (228, (246, 249, 255)), (255, WHITE)])
 place = bake(by_name['jacket'], by_name['jacket']['position'])
@@ -955,6 +992,8 @@ row = 0.5 + (x - 0.312) / size[1]
 inside = outside & (place[..., 0] < -0.2) & (column > 0) & (column < 1) & (row > 0) & (row < 1)
 ink = np.zeros((N, N))
 ink[inside] = text[(row[inside] * text.shape[0]).astype(int), (column[inside] * text.shape[1]).astype(int)]
+if PLAIN_STYLE:
+    ink[:] = 0
 blend(jacket, COBALT, ink)
 images['jacket'] = jacket
 paint('jacket', 'jacket', None, 'accent', ink)
@@ -1022,7 +1061,7 @@ paint('socks', 'socks')
 paint('socks', 'line', np.broadcast_to(stripe[:, None], (256, 8)))
 zones['sockFeet'] = zones['socks']
 
-# 足。高さで、ショートパンツと素肌に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
+# 足。高さで、肌着と素肌に塗り分ける（縦の位置を、そのままテクスチャの縦に割り当てる）
 leg = by_name['tights']
 low, high = 0.09, 0.7
 leg['uv'] = np.stack([np.full(len(leg['position']), 0.5), (leg['position'][:, 1] - low) / (high - low)], 1).astype('<f4')
@@ -1033,7 +1072,7 @@ tights[level > 0.515, :, :3] = NAVY
 images['tights'] = images['hips'] = images['feet'] = tights
 by_name['feet']['uv'] = np.stack([np.full(len(foot['position']), 0.5), np.clip(foot['position'][:, 1] * 3, 0.1, 0.4)], 1).astype('<f4')  # 素肌
 paint('tights', 'skin')
-paint('tights', 'bottom', np.broadcast_to((level > 0.515)[:, None], (512, 8)))
+paint('tights', 'inner', np.broadcast_to((level > 0.515)[:, None], (512, 8)))
 zones['hips'] = zones['feet'] = zones['tights']
 next(p for p in parts if p['name'] == 'hips')['uv'] = leg['uv']
 
@@ -1179,8 +1218,8 @@ GROUPS = {
     'face': ['face', 'detail', 'clipFace', 'clipWindow'],
     'head': ['head'],
     'hair': ['hair', 'ears'],
-    'skin': ['skin', 'arms', 'tights', 'feet'],
-    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'hips', 'shorts'],
+    'skin': ['skin', 'arms', 'tights', 'feet', 'torso', 'hips'],
+    'clothes': ['jacket', 'skirt', 'shirt', 'boots', 'tie', 'socks', 'sockFeet', 'shorts'],
     'lens': ['lens'],
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）
@@ -1189,6 +1228,8 @@ MESHES = {
     'Hair': [('hair', ['hair'])],
     'Ears': [('hair', ['ears'])],
     'Skin': [('skin', ['skin'])],
+    'Torso': [('skin', ['torso'])],
+    'Hips': [('skin', ['hips'])],
     'Arms': [('skin', ['arms'])],
     'Legs': [('skin', ['tights'])],
     'Feet': [('skin', ['feet'])],
@@ -1198,17 +1239,22 @@ MESHES = {
     'Shirt': [('clothes', ['shirt'])],
     'Shoes': [('clothes', ['boots'])],
     'Tie': [('clothes', ['tie'])],
-    'Skirt': [('clothes', ['skirt', 'hips'])],
+    'Skirt': [('clothes', ['skirt'])],
     'Shorts': [('clothes', ['shorts'])],
     'Clip Face': [('face', ['clipFace'])],
     'Clip Window': [('face', ['clipWindow'])],
     'Lens': [('lens', ['lens'])],
 }
+if PLAIN_STYLE:
+    dropped = {'tie', 'clipFace', 'clipWindow'}
+    GROUPS = {k: [n for n in members if n not in dropped] for k, members in GROUPS.items()}
+    MESHES = {k: v for k, v in MESHES.items() if not dropped & {n for _, members in v for n in members}}
+    parts = [p for p in parts if p['name'] not in dropped]
 MORPHS = {'Face': [*EXPRESSIONS, *EXPRESSION_PARTS, *(f'eyes_{k}' for k in EYES)], 'Lens': [f'eyes_{k}' for k in EYES], 'Jacket': ['length'], 'Shirt': ['length']}
-SMALL = {'skin': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
+SMALL = {'skin': 512, 'torso': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 # 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
 for key, image in images.items():
-    if '--export' in OPTIONS:
+    if args.export:
         folder = HERE / 'export' / TARGET
         folder.mkdir(parents=True, exist_ok=True)
         Image.fromarray(np.clip(image, 0, 255).astype('uint8'), 'RGBA').save(folder / f'{key}.png')
@@ -1291,6 +1337,51 @@ by_name = {p['name']: p for p in parts}
 sheets, masks = {}, {}
 for name, members in GROUPS.items():
     sheets[name], masks[name] = atlas([by_name[n] for n in members])
+
+
+# 部分の標準の色は、その部分の画素の代表値とする
+def standard(zone):
+    if zone == 'hairTip':
+        return 122, 196, 248
+    if zone == 'earInner':
+        return 250, 190, 196
+    k = ZONES.index(zone) + 1
+    pixels = np.concatenate([np.asarray(sheets[n])[..., :3][(m[..., 0] == k) & (m[..., 2] == 0)] for n, m in masks.items() if n != 'lens'])
+    # 濃い線や影が多い部分は、目に付く明るい側の色を選ぶ
+    level = 70 if zone in ('eyes', 'shoeAccent', 'clipWindow') else 50
+    light = lum(pixels)
+    return np.median(pixels[abs(light - np.percentile(light, level)) < 6], 0)
+
+
+# 使っている部分だけを、カスタマイズの対象にする
+USED = [z for k, z in enumerate(ZONES) if any((m[..., :2] == k + 1).any() for m in masks.values())]
+STANDARD = {z: np.array(standard(z), float) for z in USED}
+
+
+# 標準の色を塗り替える。計算は、metaroom の recolorPixels（avatar/avatar-customize.js）と同じ
+def recolor(sheet, mask, colors):
+    rgba = np.asarray(sheet).copy()
+    pixels = rgba[..., :3].astype(float)
+    table = np.zeros((2, len(ZONES) + 1, 3))
+    for k, z in enumerate(ZONES):
+        if z in STANDARD:
+            table[0, k + 1], table[1, k + 1] = STANDARD[z], colors.get(z, STANDARD[z])
+    ratio = np.where(mask[..., 1] > 0, mask[..., 2] / 255, 0)[..., None]
+    old, new = (t[mask[..., 0]] * (1 - ratio) + t[mask[..., 1]] * ratio for t in table)
+    distance = abs(old - new).max(-1, keepdims=True)
+    shade = (lum(pixels) / np.maximum(lum(old), 1))[..., None]
+    light = np.clip((shade - 1) * 0.5, 0, 1)
+    before, after = (np.where(shade <= 1, c * shade, c + (255 - c) * light) for c in (old, new))
+    painted = after + (pixels - before) * np.maximum(1 - distance / 96, 0)
+    pick = (mask[..., 0] > 0) & (distance[..., 0] > 0)
+    rgba[..., :3][pick] = np.clip(np.rint(painted[pick]), 0, 255)
+    return Image.fromarray(rgba, 'RGBA')
+
+
+if 'colors' in VARIANT:
+    colors = {z: np.array([int(c[i : i + 2], 16) for i in (1, 3, 5)], float) for z, c in VARIANT['colors'].items()}
+    sheets = {n: recolor(sheet, masks[n], colors) for n, sheet in sheets.items()}
+    STANDARD |= colors
 
 
 # 表情は、動く頂点だけを記録する
@@ -1407,20 +1498,7 @@ for label, primitives in MESHES.items():
     meshes.append(mesh)
 
 # ---- カスタマイズ ----
-# 色の部分（標準の色は、その部分の画素の代表値）と、着せ替えの選択肢。metaroom が読み取って画面に出す
-def standard(zone):
-    if zone == 'hairTip':
-        return 122, 196, 248
-    if zone == 'earInner':
-        return 250, 190, 196
-    k = ZONES.index(zone) + 1
-    pixels = np.concatenate([np.asarray(sheets[n])[..., :3][(m[..., 0] == k) & (m[..., 2] == 0)] for n, m in masks.items() if n != 'lens'])
-    # 濃い線や影が多い部分は、目に付く明るい側の色を選ぶ
-    level = 70 if zone in ('eyes', 'shoeAccent', 'clipWindow') else 50
-    light = lum(pixels)
-    return np.median(pixels[abs(light - np.percentile(light, level)) < 6], 0)
-
-
+# 色の部分と、着せ替えの選択肢。metaroom が読み取って画面に出す
 def mask_view(mask):
     buffer = io.BytesIO()
     Image.fromarray(mask, 'RGB').save(buffer, 'PNG', optimize=True)
@@ -1429,7 +1507,7 @@ def mask_view(mask):
 
 own = lambda shell: int(shell != SHELL)  # 標準と違う形を選んだときに、モーフを加える
 customize = {
-    'zones': [{'id': z, 'color': '#%02x%02x%02x' % tuple(int(v) for v in standard(z))} for z in ZONES],
+    'zones': [{'id': z, 'color': '#%02x%02x%02x' % tuple(int(v) for v in STANDARD[z])} for z in USED],
     'masks': {
         n: {'view': mask_view(m), 'zones': [z for k, z in enumerate(ZONES) if (m[..., :2] == k + 1).any()]}
         for n, m in masks.items()
@@ -1441,7 +1519,7 @@ customize = {
             'value': 'shorts' if SHELL else 'skirt',
             'options': [
                 {'id': 'skirt', 'nodes': ['Skirt'], 'morphs': {'length': own(False)}},
-                {'id': 'shorts', 'nodes': ['Shorts'], 'morphs': {'length': own(True)}},
+                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Hips'], 'morphs': {'length': own(True)}},
             ],
         },
         {
@@ -1450,7 +1528,7 @@ customize = {
             'options': [{'id': k, 'morphs': {f'eyes_{m}': int(m == k) for m in EYES}} for k in ('round', *EYES)],
         },
     ],
-    # 上着と靴を着けている間は、突き抜けないように下の腕と足先（covers）を隠す
+    # 上着・靴・半ズボンを着けている間は、突き抜けないように下の腕・足先・腰（covers）を隠す
     'toggles': [
         {'id': i, 'nodes': nodes, **({'covers': covers} if covers else {})}
         for i, nodes, covers in (
@@ -1464,11 +1542,12 @@ customize = {
             ('jacket', ['Jacket'], ['Arms']),
             ('shirt', ['Shirt'], None),
             ('bottom', ['Skirt', 'Shorts'], None),
-            ('skin', ['Skin', 'Arms'], None),
+            ('skin', ['Skin', 'Torso', 'Hips', 'Arms'], None),
             ('legs', ['Legs', 'Feet'], None),
             ('socks', ['Socks', 'Sock Feet'], None),
             ('shoes', ['Shoes'], ['Feet', 'Sock Feet']),
         )
+        if all(n in MESHES for n in nodes)
     ],
 }
 
@@ -1537,7 +1616,7 @@ vrm = {
     'exporterVersion': 'clubroom',
     'specVersion': '0.0',
     'meta': {
-        'title': 'Shell' if SHELL else 'Kernel',
+        'title': VARIANT['title'],
         'version': '2.0',
         'author': 'clubroom',
         'reference': 'サリオン（かにランゲージ）、シャペル（lowteq）',

@@ -5,11 +5,11 @@
 | パス | 内容 |
 | --- | --- |
 | `kernel.vrm`・`shell.vrm` | 標準アバターのカーネルとシェル。シェルは髪型・服装・目の形が異なる |
-| `avatars.json` | 表示名（`name`）と身長（`height`。耳の先まで、単位は m）。記載した順に並び、先頭が初期のアバターとなる。記載のないVRMは、ファイル名で末尾に表示する |
+| `avatars.json` | 表示名（`name`）と身長（`height`。耳の先まで、単位は m）。記載した順に並び、先頭が初期のアバターとなる。記載のないVRMは、ファイル名で末尾に表示する。省略可 |
 | `default/src/` | カーネルとシェルの素材と生成スクリプト |
 | `default/LICENSE` | カーネルとシェル、およびその素材のライセンス（CC0 1.0） |
 
-カーネルとシェルは、CC0のモデル「サリオン」（かにランゲージ）を改変し、「シャペル」（lowteq）の耳を組み合わせたものである。色・服装・目の形・部位の表示は、アクションメニューの「カスタマイズ」で変更できる。
+カーネルとシェルは、CC0のモデル「サリオン」（かにランゲージ）を改変し、「シャペル」（lowteq）の耳を組み合わせたものである。色・服装・目の形・部位の表示は、アクションメニューの「カスタマイズ」で変更できる。服を外すと、肌着を着た素体を表示する。
 
 URLに `?noavatar` を付けると、標準アバターを読み込まない。
 
@@ -24,6 +24,12 @@ Python（numpy・Pillow）を使用する。次のコマンドで `kernel.vrm` �
 ```sh
 python avatars/default/src/package.py
 python avatars/default/src/package.py shell
+```
+
+`pixel` と `voxel` は、metaroomのサンプルに置く色違いのアバターである。ネクタイ・髪飾り・袖の文字を除いている。配色は `package.py` の `VARIANTS` で変更する。metaroomのサンプルのアバターは、次のコマンドで作り直す。
+
+```sh
+python avatars/default/src/package.py kernel shell pixel voxel --output ../metaroom/sample/avatars
 ```
 
 | 変更する内容 | 方法 |

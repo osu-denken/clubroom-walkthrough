@@ -9,28 +9,11 @@ import { createPlayer } from 'metaroom';
 import * as THREE from 'three';
 import { applyBodyPose } from 'metaroom/avatar/pose.js';
 import { bindFileDrop, bindFileInputs } from 'metaroom/ui/file-drop.js';
-import avatarSettings from '../../avatars/avatars.json';
+import avatars from 'virtual:metaroom-avatars';
 import { DEBUG, debugLog } from '../debug/log.js';
 
 // 動作確認用: URL に ?noavatar を付けると、標準アバターのモデルを読み込まない（箱型のアバターのままにする）
 const NO_AVATAR = new URLSearchParams(location.search).has('noavatar');
-
-// 標準アバター。avatars/ に置いた VRM を自動で一覧に加える（id はファイル名）。
-// avatars/avatars.json に書いたものを先に並べ、名前と身長（耳の先まで。m）を反映する
-const AVATAR_FILES = Object.fromEntries(
-  Object.entries(import.meta.glob('../../avatars/*.vrm', { query: '?url', import: 'default', eager: true })).map(
-    ([path, url]) => [
-      path
-        .split('/')
-        .pop()
-        .replace(/\.vrm$/, ''),
-      url
-    ]
-  )
-);
-const AVATARS = [...new Set([...Object.keys(avatarSettings), ...Object.keys(AVATAR_FILES)])]
-  .filter((id) => AVATAR_FILES[id])
-  .map((id) => ({ id, name: id, ...avatarSettings[id], url: AVATAR_FILES[id] }));
 
 const INSPECT_LOOK_Y = 0.9; // 調べる物を見るときの視線の高さ（m）
 
@@ -96,7 +79,7 @@ export default function playerPlugin({
           debugLog,
           debug: DEBUG,
           session,
-          defaultModels: NO_AVATAR ? [] : AVATARS,
+          defaultModels: NO_AVATAR ? [] : avatars,
           onChange: avatarBar.show
         },
         sitting: { walkSpeed: () => player.movement.WALK_SPEED * 0.7 },

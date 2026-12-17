@@ -127,7 +127,7 @@ for name in morphs:
 for name in morphs:
     face.data.attributes.remove(face.data.attributes['morph_' + name])
 
-# ---- 体と服。体型を決め、服に隠れる部分を取り除く ----
+# ---- 体と服。体型を決め、服の下の胴体を分ける ----
 for obj in meshes:
     if obj is face or not obj.data.shape_keys:
         continue
@@ -141,8 +141,19 @@ for obj in meshes:
 body = data.objects['Body Base']
 c = coords(body.data.vertices)
 x, z = abs(c[:, 0]), c[:, 2]
-# 上着と靴を外したときのために、腕と足先は残す
-delete_vertices(body, (z > 0.69) & (x < 0.12) & ((z < 0.9) | (x > 0.07)))
+inside = (z > 0.69) & (x < 0.12) & ((z < 0.9) | (x > 0.07))
+# 服の下の胴体は、別の部品にする。首・腕・足との継ぎ目が開かないように、周りの面を2周分重ねる
+torso = body.copy()
+torso.data = body.data.copy()
+torso.name = 'Torso'
+bpy.context.scene.collection.objects.link(torso)
+near = inside.copy()
+edges = np.array([e.vertices for e in body.data.edges])
+for _ in range(3):
+    near[edges[near[edges].any(1)]] = True
+delete_vertices(torso, ~near)
+delete_vertices(body, inside)
+meshes.append(torso)
 skirt = data.objects['Skirt']
 tag = {g.index for g in skirt.vertex_groups if g.name.startswith('Waist Acc')}
 weight = np.array([sum(g.weight for g in v.groups if g.group in tag) for v in skirt.data.vertices])
@@ -156,6 +167,7 @@ def material(name):
 SLOTS = {
     'Body': ['m_head', 'm_face', 'm_detail'],
     'Body Base': ['m_skin'],
+    'Torso': ['m_torso'],
     'Boots': ['m_boots'],
     'Hair': ['m_hair'],
     'Hair Base': ['m_hair'],
@@ -179,7 +191,7 @@ for p in body.data.polygons:
         p.material_index = 2
 
 # 面が細かすぎる服と手を間引く。陰影が変わらないように、法線は元の形から写す
-for name, ratio in (('Jacket', 0.5), ('Boots', 0.5), ('Body Base', 0.55)):
+for name, ratio in (('Jacket', 0.5), ('Boots', 0.5), ('Body Base', 0.55), ('Torso', 0.55)):
     obj = data.objects[name]
     original = obj.copy()
     original.data = obj.data.copy()
