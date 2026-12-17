@@ -361,7 +361,11 @@ if SHELL:
     # 顔の横に垂れる房は、短くするとこめかみの房や横の跳ねと重なるため除く
     drop |= lock & ~fan & ~middle & ~fringe
 triangles = hair['indices'].reshape(-1, 3)
-faces, points, rows = [triangles[~drop[triangles[:, 0]]]], [p], [np.arange(len(p))]
+keep = ~drop[triangles[:, 0]]
+if SHELL:
+    # 切り詰めた長い髪の下側は、襟足の房の内側に刺さるため除く（耳の後ろは、肌が見えるため残す）
+    keep &= ~(back[triangles[:, 0]] & (p[triangles, 1].max(1) < 1.1) & (p[triangles, 2].min(1) > 0.12))
+faces, points, rows = [triangles[keep]], [p], [np.arange(len(p))]
 for pick, shape in ((middle, thin), (fan, flick), *([] if SHELL else [(rear, nape)])):
     number = np.cumsum(pick) - 1 + sum(map(len, points))
     faces.append(number[triangles[pick[triangles[:, 0]]]])
@@ -375,6 +379,9 @@ for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
 low = np.flatnonzero(fan & (p[:, 2] > 0.01) & (p[:, 1] < 1.16))
 if SHELL:
     hair['uv'][low] = nape_uv(p[low, 1])
+    # 切り詰めた房の残りが、襟足の房の間から違う色で見えないようにする
+    inner = np.flatnonzero(back)
+    hair['uv'][inner] = nape_uv(p[inner, 1])
 if not SHELL:
     fixed = slice(len(hair['weights']) - len(nape), None)
     hair['joints'][fixed] = [index['Head'], 0, 0, 0]
@@ -419,6 +426,47 @@ out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
 round_ = (ease(q[:, 2], 0.04, 0.12) * ease(q[:, 1], 1.02, 1.12) * 0.9)[:, None]
 hair['normal'] = hair['normal'] * (1 - round_) + out * round_
 hair['normal'] = (hair['normal'] / np.linalg.norm(hair['normal'], axis=1, keepdims=True)).astype('<f4')
+
+# 頭に固定された髪のうち、どの向きから見てもほかの面に隠れる三角形を除く（揺れる髪は、動くと見えるため残す）
+def hidden(triangles, solid):
+    GRID, STEP, NEAR = 0.0025, 0.0015, 0.003  # 奥行きを比べる升目と点の間隔、見えるとみなす奥行きの差（m）
+    a, b, c = np.concatenate([triangles, solid]).transpose(1, 0, 2)
+    size = np.clip(np.ceil(np.sqrt(np.linalg.norm(np.cross(b - a, c - a), axis=1)) / STEP), 2, 60).astype(int)
+    points, owner = [], []
+    for n in np.unique(size):
+        u, v = np.mgrid[0 : n + 1, 0 : n + 1].reshape(2, -1) / n
+        u, v = u[u + v < 1.0001], v[u + v < 1.0001]
+        rows = np.flatnonzero(size == n)
+        points.append((a[rows, None] + u[:, None] * (b - a)[rows, None] + v[:, None] * (c - a)[rows, None]).reshape(-1, 3))
+        owner.append(np.repeat(rows, len(u)))
+    points, owner = np.concatenate(points), np.concatenate(owner)
+    seen = np.zeros(len(a), bool)
+    for i in range(96):
+        height = 1 - (i + 0.5) / 48
+        turn, flat = i * 2.39996, np.sqrt(1 - height**2)
+        toward = np.array([flat * np.cos(turn), height, flat * np.sin(turn)])
+        right = np.array([np.sin(turn), 0, -np.cos(turn)])
+        cell = np.floor(np.stack([points @ right, points @ np.cross(toward, right)], 1) / GRID).astype(int) + 400
+        cell = cell[:, 0] * 800 + cell[:, 1]
+        depth = points @ toward
+        front = np.full(800 * 800, -9.0)
+        np.maximum.at(front, cell, depth)
+        seen[owner[depth > front[cell] - NEAR]] = True
+    return ~seen[: len(triangles)]
+
+
+triangles = hair['indices'].reshape(-1, 3)
+fixed = (hair['weights'] * (hair['joints'] == index['Head'])).sum(1) > 0.9
+still = fixed[triangles].all(1)
+solid = by_name['head']['position'][by_name['head']['indices'].reshape(-1, 3)]
+remove = np.zeros(len(triangles), bool)
+remove[still] = hidden(hair['position'][triangles[still]], solid)
+print('hair', len(triangles), 'fixed', still.sum(), 'removed', remove.sum())
+used, again = np.unique(triangles[~remove], return_inverse=True)
+hair['indices'] = again.ravel().astype(np.uint32)
+for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
+    hair[k] = hair[k][used]
+below_ear = np.flatnonzero(np.isin(used, below_ear))
 
 # ---- 顔 ----
 # 眉は黒く細くして、少し上げる（色は、テクスチャの空いている左端に塗る）
