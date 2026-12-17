@@ -970,6 +970,9 @@ face[(grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)] = (20, 18, 30, 255)
 face[lid, :3] = (255, 236, 228)
 # 上まぶたが瞳に落とす影
 face[..., :3] *= 1 - 0.12 * ((1 - step(grid_y, 0.38, 0.54)) * iris)[..., None]
+# 瞳孔の白は、瞳の色を変えても染まらないように、色を変える範囲から外す
+pupil_white = iris & (grid_y > 0.76) & (abs(grid_x - 0.5) > 0.3) & (lum(face) > 140)
+face[pupil_white, :3] = WHITE
 images['face'] = face
 # レンズ。高さごとの瞳の色を、縁に近いほど濃く重ねる。斜めから見ると、瞳の色がふくらんで見える。
 # 瞳孔が白いため、白い光の点は描かない
@@ -985,7 +988,7 @@ paint('lens', 'eyes')
 # レンズの陰影。下側をわずかに明るくした球面とする。瞳の色を変えても合うよう、無彩色にする
 SPHERE = Image.fromarray(np.rint(np.repeat((70 * step(gy + 0.15 * gx, -0.2, 0.8))[..., None], 3, 2)).astype('uint8'))
 paint('face', 'lashes', lashes | ((grid_x < 0.022) & (grid_y > 0.36) & (grid_y < 0.48)))
-paint('face', 'eyes', iris & (grid_x >= 0.022))
+paint('face', 'eyes', iris & (grid_x >= 0.022) & ~pupil_white)
 paint('face', 'skin', lid)
 
 detail = load('faceacc')
