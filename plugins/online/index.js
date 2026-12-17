@@ -3,6 +3,7 @@
 //
 // options（config/online.json）: idPrefix（PeerJS の ID の接頭辞）・nameStorageKey・sharePreferenceKey（保存先）
 import { getLocalBlinkClock } from '@metaroom/avatar/avatar-expression.js';
+import { getLocalExpressionInput } from '@metaroom/avatar/avatar-expression-state.js';
 import multiplayer, { lang } from 'metaroom/plugins/multiplayer';
 import { AvatarController } from '../avatar/controller.js';
 import {
@@ -18,7 +19,6 @@ import {
   defaultAvatars,
   getActiveExpression,
   getAutoBlinkEnabled,
-  getFaceTrackingState,
   hasAvatarSource,
   hiddenAvatarParts
 } from '../avatar/loader.js';
@@ -86,7 +86,8 @@ export default function online({ idPrefix, nameStorageKey, sharePreferenceKey } 
                 expression: getActiveExpression(),
                 look: Object.values(getHeadLookState()),
                 hands: getHandTrackingState(),
-                face: getFaceTrackingState()
+                // カメラで追跡した表情と、カスタマイズした表情
+                face: getLocalExpressionInput().face
               }
             };
           },
