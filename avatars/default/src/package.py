@@ -456,7 +456,8 @@ for name in ('head', 'face', 'detail'):
         part['morphs'][k] = part['morphs'][k] - smile
 
 # 目を少し細く、つり目ぎみにする。表情も同じ変形を通す
-LOWER_LID, LID_DEPTH = 1.064, 0.019  # 下まぶたを上げ始める高さと、そこから目の下端までの深さの目安（小さいほど細く平たい）
+LID_AMOUNT = 0.5  # 下まぶたを上げる強さ（0で丸い目、1で最も平たい目）
+LOWER_LID, LID_DEPTH, LID_SLOPE = 1.064, 0.019, 0.2  # 下まぶたを上げ始める高さ、目の下端までの深さの目安（小さいほど細い）、目尻側を下げる傾き
 def sharpen(q):
     q = q.copy()
     x, y = abs(q[:, 0]), q[:, 1]
@@ -464,9 +465,10 @@ def sharpen(q):
     q[:, 1] = y + w * (-(y - 1.055) * 0.1 + (x - 0.066) * 0.07)
     # 下まぶたを上げて平たくし、瞳の下を浅く切る。目の下の肌は、離れるほど元の位置へ戻す
     depth = np.maximum(LOWER_LID - q[:, 1], 0)
-    lift = depth - LID_DEPTH * np.tanh(depth / LID_DEPTH)
+    limit = LID_DEPTH + LID_SLOPE * (np.clip(x, 0.035, 0.095) - 0.066)
+    lift = depth - limit * np.tanh(depth / limit)
     side = ease(x, 0.012, 0.035) * (1 - ease(x, 0.1, 0.135)) * (q[:, 2] < -0.02)
-    q[:, 1] += side * np.minimum(lift, 0.02) * (1 - ease(depth, 0.032, 0.062))
+    q[:, 1] += LID_AMOUNT * side * np.minimum(lift, 0.02) * (1 - ease(depth, 0.032, 0.062))
     return q
 
 
