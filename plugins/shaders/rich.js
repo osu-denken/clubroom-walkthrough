@@ -13,7 +13,7 @@ const AO_SCALE = 2;
 
 export function createRichStyle(context) {
   const { renderer, shaders } = context;
-  const shadows = createShadows(context);
+  const shadows = createShadows(context, { ambient: 0.72, direct: 1.9, size: 2048, blur: 5 });
   const target = (options) =>
     new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...options });
   const image = target({ depthBuffer: true, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
@@ -31,8 +31,7 @@ export function createRichStyle(context) {
   const ao = pass('ao', {
     depth: { value: image.depthTexture },
     texel: { value: new THREE.Vector2() },
-    projection: { value: new THREE.Matrix4() },
-    inverseProjection: { value: new THREE.Matrix4() }
+    projection: { value: new THREE.Matrix4() }
   });
   const bright = pass('bright', { image: { value: image.texture }, texel: { value: new THREE.Vector2() } });
   const blur = pass('blur', { image: { value: null }, direction: { value: new THREE.Vector2() } });
@@ -74,7 +73,6 @@ export function createRichStyle(context) {
       renderer.setRenderTarget(image);
       shadows.render(draw);
       ao.uniforms.projection.value.copy(camera.projectionMatrix);
-      ao.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       run(ao, shade);
       run(bright, bloom[0]);
       // 幅を広げながら 2 回ぼかす

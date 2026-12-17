@@ -1,6 +1,7 @@
 {
   "shaders.title": "シェーダー",
   "shaders.style": "見た目",
-  "shaders.classic": "従来",
+  "shaders.none": "なし",
+  "shaders.simple": "シンプル",
   "shaders.rich": "リッチ"
 }

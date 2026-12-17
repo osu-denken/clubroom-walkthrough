@@ -2,14 +2,14 @@
 uniform sampler2D depth;
 uniform vec2 texel;
 uniform mat4 projection;
-uniform mat4 inverseProjection;
 varying vec2 vUv;
 const int SAMPLES = 14;
 const float RADIUS = 0.45; // 陰を調べる範囲（m）
 
 vec3 viewAt(vec2 uv) {
-  vec4 p = inverseProjection * vec4(vec3(uv, textureLod(depth, uv, 0.0).r) * 2.0 - 1.0, 1.0);
-  return p.xyz / p.w;
+  vec3 ndc = vec3(uv, textureLod(depth, uv, 0.0).r) * 2.0 - 1.0;
+  float z = projection[3][2] / (ndc.z + projection[2][2]);
+  return vec3((ndc.xy + projection[2].xy) / vec2(projection[0][0], projection[1][1]), -1.0) * z;
 }
 // 物の境目で面の向きが乱れないよう、奥行きの近い側の差を使う
 vec3 slope(vec3 p, vec2 step) {

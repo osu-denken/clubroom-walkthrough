@@ -1,6 +1,7 @@
 {
   "shaders.title": "Shader",
   "shaders.style": "Style",
-  "shaders.classic": "Classic",
+  "shaders.none": "None",
+  "shaders.simple": "Simple",
   "shaders.rich": "Rich"
 }
