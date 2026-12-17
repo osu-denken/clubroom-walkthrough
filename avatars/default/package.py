@@ -250,17 +250,6 @@ if SHELL:
         if len(ring) and p[pick, 1].min() < 1.1:
             p[pick] = crop(p[pick], ring.mean(0), 1.14, 1.06)
         hair['joints'][pick], hair['weights'][pick] = [index['Head'], 0, 0, 0], [1, 0, 0, 0]
-    # もみあげ（顔の横に垂れる髪）は、頬の高さまで短くし、細くして量を減らす
-    SIDEBURN_LENGTH, SIDEBURN_WIDTH = 0.5, 0.55
-    side = strand('Hair Side.') & ~fan & ~middle & ~fringe
-    swing = [i for i, n in enumerate(names) if n.startswith('Hair Side.')]
-    for points, rows in ((p, side), (position, swing)):
-        y = points[rows, 1]
-        thin = 1 - (1 - SIDEBURN_WIDTH) * (1 - ease(y, 1.08, 1.2))
-        x = points[rows, 0]
-        points[rows, 0] = np.sign(x) * (0.146 + (abs(x) - 0.146) * thin)
-        points[rows, 2] = -0.055 + (points[rows, 2] + 0.055) * thin
-        points[rows, 1] = np.where(y < 1.12, 1.12 + (y - 1.12) * SIDEBURN_LENGTH, y)
     # 揺れる骨は、表面に沿って下ろす
     for chain in {n.rsplit(' ', 1)[0] for n in names if n.startswith(('Hair Back', 'Hair Outer', 'Hair Side Rear'))}:
         swing = [i for i, n in enumerate(names) if n.rsplit(' ', 1)[0] == chain]
@@ -350,6 +339,9 @@ nape = np.stack(
 
 # 小さな跳ねを除き、細い房・横の跳ね・襟足を加える
 drop = small & ~ahoge
+if SHELL:
+    # 顔の横に垂れる房は、短くするとこめかみの房や横の跳ねと重なるため除く
+    drop |= lock & ~fan & ~middle & ~fringe
 triangles = hair['indices'].reshape(-1, 3)
 faces, points, rows = [triangles[~drop[triangles[:, 0]]]], [p], [np.arange(len(p))]
 for pick, shape in ((middle, thin), (fan, flick), *([] if SHELL else [(rear, nape)])):
@@ -361,6 +353,10 @@ hair['indices'] = np.concatenate(faces).ravel()
 hair['position'] = np.concatenate(points).astype('<f4')
 for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
     hair[k] = hair[k][np.concatenate(rows)]
+if SHELL:
+    # 耳の下の房の色を、隣の短い後ろ髪と揃える（写して作った横の跳ねは、元の色のままにする）
+    low = np.flatnonzero(fan & (p[:, 2] > 0.01) & (p[:, 1] < 1.16))
+    hair['uv'][low] = nape_uv(p[low, 1])
 if not SHELL:
     fixed = slice(len(hair['weights']) - len(nape), None)
     hair['joints'][fixed] = [index['Head'], 0, 0, 0]
