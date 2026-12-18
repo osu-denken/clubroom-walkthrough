@@ -193,7 +193,8 @@ for side in (-1, 1):
 # 横幅を狭め、縦長の耳にする
 q = ears['position']
 q[:, 0] += np.sign(q[:, 0]) * (0.13 - abs(q[:, 0])) * 0.14 * np.interp(q[:, 1], [1.18, 1.28], [0, 1])
-ears['uv'] = np.stack([0.06 + 0.88 * inner, np.full(len(inner), 0.5)], 1).astype('<f4')
+# 毛の房は、髪と別に色を変えられるように、絵の下側の帯を使う
+ears['uv'] = np.stack([0.06 + 0.88 * inner, np.where(shell, 0.25, 0.9)], 1).astype('<f4')
 
 # ---- 髪型。房ごとに形を変える ----
 hair = by_name['hair']
@@ -924,7 +925,7 @@ images = {}
 
 # ---- 色を変えられる部分 ----
 # zones[画像] の各画素は (部分の番号, 混ざる部分の番号, 混ざる割合)。番号 0 は色を変えない
-ZONES = ['hair', 'hairTip', 'earInner', 'eyes', 'lashes', 'skin', 'jacket', 'accent', 'line', 'shirt', 'tie', 'bottom', 'frill', 'inner', 'socks', 'warmers', 'shoes', 'shoeAccent', 'clipFace', 'clipWindow', 'clipBase', 'clipLine']
+ZONES = ['hair', 'hairTip', 'earInner', 'earFluff', 'eyes', 'lashes', 'skin', 'jacket', 'accent', 'line', 'shirt', 'tie', 'bottom', 'frill', 'inner', 'socks', 'warmers', 'shoes', 'shoeAccent', 'clipFace', 'clipWindow', 'clipBase', 'clipLine']
 zones = {}
 
 
@@ -963,9 +964,12 @@ p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < n
 
 inside = np.zeros((N, N, 4)) + 255
 blend(inside, (238, 242, 253), np.ones((N, N)))
-blend(inside, (250, 190, 196), step(grid_x, 0.25, 0.7))
+fluff = np.broadcast_to(grid_y > 0.6, (N, N))
+pink = np.where(fluff, 0, step(grid_x, 0.25, 0.7))
+blend(inside, (250, 190, 196), pink)
 images['ears'] = inside
-paint('ears', 'hair', None, 'earInner', step(grid_x, 0.25, 0.7))
+paint('ears', 'hair', ~fluff, 'earInner', pink)
+paint('ears', 'earFluff', fluff)
 
 face = load('face')
 # 二重の線の上の明るい部分は、肌の色にする
