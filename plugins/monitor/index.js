@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { safeUrl } from 'metaroom/plugins/screen';
-import { VIEW, createElement } from 'metaroom';
+import { createElement } from 'metaroom';
+import { createSurfaceCamera } from 'metaroom/ui/surface-camera.js';
 import { monitorScreens } from '../furniture/types.js';
 import { createLiveScreen } from './live-screen.js';
 import { createMonitorBar, createScreenElement } from './markup.js';
@@ -449,18 +450,22 @@ export default function monitor(options = {}) {
         openBrowserTab(SITE_URL);
       });
 
-      // カメラの移動先（画面の正面）
-      const monitorView = {
-        screen: null,
-        camPos: new THREE.Vector3(),
-        target: new THREE.Vector3(),
-        normal: new THREE.Vector3(),
-        quat: new THREE.Quaternion(),
-        size: [1, 1]
-      };
-      const tmpCorner = new THREE.Vector3();
-      const tmpScreenQuat = new THREE.Quaternion();
-      const tmpScreenNormal = new THREE.Vector3();
+      let currentScreen = null; // 最後に開いたモニターの画面
+      // 開いている間は、カメラを画面の正面へ寄せる。寄る途中は 3D の画面と形がずれるため、寄り切ってから中身を出す
+      const surface = createSurfaceCamera({
+        camera,
+        hooks,
+        barHeight: () => monitorBar.offsetHeight,
+        onSettle(on) {
+          if (!monitorOpen) return;
+          screenFrame.style.opacity = on ? '1' : '0';
+          screenFrame.style.pointerEvents = on ? 'auto' : 'none';
+        },
+        onClosed() {
+          modal.close('monitor');
+          document.body.classList.remove('monitor-open');
+        }
+      });
       // モニター席に座っている間は「モニターを見る」を出す（手の届くアイテムがあれば、先に拾える）
       const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: () => openMonitor() };
       hooks.filter(
@@ -474,7 +479,7 @@ export default function monitor(options = {}) {
         { priority: 30 }
       );
       function openMonitor() {
-        if (!context.player.sitState.active) return;
+        if (!context.player.sitState.active || surface.active()) return;
         // 座っている椅子に一番近い画面を使う
         const seatPos = new THREE.Vector3(context.player.sitState.seat.x, 1, context.player.sitState.seat.wz);
         let best = null;
@@ -491,24 +496,19 @@ export default function monitor(options = {}) {
         if (!best) return;
         if (document.pointerLockElement) document.exitPointerLock();
         const [sw, sh] = best.userData.screenSize;
-        best.getWorldPosition(monitorView.target);
-        best.getWorldQuaternion(tmpScreenQuat);
-        tmpScreenNormal.set(0, 0, 1).applyQuaternion(tmpScreenQuat);
         // 画面の縦横比に合わせた解像度で中身を作る
         screenPxH = Math.round((SCREEN_PX_W * sh) / sw);
         screenEl.style.height = `${screenPxH}px`;
-        monitorView.size = [sw, sh];
-        monitorView.quat.copy(tmpScreenQuat);
         screenFrame.style.display = 'block';
         screenFrame.style.opacity = '0';
-        monitorView.normal.copy(tmpScreenNormal);
-        monitorView.screen = best;
+        screenFrame.style.pointerEvents = 'none';
+        currentScreen = best;
+        surface.open({ object: best, center: [0, 0, 0], size: best.userData.screenSize });
         liveScreen.hide();
         monitorOpen = true;
         modal.open('monitor');
         monitorBar.style.display = 'flex';
         document.body.classList.add('monitor-open');
-        if (context.player.avatar.root) context.player.avatar.root.visible = false;
         setMonitorTab(screenCaptureStream ? 'capture' : 'site');
       }
       function closeMonitor() {
@@ -519,12 +519,9 @@ export default function monitor(options = {}) {
         screenFrame.classList.remove('is-focused');
         pageFocused = false;
         monitorOpen = false;
-        modal.close('monitor');
         monitorBar.style.display = 'none';
-        document.body.classList.remove('monitor-open');
-        liveScreen.show(monitorView.screen);
-        if (context.player.avatar.root)
-          context.player.avatar.root.visible = context.player.view.state.mode !== VIEW.FIRST;
+        liveScreen.show(currentScreen);
+        surface.close();
       }
       // モニターから離れても、最後に見ていたページをその画面に表示し続ける
       const liveScreen = createLiveScreen({
@@ -533,55 +530,14 @@ export default function monitor(options = {}) {
         resolution: () => [SCREEN_PX_W, screenPxH]
       });
 
-      // 開いている間は、カメラを画面の正面へ滑らかに寄せる
-      function updateMonitorCamera(dt) {
-        // 画面の高さが視野の約8割、幅が約9割に収まる距離。画面の回転や大きさの変更に合わせて毎回求める
-        const [sw, sh] = monitorView.size;
-        const tanV = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
-        // 横長のスマホなど高さが足りないときは、下の操作バーに重ならない大きさにする
-        const free = 1 - (2 * (monitorBar.offsetHeight + 32)) / window.innerHeight;
-        const dist = Math.max(
-          sh / 2 / tanV / THREE.MathUtils.clamp(free, 0.4, 0.8),
-          sw / 2 / (tanV * camera.aspect) / 0.9
-        );
-        monitorView.camPos.copy(monitorView.target).addScaledVector(monitorView.normal, dist);
-        const k = 1 - Math.exp(-8 * dt);
-        camera.position.lerp(monitorView.camPos, k);
-        camera.lookAt(monitorView.target);
-      }
-      // 3D の画面の4隅を画面座標へ変換し、その外接長方形に中身を重ねる
+      // 3D の画面が占める長方形に中身を重ねる
       function placeScreenFrame() {
-        const [sw, sh] = monitorView.size;
-        let minX = Infinity;
-        let minY = Infinity;
-        let maxX = -Infinity;
-        let maxY = -Infinity;
-        for (const [cx, cy] of [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1]
-        ]) {
-          tmpCorner
-            .set((cx * sw) / 2, (cy * sh) / 2, 0)
-            .applyQuaternion(monitorView.quat)
-            .add(monitorView.target)
-            .project(camera);
-          const x = ((tmpCorner.x + 1) / 2) * window.innerWidth;
-          const y = ((1 - tmpCorner.y) / 2) * window.innerHeight;
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
-        }
-        const scale = (maxX - minX) / SCREEN_PX_W;
-        screenFrame.style.transform = `translate(${minX}px, ${minY}px) scale(${scale}, ${(maxY - minY) / screenPxH})`;
+        const rect = surface.rect();
+        if (!rect) return;
+        const { left, top, width, height } = rect;
+        screenFrame.style.transform = `translate(${left}px, ${top}px) scale(${width / SCREEN_PX_W}, ${height / screenPxH})`;
         updatePageFocus();
-        if (shrunkTab) placeShrunkPage(minX, minY, maxX - minX, maxY - minY);
-        // カメラが寄り切ってから表示する（移動中は 3D の画面と形がずれるため）
-        const settled = camera.position.distanceTo(monitorView.camPos) < 0.01;
-        screenFrame.style.opacity = settled ? '1' : '0';
-        screenFrame.style.pointerEvents = settled ? 'auto' : 'none';
+        if (shrunkTab) placeShrunkPage(left, top, width, height);
       }
 
       // Incoming streams are retained only for the current session.
@@ -664,19 +620,7 @@ export default function monitor(options = {}) {
         return 'ok';
       }
 
-      // モニターを見ている間は、アバターと1人称の腕を隠し、カメラをモニターの前に置く（createPlayer の view）
-      hooks.filter('view:override', (done, dt) => {
-        if (done || !monitorOpen) return done;
-        updateMonitorCamera(dt);
-        return true;
-      });
-      hooks.guard('view:avatar', () => !monitorOpen);
-      hooks.guard('view:arms', () => !monitorOpen);
-
-      // モニターを開いている間は、視点を回さず、右クリックで近くの物を操作しない。
       // Esc は全画面を戻し、全画面でなければモニターを閉じる（家具を持つ操作より後、調べる画面より先）
-      hooks.guard('look:enabled', () => !monitorOpen);
-      hooks.guard('input:interact-click', () => !monitorOpen);
       hooks.filter(
         'escape',
         (done) => {
