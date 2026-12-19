@@ -267,6 +267,53 @@ try{
     return result;
   });
   assert.deepEqual(areaResult, { picked: true, left: true, kept: 'hold', hall: 'corridor', shown: true, sitInHall: true, seated: true, noMonitor: true, home: 'room8', rack: true });
+  // 廊下南側の大学入口からゲームに入り、同じ扉で廊下へ戻れることを確認する。
+  const universityDoorResult = await page.evaluate(async () => {
+    const { host } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const portal = host.plugins.get('portal');
+    const horror = host.plugins.get('university-horror');
+    const p = player.group.position;
+    const until = async (check) => {
+      const end = performance.now() + 30000;
+      while (performance.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 30)); }
+      return false;
+    };
+    const use = async (id, position) => {
+      p.set(position.x, 0, position.z);
+      const started = portal.use(id);
+      return started && await until(() => !portal.isUsing());
+    };
+    const clubDoor = portal.list().find(item => item.id === 'room8');
+    const clubAnchor = clubDoor.anchor.getWorldPosition(p.clone());
+    const leftClub = await use('room8', { x: clubAnchor.x, z: clubAnchor.z - 0.45 });
+    const gameDoor = portal.list().find(item => item.id === 'university-entry');
+    const gameAnchor = gameDoor.anchor.getWorldPosition(p.clone());
+    const entered = await use('university-entry', gameAnchor);
+    const active = portal.area() === 'university-001' && horror.current() === 'university-001';
+    const emptyRoomDoorsStaySeparate = ['room7', 'room9'].every(id => {
+      const item = portal.list().find(entry => entry.id === id);
+      return item && item.areas.includes(id) && !item.areas.includes('university-001');
+    });
+    const exitAnchor = gameDoor.anchor.getWorldPosition(p.clone());
+    const returned = await use('university-entry', { x: exitAnchor.x, z: exitAnchor.z - 0.45 });
+    return {
+      leftClub,
+      entered,
+      active,
+      emptyRoomDoorsStaySeparate,
+      returned,
+      inactiveAfterReturn: portal.area() === 'corridor' && horror.current() === null
+    };
+  });
+  assert.deepEqual(universityDoorResult, {
+    leftClub: true,
+    entered: true,
+    active: true,
+    emptyRoomDoorsStaySeparate: true,
+    returned: true,
+    inactiveAfterReturn: true
+  });
   // PC のパーツを1つ取り付ける。作業中は扉を使えない
   const buildResult = await page.evaluate(async () => {
     const { host, hooks } = await import('/app.js');
