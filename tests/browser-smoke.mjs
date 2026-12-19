@@ -53,7 +53,11 @@ try{
       collisionBoxes: colliders.length,
       nwDoorOpen: !blockedAt(-3.2, -0.8),
       wallBlocksRoom: blockedAt(-4.2, -0.8),
-      centralHallOpen: !blockedAt(0, -1.8)
+      centralHallOpen: !blockedAt(0, -1.8),
+      itemTargetOpen: !blockedAt(world.points[0].item.x, world.points[0].item.z),
+      sideRoomTargetOpen: !blockedAt(world.points[1].sideRoom.x, world.points[1].sideRoom.z),
+      itemTargetInsideRoom: world.points[0].item.x > -5.6 && world.points[0].item.x < -0.8 && world.points[0].item.z > -5.6 && world.points[0].item.z < -0.8,
+      sideRoomTargetInsideRoom: world.points[1].sideRoom.x > -5.6 && world.points[1].sideRoom.x < -0.8 && world.points[1].sideRoom.z > 0.8 && world.points[1].sideRoom.z < 5.6
     };
   });
   assert.deepEqual(universityLayoutResult, {
@@ -68,7 +72,11 @@ try{
     collisionBoxes: 29,
     nwDoorOpen: true,
     wallBlocksRoom: true,
-    centralHallOpen: true
+    centralHallOpen: true,
+    itemTargetOpen: true,
+    sideRoomTargetOpen: true,
+    itemTargetInsideRoom: true,
+    sideRoomTargetInsideRoom: true
   });
   assert.ok(universityLayoutResult.collisionBoxes > 20);
   const materialResult=await page.evaluate(async()=>{
