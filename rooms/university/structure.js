@@ -131,9 +131,9 @@ function addRoomFrame(parent, slot, room) {
   const left = slot.x - DOOR_W / 2;
   const right = slot.x + DOOR_W / 2;
   for (const x of [left, right]) {
-    box(parent, [0.09, 2.2, 0.22], [x, 1.1, z], materials.trim, 'room-door-jamb');
+    box(parent, [0.1, DOOR_H, 0.22], [x, DOOR_H / 2, z], materials.trim, 'room-door-jamb');
   }
-  box(parent, [DOOR_W + 0.12, 0.1, 0.22], [slot.x, 2.2, z], materials.trim, 'room-door-header');
+  box(parent, [DOOR_W + 0.12, 0.1, 0.22], [slot.x, DOOR_H, z], materials.trim, 'room-door-header');
   makeCanvasSign(
     parent,
     room.name,
