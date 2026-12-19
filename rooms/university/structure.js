@@ -1,57 +1,91 @@
 import * as THREE from 'three';
 
-const ROOM_W = 4.8;
-const ROOM_D = 9.2;
-const HALF_W = ROOM_W / 2;
-const HALF_D = ROOM_D / 2;
-const DOOR_W = 1.35;
-const DOOR_H = 2.18;
+const ROOM_SIZE = 4.8;
+const CORRIDOR_SIZE = 1.6;
+const ROOM_CENTER = ROOM_SIZE / 2 + CORRIDOR_SIZE / 2;
+const HALF_AREA = ROOM_SIZE + CORRIDOR_SIZE * 1.5;
+const WALL = 0.16;
+const DOOR_W = 1.55;
+const DOOR_H = 2.25;
+const CEILING_H = 2.9;
 
-const mat = (color, roughness = 0.9) =>
-  new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
+const mat = (color, roughness = 0.88, metalness = 0.02) =>
+  new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const materials = {
   floor: mat(0x343942),
+  roomFloor: [mat(0x424750), mat(0x3d454d), mat(0x45464b), mat(0x3a4148)],
   wall: mat(0x777d84),
+  innerWall: mat(0x666e78),
   ceiling: mat(0x292e36),
-  trim: mat(0xadb4bd),
-  door: mat(0x454d59),
-  darkDoor: mat(0x242a33),
+  trim: mat(0xaab2bd),
+  door: mat(0x303944),
+  darkDoor: mat(0x151b23),
   wood: mat(0x604b3c),
   desk: mat(0x51463d),
   metal: mat(0x59616b),
   paper: mat(0xd8d2bd),
   red: mat(0x8c3438),
-  light: new THREE.MeshBasicMaterial({ color: 0xffe6b0 })
+  green: mat(0x6b9278),
+  blue: mat(0x536e8a),
+  light: new THREE.MeshBasicMaterial({ color: 0xffe6b0 }),
+  emergency: new THREE.MeshBasicMaterial({ color: 0xb53a3a }),
+  screen: new THREE.MeshBasicMaterial({ color: 0x8eb8c8 })
 };
 
-function box(parent, size, position, material, name) {
+const ROOM_SLOTS = [
+  { id: 'north-west', label: 'NW', x: -ROOM_CENTER, z: -ROOM_CENTER, side: 'north' },
+  { id: 'north-east', label: 'NE', x: ROOM_CENTER, z: -ROOM_CENTER, side: 'north' },
+  { id: 'south-west', label: 'SW', x: -ROOM_CENTER, z: ROOM_CENTER, side: 'south' },
+  { id: 'south-east', label: 'SE', x: ROOM_CENTER, z: ROOM_CENTER, side: 'south' }
+];
+
+function box(parent, size, position, material, name = '') {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...position);
-  mesh.name = name || '';
+  mesh.name = name;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
 
-function makeSign(parent, number, name) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#202630';
-  ctx.fillRect(0, 0, 512, 192);
-  ctx.fillStyle = '#d7dde5';
-  ctx.font = 'bold 34px sans-serif';
-  ctx.fillText(`DAISAN DENKEN UNIVERSITY  /  ${number}`, 24, 54);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 58px sans-serif';
-  ctx.fillText(name, 24, 132);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.82), new THREE.MeshBasicMaterial({ map: texture }));
-  sign.position.set(0, 1.55, -HALF_D + 0.035);
-  parent.add(sign);
+function addCollider(colliders, x, z, width, depth, height = 2.2) {
+  colliders.push({
+    minX: x - width / 2,
+    maxX: x + width / 2,
+    minZ: z - depth / 2,
+    maxZ: z + depth / 2,
+    height
+  });
+}
+
+function solidBox(parent, colliders, size, position, material, name) {
+  box(parent, size, position, material, name);
+  addCollider(colliders, position[0], position[2], size[0], size[2], size[1]);
+}
+
+function addWallX(parent, colliders, z, startX, endX, material = materials.innerWall, name = 'wall') {
+  if (endX - startX < 0.02) return;
+  const length = endX - startX;
+  box(parent, [length, CEILING_H, WALL], [(startX + endX) / 2, CEILING_H / 2, z], material, name);
+  addCollider(colliders, (startX + endX) / 2, z, length, WALL, CEILING_H);
+}
+
+function addWallZ(parent, colliders, x, startZ, endZ, material = materials.wall, name = 'wall') {
+  if (endZ - startZ < 0.02) return;
+  const length = endZ - startZ;
+  box(parent, [WALL, CEILING_H, length], [x, CEILING_H / 2, (startZ + endZ) / 2], material, name);
+  addCollider(colliders, x, (startZ + endZ) / 2, WALL, length, CEILING_H);
+}
+
+function addWallWithOpenings(parent, colliders, z, startX, endX, openings) {
+  const sorted = [...openings].sort((a, b) => a[0] - b[0]);
+  let cursor = startX;
+  for (const [from, to] of sorted) {
+    addWallX(parent, colliders, z, cursor, from);
+    cursor = to;
+  }
+  addWallX(parent, colliders, z, cursor, endX);
 }
 
 function buildDoor(parent, z, label, hingeSide = 1) {
@@ -59,50 +93,193 @@ function buildDoor(parent, z, label, hingeSide = 1) {
   group.position.set(hingeSide * (DOOR_W / 2), 0, z);
   parent.add(group);
   const leaf = box(group, [DOOR_W, DOOR_H, 0.1], [-hingeSide * DOOR_W / 2, DOOR_H / 2, 0], materials.door, label);
-  box(group, [0.035, DOOR_H + 0.08, 0.14], [-hingeSide * DOOR_W, DOOR_H / 2, 0], materials.trim);
-  box(group, [0.035, DOOR_H + 0.08, 0.14], [0, DOOR_H / 2, 0], materials.trim);
-  const handle = box(group, [0.045, 0.14, 0.08], [-hingeSide * 0.18, 1.02, 0.07], materials.trim);
-  return { group, leaf, handle };
+  box(group, [0.045, DOOR_H + 0.08, 0.16], [-hingeSide * DOOR_W, DOOR_H / 2, 0], materials.trim);
+  box(group, [0.045, DOOR_H + 0.08, 0.16], [0, DOOR_H / 2, 0], materials.trim);
+  box(group, [DOOR_W + 0.08, 0.045, 0.16], [-hingeSide * DOOR_W / 2, DOOR_H + 0.02, 0], materials.trim);
+  box(group, [0.045, 0.15, 0.07], [-hingeSide * 0.18, 1.02, 0.07], materials.trim);
+  return { group, leaf };
 }
 
-function addFurniture(group, id) {
-  const addDesk = (x, z) => {
-    box(group, [1.45, 0.12, 0.72], [x, 0.78, z], materials.desk);
-    for (const dx of [-0.62, 0.62])
-      for (const dz of [-0.27, 0.27]) box(group, [0.07, 0.76, 0.07], [x + dx, 0.38, z + dz], materials.metal);
-  };
-  if (['lecture', 'tutorial', 'control'].includes(id)) {
-    addDesk(-1.1, -1.3);
-    addDesk(0.75, -1.3);
-    addDesk(-1.1, 0.7);
-    addDesk(0.75, 0.7);
-  } else if (id === 'library') {
-    for (const x of [-1.65, 1.65]) {
-      box(group, [0.28, 2.1, 2.5], [x, 1.05, -0.4], materials.wood);
-      for (let y = 0.48; y < 2; y += 0.48) box(group, [0.32, 0.045, 2.5], [x, y, -0.4], materials.trim);
-      for (let i = 0; i < 7; i++)
-        box(group, [0.16, 0.34, 0.22], [x + (x < 0 ? 0.18 : -0.18), 0.3 + (i % 3) * 0.48, -1.3 + i * 0.29], mat([0x8b5544, 0x536a82, 0x9a845d][i % 3]));
+function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size = [1.55, 0.46]) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#202630';
+  ctx.fillRect(0, 0, 512, 160);
+  ctx.fillStyle = '#aebdce';
+  ctx.font = 'bold 25px sans-serif';
+  ctx.fillText(subtitle, 20, 38);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 48px sans-serif';
+  ctx.fillText(title, 20, 112);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(...size),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+  );
+  sign.position.set(...position);
+  sign.rotation.y = rotationY;
+  parent.add(sign);
+  return sign;
+}
+
+function addRoomFrame(parent, slot, room) {
+  const z = slot.side === 'north' ? -CORRIDOR_SIZE / 2 : CORRIDOR_SIZE / 2;
+  const faceZ = slot.side === 'north' ? z + 0.1 : z - 0.1;
+  const left = slot.x - DOOR_W / 2;
+  const right = slot.x + DOOR_W / 2;
+  for (const x of [left, right]) {
+    box(parent, [0.09, 2.2, 0.22], [x, 1.1, z], materials.trim, 'room-door-jamb');
+  }
+  box(parent, [DOOR_W + 0.12, 0.1, 0.22], [slot.x, 2.2, z], materials.trim, 'room-door-header');
+  box(parent, [DOOR_W - 0.12, 1.92, 0.035], [slot.x, 1.04, faceZ], materials.darkDoor, 'room-door-shadow');
+  makeCanvasSign(
+    parent,
+    room.name,
+    slot.label + '  /  ' + (room.kindLabel || 'ROOM'),
+    [slot.x, 2.48, slot.side === 'north' ? z + 0.17 : z - 0.17],
+    slot.side === 'north' ? 0 : Math.PI
+  );
+}
+
+function addDesk(parent, colliders, x, z, width = 1.5, depth = 0.72, screen = false) {
+  solidBox(parent, colliders, [width, 0.12, depth], [x, 0.78, z], materials.desk, 'desk-top');
+  for (const dx of [-width * 0.39, width * 0.39]) {
+    for (const dz of [-depth * 0.34, depth * 0.34]) {
+      box(parent, [0.07, 0.76, 0.07], [x + dx, 0.38, z + dz], materials.metal, 'desk-leg');
     }
-  } else if (['laboratory', 'server', 'basement'].includes(id)) {
-    for (const x of [-1.55, 1.55]) {
-      box(group, [0.72, 1.85, 0.9], [x, 0.93, -0.55], materials.metal);
-      for (let y = 0.42; y < 1.7; y += 0.42) box(group, [0.76, 0.035, 0.94], [x, y, -0.55], materials.trim);
-    }
-  } else if (id === 'clubroom') {
-    addDesk(-1.05, -0.5);
-    box(group, [0.75, 1.55, 0.42], [1.55, 0.78, -1.2], materials.wood);
-    for (let y = 0.3; y < 1.5; y += 0.28) box(group, [0.77, 0.035, 0.44], [1.55, y, -1.2], materials.trim);
-  } else if (id === 'dark-hall') {
-    for (const x of [-1.7, 1.7]) {
-      box(group, [0.16, 2.1, 0.5], [x, 1.05, -0.4], materials.metal);
-      box(group, [0.2, 0.08, 0.55], [x, 0.2, 1.1], materials.red);
+  }
+  if (screen) {
+    box(parent, [0.52, 0.38, 0.07], [x, 1.04, z - 0.16], materials.metal, 'monitor');
+    box(parent, [0.44, 0.29, 0.018], [x, 1.05, z - 0.115], materials.screen, 'monitor-screen');
+    box(parent, [0.2, 0.035, 0.13], [x, 0.88, z + 0.12], materials.metal, 'keyboard');
+  }
+}
+
+function addShelf(parent, colliders, x, z, width = 0.34, depth = 2.2, material = materials.wood) {
+  solidBox(parent, colliders, [width, 2.2, depth], [x, 1.1, z], material, 'shelf');
+  for (let y = 0.48; y < 2.05; y += 0.48) {
+    box(parent, [width + 0.04, 0.045, depth + 0.04], [x, y, z], materials.trim, 'shelf-board');
+  }
+  for (let i = 0; i < 8; i++) {
+    const colors = [materials.red, materials.blue, materials.green, materials.paper];
+    box(parent, [0.12, 0.34, 0.19], [x + (x < 0 ? 0.08 : -0.08), 0.3 + (i % 3) * 0.48, z - 0.85 + i * 0.24], colors[i % colors.length], 'book');
+  }
+}
+
+function addServerRack(parent, colliders, x, z) {
+  solidBox(parent, colliders, [0.72, 2.25, 1.05], [x, 1.125, z], materials.metal, 'server-rack');
+  for (let y = 0.42; y < 2.05; y += 0.38) {
+    box(parent, [0.74, 0.035, 1.07], [x, y, z], materials.trim, 'server-shelf');
+    for (let i = 0; i < 3; i++) {
+      box(parent, [0.045, 0.045, 0.045], [x + (i - 1) * 0.19, y + 0.1, z + 0.54], i % 2 ? materials.green : materials.emergency, 'server-led');
     }
   }
 }
 
-function addEntity(group, name) {
+function addRoomFurniture(parent, colliders, kind, chapterId) {
+  switch (kind) {
+    case 'reception':
+      addDesk(parent, colliders, 0, -1.35, 2.5, 0.78, true);
+      addDesk(parent, colliders, -1.45, 1.25, 1.05, 0.62);
+      box(parent, [0.55, 0.85, 0.48], [1.65, 0.43, -1.4], materials.green, 'indoor-plant');
+      break;
+    case 'waiting':
+      for (const x of [-1.25, 0, 1.25]) solidBox(parent, colliders, [0.95, 0.42, 0.42], [x, 0.42, 1.25], materials.wood, 'waiting-seat');
+      box(parent, [2.6, 1.1, 0.08], [0, 1.45, -2.2], materials.paper, 'notice-board');
+      break;
+    case 'lecture':
+      for (const z of [-1.25, 0, 1.25]) {
+        addDesk(parent, colliders, -0.9, z, 1.25, 0.62);
+        addDesk(parent, colliders, 0.9, z, 1.25, 0.62);
+      }
+      box(parent, [2.9, 1.25, 0.08], [0, 1.65, -2.2], materials.darkDoor, 'blackboard');
+      box(parent, [0.85, 0.82, 0.58], [0, 0.41, -1.45], materials.desk, 'lectern');
+      break;
+    case 'office':
+      addDesk(parent, colliders, -0.9, -1.0, 1.45, 0.72, true);
+      addDesk(parent, colliders, 0.9, 0.85, 1.45, 0.72, true);
+      addShelf(parent, colliders, 2.0, -0.9, 0.34, 1.6, materials.wood);
+      break;
+    case 'library':
+      addShelf(parent, colliders, -1.95, 0, 0.34, 3.4, materials.wood);
+      addShelf(parent, colliders, 1.95, 0, 0.34, 3.4, materials.wood);
+      addDesk(parent, colliders, 0, 0.75, 1.75, 0.95);
+      break;
+    case 'archive':
+      addShelf(parent, colliders, -1.95, -0.65, 0.36, 2.7, materials.wood);
+      addShelf(parent, colliders, 1.95, -0.65, 0.36, 2.7, materials.wood);
+      solidBox(parent, colliders, [1.2, 1.1, 0.8], [0, 0.55, 1.15], materials.metal, 'archive-cabinet');
+      break;
+    case 'laboratory':
+      addDesk(parent, colliders, 0, 0, 2.45, 1.0);
+      for (const x of [-1.75, 1.75]) {
+        solidBox(parent, colliders, [0.5, 1.8, 0.65], [x, 0.9, -1.2], materials.metal, 'lab-cabinet');
+        box(parent, [0.36, 0.62, 0.34], [x, 1.22, -1.2], materials.screen, 'lab-instrument');
+      }
+      break;
+    case 'storage':
+      for (const x of [-1.7, 0, 1.7]) {
+        solidBox(parent, colliders, [0.9, 1.5, 0.82], [x, 0.75, -1.35], materials.wood, 'storage-cabinet');
+        box(parent, [0.62, 0.5, 0.62], [x, 1.78, -1.35], materials.paper, 'storage-box');
+      }
+      solidBox(parent, colliders, [1.6, 0.75, 0.65], [0, 0.375, 1.2], materials.wood, 'storage-table');
+      break;
+    case 'server':
+      addServerRack(parent, colliders, -1.75, -0.95);
+      addServerRack(parent, colliders, 0, -0.95);
+      addServerRack(parent, colliders, 1.75, -0.95);
+      addDesk(parent, colliders, 0, 1.25, 1.65, 0.7, true);
+      break;
+    case 'equipment':
+      for (const x of [-1.65, 1.65]) {
+        solidBox(parent, colliders, [0.82, 1.8, 1.05], [x, 0.9, -0.85], materials.metal, 'equipment-cabinet');
+        box(parent, [0.58, 0.42, 0.035], [x, 1.25, -0.29], materials.screen, 'equipment-display');
+      }
+      addDesk(parent, colliders, 0, 1.2, 1.8, 0.72);
+      break;
+    case 'clubroom':
+      addDesk(parent, colliders, -1.0, -1.0, 1.45, 0.72, true);
+      addDesk(parent, colliders, 0.95, -1.0, 1.45, 0.72, true);
+      addDesk(parent, colliders, -1.0, 0.85, 1.45, 0.72, true);
+      addShelf(parent, colliders, 1.95, 0.8, 0.34, 1.7, materials.wood);
+      break;
+    case 'corridor':
+      for (const x of [-1.65, 1.65]) solidBox(parent, colliders, [0.3, 2.05, 1.45], [x, 1.025, -0.8], materials.metal, 'utility-cabinet');
+      box(parent, [2.6, 0.08, 0.12], [0, 1.65, -2.2], materials.emergency, 'emergency-light');
+      break;
+    case 'control':
+      addDesk(parent, colliders, 0, -1.15, 2.8, 0.85, true);
+      for (const x of [-1.6, 1.6]) {
+        box(parent, [0.7, 0.5, 0.06], [x, 1.45, -2.15], materials.metal, 'wall-monitor');
+        box(parent, [0.62, 0.4, 0.02], [x, 1.46, -2.1], materials.screen, 'wall-screen');
+      }
+      break;
+    case 'power':
+      for (const x of [-1.45, 0, 1.45]) {
+        solidBox(parent, colliders, [0.82, 1.95, 0.75], [x, 0.975, -1.25], materials.metal, 'power-unit');
+        box(parent, [0.54, 0.44, 0.04], [x, 1.42, -0.85], materials.screen, 'power-display');
+      }
+      break;
+    default:
+      addDesk(parent, colliders, 0, 0, 1.65, 0.8, chapterId === 'clubroom');
+  }
+}
+
+function addRoomLighting(group, centerX, centerZ, dark = false) {
+  const fixtureMaterial = dark ? materials.emergency : materials.light;
+  box(group, [0.9, 0.035, 0.16], [centerX, 2.82, centerZ], fixtureMaterial, 'ceiling-light');
+  const light = new THREE.PointLight(dark ? 0xff6666 : 0xffdfb2, dark ? 0.55 : 1.65, 7.5, 2);
+  light.position.set(centerX, 2.5, centerZ);
+  group.add(light);
+  return light;
+}
+
+function makeEntity(group, name) {
   const entity = new THREE.Group();
-  entity.name = `entity-${name}`;
+  entity.name = 'entity-' + name;
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 1 });
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.05, 4, 8), bodyMat);
   body.position.y = 0.88;
@@ -113,10 +290,35 @@ function addEntity(group, name) {
     eye.position.set(x, 1.42, 0.23);
     entity.add(eye);
   }
-  entity.position.set(0, 0, -2.6);
+  entity.position.set(0, 0, -3.9);
   entity.visible = false;
   group.add(entity);
   return entity;
+}
+
+function addAreaShell(group, colliders) {
+  const size = HALF_AREA * 2;
+  box(group, [size, 0.14, size], [0, -0.07, 0], materials.floor, 'area-floor');
+  box(group, [size, 0.14, size], [0, CEILING_H, 0], materials.ceiling, 'area-ceiling');
+
+  addWallZ(group, colliders, -HALF_AREA, -HALF_AREA, HALF_AREA, materials.wall, 'west-wall');
+  addWallZ(group, colliders, HALF_AREA, -HALF_AREA, HALF_AREA, materials.wall, 'east-wall');
+  addWallWithOpenings(group, colliders, -HALF_AREA, -HALF_AREA, HALF_AREA, [[-DOOR_W / 2, DOOR_W / 2]]);
+  addWallWithOpenings(group, colliders, HALF_AREA, -HALF_AREA, HALF_AREA, [[-DOOR_W / 2, DOOR_W / 2]]);
+
+  // The cross corridor has one opening into each square room and a clear path between the two main doors.
+  const corridorOpenings = [
+    [-ROOM_CENTER - DOOR_W / 2, -ROOM_CENTER + DOOR_W / 2],
+    [-CORRIDOR_SIZE / 2, CORRIDOR_SIZE / 2],
+    [ROOM_CENTER - DOOR_W / 2, ROOM_CENTER + DOOR_W / 2]
+  ];
+  addWallWithOpenings(group, colliders, -CORRIDOR_SIZE / 2, -HALF_AREA, HALF_AREA, corridorOpenings);
+  addWallWithOpenings(group, colliders, CORRIDOR_SIZE / 2, -HALF_AREA, HALF_AREA, corridorOpenings);
+
+  for (const x of [-CORRIDOR_SIZE / 2, CORRIDOR_SIZE / 2]) {
+    addWallZ(group, colliders, x, -HALF_AREA, -CORRIDOR_SIZE / 2, materials.innerWall, 'hall-wall');
+    addWallZ(group, colliders, x, CORRIDOR_SIZE / 2, HALF_AREA, materials.innerWall, 'hall-wall');
+  }
 }
 
 export function createUniversityWorld(chapters) {
@@ -125,73 +327,122 @@ export function createUniversityWorld(chapters) {
   const areas = {};
   const doors = [];
   const entities = [];
+  const rooms = [];
+  const points = [];
 
   chapters.forEach((chapter, index) => {
     const group = new THREE.Group();
-    group.name = `university-${chapter.number}`;
-    const areaId = `university-${chapter.number}`;
-    const floor = box(group, [ROOM_W, 0.12, ROOM_D], [0, -0.06, 0], materials.floor);
-    floor.receiveShadow = true;
-    box(group, [ROOM_W, 0.12, ROOM_D], [0, 2.92, 0], materials.ceiling);
-    // Side walls leave no gaps; the main doors are visible in the end walls.
-    box(group, [0.12, 2.85, ROOM_D], [-HALF_W, 1.36, 0], materials.wall);
-    box(group, [0.12, 2.85, ROOM_D], [HALF_W, 1.36, 0], materials.wall);
-    for (const z of [-HALF_D, HALF_D]) {
-      box(group, [(ROOM_W - DOOR_W) / 2, 2.85, 0.12], [-(ROOM_W + DOOR_W) / 4, 1.36, z], materials.wall);
-      box(group, [(ROOM_W - DOOR_W) / 2, 2.85, 0.12], [(ROOM_W + DOOR_W) / 4, 1.36, z], materials.wall);
-      box(group, [DOOR_W, 0.67, 0.12], [0, 2.51, z], materials.wall);
-    }
-    const frontDoor = buildDoor(group, HALF_D - 0.07, 'front-door');
-    const backDoor = buildDoor(group, -HALF_D + 0.07, 'back-door', -1);
-    doors.push({ frontDoor, backDoor });
-    makeSign(group, chapter.number, chapter.name);
-    addFurniture(group, chapter.id);
+    group.name = 'university-' + chapter.number;
+    const areaId = 'university-' + chapter.number;
+    const colliders = [];
+    addAreaShell(group, colliders);
 
-    // Fluorescent fixtures and a restrained pool of warm light.
-    const fixtureMaterial = chapter.id === 'dark-hall'
-      ? new THREE.MeshBasicMaterial({ color: 0x9b3030 })
-      : materials.light;
-    for (const z of [-2.8, 0, 2.8]) {
-      box(group, [0.78, 0.035, 0.18], [0, 2.82, z], fixtureMaterial);
+    const frontDoor = buildDoor(group, HALF_AREA - 0.08, 'front-door');
+    const backDoor = buildDoor(group, -HALF_AREA + 0.08, 'back-door', -1);
+    doors.push({ frontDoor, backDoor });
+
+    const chapterRooms = [];
+    for (let slotIndex = 0; slotIndex < ROOM_SLOTS.length; slotIndex++) {
+      const slot = ROOM_SLOTS[slotIndex];
+      const definition = chapter.rooms?.[slotIndex] ?? {
+        id: slot.id,
+        name: slot.id,
+        kind: 'office',
+        kindLabel: 'ROOM'
+      };
+      const roomGroup = new THREE.Group();
+      roomGroup.name = areaId + '-' + slot.id;
+      roomGroup.position.set(slot.x, 0, slot.z);
+      group.add(roomGroup);
+
+      const floor = box(roomGroup, [ROOM_SIZE, 0.035, ROOM_SIZE], [0, 0.012, 0], materials.roomFloor[slotIndex], 'room-floor');
+      floor.receiveShadow = true;
+      box(roomGroup, [ROOM_SIZE, 0.08, ROOM_SIZE], [0, 2.82, 0], materials.ceiling, 'room-ceiling-panel');
+      addRoomFurniture(roomGroup, colliders, definition.kind, chapter.id);
+      addRoomFrame(group, slot, definition);
+      chapterRooms.push({
+        areaId,
+        id: definition.id || slot.id,
+        name: definition.name,
+        kind: definition.kind,
+        center: { x: slot.x, z: slot.z },
+        bounds: {
+          minX: slot.x - ROOM_SIZE / 2,
+          maxX: slot.x + ROOM_SIZE / 2,
+          minZ: slot.z - ROOM_SIZE / 2,
+          maxZ: slot.z + ROOM_SIZE / 2
+        }
+      });
+      addRoomLighting(group, slot.x, slot.z, chapter.id === 'dark-hall');
     }
-    const ceilingLight = new THREE.PointLight(0xffdca8, chapter.id === 'dark-hall' ? 0.16 : 3.2, chapter.id === 'dark-hall' ? 4.5 : 8, 2);
-    ceilingLight.position.set(0, 2.55, 0);
-    group.add(ceilingLight);
-    const entity = chapter.encounter ? addEntity(group, chapter.encounter.name) : null;
+    rooms.push(...chapterRooms);
+
+    for (const z of [-4.45, -1.65, 1.65, 4.45]) {
+      box(group, [0.8, 0.035, 0.16], [0, 2.82, z], chapter.id === 'dark-hall' ? materials.emergency : materials.light, 'hall-light');
+    }
+    const hallLight = new THREE.PointLight(chapter.id === 'dark-hall' ? 0xff5555 : 0xffdca8, chapter.id === 'dark-hall' ? 0.25 : 1.15, 10, 2);
+    hallLight.position.set(0, 2.5, 0);
+    group.add(hallLight);
+
+    makeCanvasSign(group, chapter.name, 'DAISAN DENKEN UNIVERSITY  /  AREA ' + chapter.number, [0, 2.35, -HALF_AREA + 0.12], 0, [2.5, 0.72]);
+    for (const z of [-HALF_AREA + 0.08, HALF_AREA - 0.08]) {
+      for (const x of [-DOOR_W / 2, DOOR_W / 2]) {
+        box(group, [0.09, DOOR_H, 0.18], [x, DOOR_H / 2, z], materials.trim, 'main-door-jamb');
+      }
+      box(group, [DOOR_W + 0.12, 0.1, 0.18], [0, DOOR_H, z], materials.trim, 'main-door-header');
+    }
+
+    const entity = chapter.encounter ? makeEntity(group, chapter.encounter.name) : null;
     if (entity) entities.push({ entity, chapterIndex: index });
 
-    // A side-room doorway is a visual landmark; the actual room is represented by its own interaction.
-    if (chapter.sideRoom) {
-      box(group, [0.08, 2.25, 0.12], [HALF_W - 0.05, 1.12, 0.8], materials.trim);
-      box(group, [0.06, 2.1, 0.9], [HALF_W - 0.12, 1.05, 0.8], materials.darkDoor);
-      box(group, [0.035, 0.12, 0.06], [HALF_W - 0.07, 1.0, 0.55], materials.trim);
-    }
+    const hidingSpots = chapter.id === 'library'
+      ? [{ id: 'library-shelf', name: '本棚の陰', x: -4.72, z: -ROOM_CENTER, target: { x: -4.35, z: -ROOM_CENTER } }]
+      : chapter.id === 'server'
+        ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 4.72, z: -ROOM_CENTER, target: { x: 4.35, z: -ROOM_CENTER } }]
+        : chapter.id === 'basement'
+          ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 4.72, z: ROOM_CENTER, target: { x: 4.35, z: ROOM_CENTER } }]
+          : [];
+
+    const areaBounds = {
+      minX: -HALF_AREA + 0.12,
+      maxX: HALF_AREA - 0.12,
+      minZ: -HALF_AREA + 0.12,
+      maxZ: HALF_AREA - 0.12
+    };
+    areas[areaId] = {
+      hidingSpots,
+      bounds: areaBounds,
+      camera: { margin: 0.5 },
+      group,
+      light: hallLight,
+      colliders: () => colliders
+    };
+    points.push({
+      entry: { x: 0, z: HALF_AREA - 0.65, wz: HALF_AREA - 0.65 },
+      exit: { x: 0, z: -HALF_AREA + 0.55, wz: -HALF_AREA + 0.55 },
+      sideRoom: { x: -ROOM_CENTER, z: -ROOM_CENTER, wz: -ROOM_CENTER },
+      item: { x: ROOM_CENTER, z: ROOM_CENTER, wz: ROOM_CENTER },
+      event: { x: 0, z: -1.8, wz: -1.8 },
+      escapeZ: -HALF_AREA + 0.85,
+      respawn: { x: 0, z: HALF_AREA - 1.05 }
+    });
 
     group.visible = index === 0;
     sceneGroup.add(group);
-    const hidingSpots = chapter.id === 'library'
-      ? [{ id: 'library-shelf', name: '本棚の陰', x: -1.98, z: -0.4, target: { x: -1.78, z: -0.4 } }]
-      : chapter.id === 'server'
-        ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 1.98, z: -0.55, target: { x: 1.78, z: -0.55 } }]
-        : chapter.id === 'basement'
-          ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 1.98, z: -0.55, target: { x: 1.78, z: -0.55 } }]
-          : [];
-    areas[areaId] = {
-      hidingSpots,
-      bounds: { minX: -HALF_W + 0.12, maxX: HALF_W - 0.12, minZ: -HALF_D + 0.12, maxZ: HALF_D - 0.12 },
-      camera: { margin: 0.45 },
-      group,
-      light: ceilingLight,
-      colliders: () => [
-        { minX: -HALF_W, maxX: -HALF_W + 0.12, minZ: -HALF_D, maxZ: HALF_D },
-        { minX: HALF_W - 0.12, maxX: HALF_W, minZ: -HALF_D, maxZ: HALF_D },
-        { minX: -HALF_W, maxX: -DOOR_W / 2, minZ: -HALF_D, maxZ: -HALF_D + 0.12 },
-        { minX: DOOR_W / 2, maxX: HALF_W, minZ: -HALF_D, maxZ: -HALF_D + 0.12 },
-        { minX: -HALF_W, maxX: -DOOR_W / 2, minZ: HALF_D - 0.12, maxZ: HALF_D },
-        { minX: DOOR_W / 2, maxX: HALF_W, minZ: HALF_D - 0.12, maxZ: HALF_D }
-      ]
-    };
   });
 
-  return { group: sceneGroup, areas, doors, entities };
+  return {
+    group: sceneGroup,
+    areas,
+    doors,
+    entities,
+    rooms,
+    points,
+    layout: {
+      roomSize: ROOM_SIZE,
+      corridorSize: CORRIDOR_SIZE,
+      areaSize: HALF_AREA * 2,
+      roomsPerArea: ROOM_SLOTS.length
+    }
+  };
 }
