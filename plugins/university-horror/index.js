@@ -64,7 +64,6 @@ export default function universityHorror() {
       context.onDispose(() => {
         flashlightHud.remove();
         context.player.group.remove(flashlight, flashlightTarget);
-        flashlight.dispose();
       });
       const updateFlashlightHud = () => {
         flashlightHud.hidden = !collected.has('懐中電灯');
