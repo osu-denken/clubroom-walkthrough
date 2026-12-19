@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createElement, VIEW } from 'metaroom';
+import { createElement } from 'metaroom';
 import chapters from '../../rooms/university/chapters.json';
 import { createUniversityWorld } from '../../rooms/university/structure.js';
 
@@ -42,7 +42,6 @@ export default function universityHorror() {
       const collected = new Set();
       const searched = new Set();
       const resolved = new Set();
-      const player = context.player;
       const style = document.createElement('style');
       style.textContent = STYLE;
       document.head.append(style);
@@ -51,9 +50,6 @@ export default function universityHorror() {
       panel.setAttribute('aria-label', '大産電研大学');
       document.body.append(panel);
       context.onDispose(() => { panel.remove(); style.remove(); });
-
-      let best = null;
-      try { best = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch {}
 
       const addText = (parent, tag, className, value) => {
         const node = createElement(tag, className, { textContent: value });
