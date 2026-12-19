@@ -297,7 +297,7 @@ export default function universityHorror() {
         const dz = player.position.z - entity.position.z;
         if (Math.hypot(dx, dz) <= 0.68) {
           player.position.set(world.points[runtime.index].respawn.x, 0, world.points[runtime.index].respawn.z);
-          entity.position.set(0, 0, -6.2);
+          entity.position.set(0, 0, -7.5);
           runtime.phase = 'warning';
           runtime.elapsed = 0;
           runtime.still = 0;
@@ -445,7 +445,7 @@ export default function universityHorror() {
           flashlight.visible = false;
           world.entities.forEach(({ entity }) => {
             entity.visible = false;
-            entity.position.set(0, 0, -3.9);
+            entity.position.set(0, 0, -7.5);
           });
           for (let i = 0; i < chapters.length; i++) {
             const light = world.areas[roomId(i)]?.light;
