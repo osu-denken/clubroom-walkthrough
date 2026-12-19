@@ -174,7 +174,7 @@ export default function universityHorror() {
         }
         if (entity) {
           entity.visible = true;
-          entity.position.set(0, 0, -3.4);
+          entity.position.set(0, 0, -3.9);
         }
         encounterRuntime = { index: currentIndex, counter: c.encounter.counter, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
         const hints = {
@@ -235,7 +235,7 @@ export default function universityHorror() {
           return;
         }
 
-        const escaped = player.position.z < -3.25;
+        const escaped = player.position.z < world.points[runtime.index].escapeZ;
         const hidingSpots = world.areas[roomId(runtime.index)]?.hidingSpots ?? [];
         const selectedSpot = hidingSpots.find((spot) => spot.id === runtime.hiddenSpot);
         const insideCover = selectedSpot && Math.hypot(player.position.x - selectedSpot.x, player.position.z - selectedSpot.z) < 0.48;
@@ -296,8 +296,8 @@ export default function universityHorror() {
         const dx = player.position.x - entity.position.x;
         const dz = player.position.z - entity.position.z;
         if (Math.hypot(dx, dz) <= 0.68) {
-          player.position.set(0, 0, 3.05);
-          entity.position.set(0, 0, -3.4);
+          player.position.set(world.points[runtime.index].respawn.x, 0, world.points[runtime.index].respawn.z);
+          entity.position.set(0, 0, -3.9);
           runtime.phase = 'warning';
           runtime.elapsed = 0;
           runtime.still = 0;
@@ -309,10 +309,7 @@ export default function universityHorror() {
         }
       });
 
-      const sideTarget = { x: 1.75, z: 0.8, wz: 0.8 };
-      const itemTarget = { x: -1.35, z: 0.75, wz: 0.75 };
-      const eventTarget = { x: 0, z: -1.1, wz: -1.1 };
-      const actionFor = (target, verb, name, run, available) => ({
+            const actionFor = (target, verb, name, run, available) => ({
         target, margin: 0.2, reach: 1.25, verb, name, run, available
       });
       context.register('interactable', 'university-explore', {
@@ -321,7 +318,7 @@ export default function universityHorror() {
           const c = current();
           const actions = [];
           if (c.sideRoom && !searched.has(currentIndex))
-            actions.push(actionFor(sideTarget, '調べる', c.sideRoom.name, () => {
+            actions.push(actionFor(world.points[currentIndex].sideRoom, '調べる', c.sideRoom.name, () => {
               searched.add(currentIndex);
               if (c.sideRoom.item) addItem(c.sideRoom.item);
               show(c.sideRoom.name, c.sideRoom.description + (c.sideRoom.item ? ` 「${c.sideRoom.item}」を見つけた。` : ''), [
@@ -329,12 +326,12 @@ export default function universityHorror() {
               ]);
             }, () => !finished));
           if (c.item && !collected.has(c.item))
-            actions.push(actionFor(itemTarget, '拾う', c.item, () => {
+            actions.push(actionFor(world.points[currentIndex].item, '拾う', c.item, () => {
               addItem(c.item);
               context.showToast?.(`${c.item}を見つけた`);
             }, () => !finished));
           if (c.encounter && !resolved.has(currentIndex))
-            actions.push(actionFor(eventTarget, '確認する', c.encounter.name, handleEncounter, () => !finished));
+            actions.push(actionFor(world.points[currentIndex].event, '確認する', c.encounter.name, handleEncounter, () => !finished));
           if (encounterRuntime?.index === currentIndex && ['hide', 'lookAway'].includes(encounterRuntime.counter) && !encounterRuntime.hiddenSpot) {
             const spots = world.areas[roomId(currentIndex)]?.hidingSpots ?? [];
             for (const spot of spots) {
@@ -363,7 +360,7 @@ export default function universityHorror() {
         const doors = world.doors[index];
         const anchor = {
           getWorldPosition(target) {
-            const z = portalApi.area() === roomId(index) ? -4.1 : 4.1;
+            const z = portalApi.area() === roomId(index) ? -5.05 : 5.05;
             return target.set(0, 1.0, z);
           }
         };
@@ -376,7 +373,7 @@ export default function universityHorror() {
           verb: '開ける',
           canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)),
           teleport: true,
-          destination: () => ({ x: 0, z: 3.05 }),
+          destination: () => ({ x: 0, z: 4.35 }),
           prepare(dt) {
             doors.backDoor.group.rotation.y = THREE.MathUtils.damp(doors.backDoor.group.rotation.y, -Math.PI / 2, 5, dt);
             return Math.abs(doors.backDoor.group.rotation.y + Math.PI / 2) < 0.04;
@@ -395,7 +392,7 @@ export default function universityHorror() {
       context.register('interactable', 'university-finale', {
         stage: 'first',
         action: () => currentIndex === chapters.length - 1 && !finished ? {
-          target: { x: 0, z: -4.1, wz: -4.1 },
+          target: world.points[currentIndex].exit,
           reach: 1.15,
           verb: '開ける',
           name: '正面の非常扉',
