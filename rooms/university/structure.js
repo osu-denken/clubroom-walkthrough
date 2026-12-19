@@ -134,7 +134,6 @@ function addRoomFrame(parent, slot, room) {
     box(parent, [0.09, 2.2, 0.22], [x, 1.1, z], materials.trim, 'room-door-jamb');
   }
   box(parent, [DOOR_W + 0.12, 0.1, 0.22], [slot.x, 2.2, z], materials.trim, 'room-door-header');
-  box(parent, [DOOR_W - 0.12, 1.92, 0.035], [slot.x, 1.04, faceZ], materials.darkDoor, 'room-door-shadow');
   makeCanvasSign(
     parent,
     room.name,
@@ -408,7 +407,7 @@ export function createUniversityWorld(chapters) {
       : chapter.id === 'server'
         ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 4.35, z: -ROOM_CENTER - 0.95, target: { x: 4.05, z: -ROOM_CENTER - 0.95 } }]
         : chapter.id === 'basement'
-          ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 4.72, z: ROOM_CENTER, target: { x: 4.35, z: ROOM_CENTER } }]
+          ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 4.15, z: ROOM_CENTER - 1.25, target: { x: 3.85, z: ROOM_CENTER - 1.25 } }]
           : [];
 
     const areaBounds = {
