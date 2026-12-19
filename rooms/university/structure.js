@@ -100,13 +100,13 @@ function buildDoor(parent, z, label, hingeSide = 1) {
   return { group, leaf };
 }
 
-function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size = [1.55, 0.46]) {
+function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size = [2.6, 0.68]) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#202630';
-  ctx.fillRect(0, 0, 512, 160);
+  ctx.fillRect(0, 0, 640, 192);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#aebdce';
   ctx.font = 'bold 25px sans-serif';
@@ -133,7 +133,7 @@ function addRoomFrame(parent, slot, room) {
   for (const x of [left, right]) {
     box(parent, [0.1, DOOR_H, 0.22], [x, DOOR_H / 2, z], materials.trim, 'room-door-jamb');
   }
-  box(parent, [DOOR_W + 0.12, 0.1, 0.22], [slot.x, DOOR_H, z], materials.trim, 'room-door-header');
+  box(parent, [DOOR_W + 0.12, 0.1, 0.22], [slot.x, DOOR_H + 0.06, z], materials.trim, 'room-door-header');
   makeCanvasSign(
     parent,
     room.name,
