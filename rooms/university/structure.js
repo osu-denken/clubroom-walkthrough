@@ -367,6 +367,32 @@ function findOpenRoomPoint(colliders, entranceSide) {
   )) ?? { x: 0, z: 0 };
 }
 
+function addRoomWindow(parent, slot) {
+  const side = slot.x < 0 ? -1 : 1;
+  const x = side * (ROOM_SIZE / 2 - 0.08);
+  const z = 0;
+  const frameWidth = 2.65;
+  const frameHeight = 1.55;
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x7895a8,
+    roughness: 0.24,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 0.48
+  });
+  const frame = materials.trim;
+  box(parent, [0.12, frameHeight + 0.18, frameWidth + 0.18], [x, 2.15, z], materials.door, 'window-recess');
+  box(parent, [0.045, frameHeight, frameWidth], [x - side * 0.075, 2.15, z], glass, 'room-window-glass');
+  for (const dz of [-frameWidth / 2, frameWidth / 2]) {
+    box(parent, [0.11, frameHeight + 0.12, 0.09], [x - side * 0.11, 2.15, z + dz], frame, 'window-frame');
+  }
+  for (const y of [2.15 - frameHeight / 2, 2.15 + frameHeight / 2]) {
+    box(parent, [0.11, 0.09, frameWidth + 0.12], [x - side * 0.11, y, z], frame, 'window-frame');
+  }
+  box(parent, [0.13, 0.055, frameWidth + 0.22], [x - side * 0.13, 1.35, z], materials.trim, 'window-sill');
+  box(parent, [0.045, frameHeight - 0.08, 0.055], [x - side * 0.13, 2.15, z], materials.trim, 'window-mullion');
+}
+
 function addRoomLighting(group, centerX, centerZ, dark = false, kind = 'office') {
   const colors = {
     waiting: 0xffe5bd,
@@ -481,6 +507,7 @@ export function createUniversityWorld(chapters) {
       const roomColliders = [];
       addRoomFurniture(roomContent, roomColliders, definition.kind, chapter.id);
       addRoomDetails(roomContent, definition.kind, chapter.id, slot.side);
+      addRoomWindow(roomGroup, slot);
       const localPoint = findOpenRoomPoint(roomColliders, slot.side);
       roomInteractionPoints[slot.id] = { x: localPoint.x * 1.3, z: localPoint.z * 1.3 };
       colliders.push(...roomColliders.map((collider) => ({
