@@ -17,6 +17,11 @@ const STYLE = `
 .university-horror-panel button:hover{background:#35445a}
 .university-horror-panel .uh-primary{background:#e2e8f0;color:#111827;border-color:#e2e8f0}
 .university-horror-panel .uh-warning{border-color:#8e6e54;color:#f1c9a5}
+.university-horror-flashlight{position:fixed;z-index:79;right:18px;bottom:20px;display:flex;align-items:center;gap:12px;padding:10px 12px;background:rgba(12,16,23,.92);border:1px solid #596273;border-radius:8px;color:#edf1f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 28px #0007}
+.university-horror-flashlight[hidden]{display:none}
+.university-horror-flashlight button{padding:8px 11px;border:1px solid #8793a3;border-radius:6px;background:#263142;color:#fff;font:inherit;cursor:pointer}
+.university-horror-flashlight button[aria-pressed=true]{background:#d6b76a;color:#171717;border-color:#d6b76a}
+.university-horror-flashlight .uh-battery{color:#aeb9c8;font-variant-numeric:tabular-nums}
 `;
 
 export default function universityHorror() {
@@ -40,6 +45,52 @@ export default function universityHorror() {
       let finished = false;
       const visited = new Set([0]);
       const collected = new Set();
+      let batterySeconds = 0;
+      let flashlightOn = false;
+      let flashlightUiElapsed = 0;
+      const flashlight = new THREE.SpotLight(0xffe6bd, 22, 10, Math.PI / 5, 0.72, 1.7);
+      flashlight.position.set(0, 1.45, 0.12);
+      flashlight.visible = false;
+      const flashlightTarget = new THREE.Object3D();
+      flashlightTarget.position.set(0, 1.05, -1);
+      context.player.group.add(flashlight, flashlightTarget);
+      flashlight.target = flashlightTarget;
+      const flashlightHud = createElement('div', 'university-horror-flashlight');
+      flashlightHud.hidden = true;
+      const flashlightStatus = addText(flashlightHud, 'span', '', '懐中電灯');
+      const batteryStatus = addText(flashlightHud, 'span', 'uh-battery', '残量 00:45');
+      const flashlightButton = button(flashlightHud, '点灯 [F]', () => toggleFlashlight());
+      document.body.append(flashlightHud);
+      context.onDispose(() => {
+        flashlightHud.remove();
+        context.player.group.remove(flashlight, flashlightTarget);
+        flashlight.dispose();
+      });
+      const updateFlashlightHud = () => {
+        flashlightHud.hidden = !collected.has('懐中電灯');
+        flashlightStatus.textContent = flashlightOn ? '点灯中' : '懐中電灯';
+        const seconds = Math.max(0, Math.ceil(batterySeconds));
+        batteryStatus.textContent = `残量 ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+        flashlightButton.textContent = flashlightOn ? '消灯 [F]' : '点灯 [F]';
+        flashlightButton.setAttribute('aria-pressed', String(flashlightOn));
+      };
+      const toggleFlashlight = () => {
+        if (!collected.has('懐中電灯')) return;
+        if (!flashlightOn && batterySeconds <= 0) {
+          context.showToast?.('電池が切れている。電池を探そう。');
+          return;
+        }
+        flashlightOn = !flashlightOn;
+        flashlight.visible = flashlightOn;
+        updateFlashlightHud();
+      };
+      const addItem = (item) => {
+        if (!item) return;
+        if (item === '電池') batterySeconds += 45;
+        else collected.add(item);
+        if (item === '懐中電灯' && batterySeconds <= 0) batterySeconds = 45;
+        updateFlashlightHud();
+      };
       const searched = new Set();
       const resolved = new Set();
       const style = document.createElement('style');
@@ -127,6 +178,19 @@ export default function universityHorror() {
 
       // 敵ごとに対処方法を変える。移動・静止・隠れる場所で判定する。
       context.on('frame', (dt) => {
+        if (flashlightOn) {
+          batterySeconds = Math.max(0, batterySeconds - dt);
+          flashlightUiElapsed += dt;
+          if (batterySeconds <= 0) {
+            flashlightOn = false;
+            flashlight.visible = false;
+            context.showToast?.('懐中電灯の電池が切れた。');
+            updateFlashlightHud();
+          } else if (flashlightUiElapsed >= 0.25) {
+            flashlightUiElapsed = 0;
+            updateFlashlightHud();
+          }
+        }
         if (!encounterRuntime || finished) return;
         const runtime = encounterRuntime;
         const player = context.player.group;
@@ -234,14 +298,14 @@ export default function universityHorror() {
           if (c.sideRoom && !searched.has(currentIndex))
             actions.push(actionFor(sideTarget, '調べる', c.sideRoom.name, () => {
               searched.add(currentIndex);
-              if (c.sideRoom.item) collected.add(c.sideRoom.item);
+              if (c.sideRoom.item) addItem(c.sideRoom.item);
               show(c.sideRoom.name, c.sideRoom.description + (c.sideRoom.item ? ` 「${c.sideRoom.item}」を見つけた。` : ''), [
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
           if (c.item && !collected.has(c.item))
             actions.push(actionFor(itemTarget, '拾う', c.item, () => {
-              collected.add(c.item);
+              addItem(c.item);
               context.showToast?.(`${c.item}を見つけた`);
             }, () => !finished));
           if (c.encounter && !resolved.has(currentIndex))
@@ -342,6 +406,14 @@ export default function universityHorror() {
         }
       });
 
+      const onFlashlightKey = (event) => {
+        if (event.code !== 'KeyF' || event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+        if (!collected.has('懐中電灯')) return;
+        event.preventDefault();
+        toggleFlashlight();
+      };
+      window.addEventListener('keydown', onFlashlightKey);
+      context.onDispose(() => window.removeEventListener('keydown', onFlashlightKey));
       context.register('command', 'university-horror.open', showStatus);
       context.menu.add('tools', () => ({
         label: '大産電研大学',
@@ -352,7 +424,7 @@ export default function universityHorror() {
       }));
       return {
         current: () => roomId(currentIndex),
-        inventory: () => [...collected],
+        inventory: () => [...collected, ...(batterySeconds > 0 ? [`電池残量:${Math.ceil(batterySeconds)}秒`] : [])],
         visited: () => [...visited]
       };
     }
