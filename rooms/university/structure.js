@@ -61,7 +61,7 @@ function addCollider(colliders, x, z, width, depth, height = 2.2) {
 
 function solidBox(parent, colliders, size, position, material, name) {
   box(parent, size, position, material, name);
-  addCollider(colliders, position[0], position[2], size[0], size[2], size[1]);
+  addCollider(colliders, position[0], position[2], size[0], size[2], position[1] + size[1] / 2);
 }
 
 function addWallX(parent, colliders, z, startX, endX, material = materials.innerWall, name = 'wall') {
@@ -358,7 +358,15 @@ export function createUniversityWorld(chapters) {
       const floor = box(roomGroup, [ROOM_SIZE, 0.035, ROOM_SIZE], [0, 0.012, 0], materials.roomFloor[slotIndex], 'room-floor');
       floor.receiveShadow = true;
       box(roomGroup, [ROOM_SIZE, 0.08, ROOM_SIZE], [0, 2.82, 0], materials.ceiling, 'room-ceiling-panel');
-      addRoomFurniture(roomGroup, colliders, definition.kind, chapter.id);
+      const roomColliders = [];
+      addRoomFurniture(roomGroup, roomColliders, definition.kind, chapter.id);
+      colliders.push(...roomColliders.map((collider) => ({
+        ...collider,
+        minX: collider.minX + slot.x,
+        maxX: collider.maxX + slot.x,
+        minZ: collider.minZ + slot.z,
+        maxZ: collider.maxZ + slot.z
+      })));
       addRoomFrame(group, slot, definition);
       chapterRooms.push({
         areaId,
@@ -417,10 +425,11 @@ export function createUniversityWorld(chapters) {
       light: hallLight,
       colliders: () => colliders
     };
+    const sideSlot = ROOM_SLOTS.find((slot) => slot.id === chapter.sideRoom?.quadrant) ?? ROOM_SLOTS[0];
     points.push({
       entry: { x: 0, z: HALF_AREA - 0.65, wz: HALF_AREA - 0.65 },
       exit: { x: 0, z: -HALF_AREA + 0.55, wz: -HALF_AREA + 0.55 },
-      sideRoom: { x: -ROOM_CENTER, z: -ROOM_CENTER, wz: -ROOM_CENTER },
+      sideRoom: { x: sideSlot.x, z: sideSlot.z, wz: sideSlot.z },
       item: { x: ROOM_CENTER, z: ROOM_CENTER, wz: ROOM_CENTER },
       event: { x: 0, z: -1.8, wz: -1.8 },
       escapeZ: -HALF_AREA + 0.85,
