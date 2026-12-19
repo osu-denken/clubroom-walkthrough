@@ -25,6 +25,44 @@ try{
   await page.waitForFunction(()=>document.documentElement.dataset.roomReady==='true'||document.getElementById('room-startup-error'),{},{timeout:60000});
   assert.equal(await page.locator('html').getAttribute('data-room-ready'),'true',await page.locator('#room-startup-error').textContent({timeout:1000}).catch(()=>errors.join('\n')));
   await page.waitForTimeout(1000);
+  const universityLayoutResult = await page.evaluate(async () => {
+    const chapters = (await import('/rooms/university/chapters.json')).default;
+    const { createUniversityWorld } = await import('/rooms/university/structure.js');
+    const world = createUniversityWorld(chapters);
+    const perArea = Object.fromEntries(Object.keys(world.areas).map(id => [id, world.rooms.filter(room => room.areaId === id).length]));
+    const squareRooms = world.rooms.every(room =>
+      Math.abs((room.bounds.maxX - room.bounds.minX) - world.layout.roomSize) < 1e-6 &&
+      Math.abs((room.bounds.maxZ - room.bounds.minZ) - world.layout.roomSize) < 1e-6
+    );
+    const squareAreas = Object.values(world.areas).every(area =>
+      Math.abs((area.bounds.maxX - area.bounds.minX) - (area.bounds.maxZ - area.bounds.minZ)) < 1e-6
+    );
+    let roomDoorJambs = 0;
+    world.group.traverse(object => { if (object.name === 'room-door-jamb') roomDoorJambs++; });
+    return {
+      areaCount: Object.keys(world.areas).length,
+      roomCount: world.rooms.length,
+      perArea: Object.values(perArea),
+      squareRooms,
+      squareAreas,
+      roomSize: world.layout.roomSize,
+      areaSize: world.layout.areaSize,
+      roomDoorJambs,
+      collisionBoxes: world.areas['university-001'].colliders().length
+    };
+  });
+  assert.deepEqual(universityLayoutResult, {
+    areaCount: 10,
+    roomCount: 40,
+    perArea: [4,4,4,4,4,4,4,4,4,4],
+    squareRooms: true,
+    squareAreas: true,
+    roomSize: 4.8,
+    areaSize: 11.2,
+    roomDoorJambs: 80,
+    collisionBoxes: universityLayoutResult.collisionBoxes
+  });
+  assert.ok(universityLayoutResult.collisionBoxes > 20);
   const materialResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
     const {MToonMaterial}=(await import('/tests/smoke-deps.js')).vrm;
