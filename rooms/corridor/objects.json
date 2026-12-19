@@ -1,7 +1,7 @@
 {
   "plate-room8": { "type": "room-plate", "position": [-1.37, 1.54, 4.348], "params": { "number": 8, "name": "電子計算研究部" } },
-  "plate-room9": { "type": "room-plate", "position": [3.81, 1.54, 4.348], "params": { "number": 9, "name": "電研自治会" } },
-  "plate-room7": { "type": "room-plate", "position": [-6.19, 1.54, 4.348], "params": { "number": 7, "name": "電研模型同好会" } },
+  "plate-room9": { "type": "room-plate", "position": [3.81, 1.54, 4.348], "params": { "number": 9, "name": "大産電研大学" } },
+  "plate-room7": { "type": "room-plate", "position": [-6.19, 1.54, 4.348], "params": { "number": 7, "name": "大産電研大学" } },
   "south-door-west": { "type": "wall-door", "position": [-3.2, 6.673] },
   "south-door-east": { "type": "wall-door", "position": [2.4, 6.673] }
 }
