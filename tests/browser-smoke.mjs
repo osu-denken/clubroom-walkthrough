@@ -76,13 +76,13 @@ try{
       targetsClear,
       hidingSpotsClear,
       collisionBoxes: colliders.length,
-      nwDoorOpen: !blockedAt(-5, -1.4),
-      wallBlocksRoom: blockedAt(-7, -1.4),
-      centralHallOpen: !blockedAt(0, -2.5),
+      nwDoorOpen: !blockedAt(-6, -2),
+      wallBlocksRoom: blockedAt(-8, -2),
+      centralHallOpen: !blockedAt(0, -3),
       itemTargetOpen: !blockedAt(world.points[0].item.x, world.points[0].item.z),
       sideRoomTargetOpen: !blockedAt(world.points[1].sideRoom.x, world.points[1].sideRoom.z),
-      itemTargetInsideRoom: world.points[0].item.x > -8.6 && world.points[0].item.x < -1.4 && world.points[0].item.z > -8.6 && world.points[0].item.z < -1.4,
-      sideRoomTargetInsideRoom: world.points[1].sideRoom.x > -8.6 && world.points[1].sideRoom.x < -1.4 && world.points[1].sideRoom.z > 1.4 && world.points[1].sideRoom.z < 8.6
+      itemTargetInsideRoom: world.points[0].item.x > -10 && world.points[0].item.x < -2 && world.points[0].item.z > -10 && world.points[0].item.z < -2,
+      sideRoomTargetInsideRoom: world.points[1].sideRoom.x > -10 && world.points[1].sideRoom.x < -2 && world.points[1].sideRoom.z > 2 && world.points[1].sideRoom.z < 10
     };
   });
   assert.deepEqual(universityLayoutResult, {
@@ -91,8 +91,8 @@ try{
     perArea: [4,4,4,4,4,4,4,4,4,4],
     squareRooms: true,
     squareAreas: true,
-    roomSize: 7.2,
-    areaSize: 17.2,
+    roomSize: 8,
+    areaSize: 20,
     roomDoorJambs: 80,
     roomFloors: 40,
     roomCeilings: 40,
