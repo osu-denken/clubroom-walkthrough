@@ -106,6 +106,8 @@ try{
     roomFloors: 40,
     roomCeilings: 40,
     signBoards: 50,
+    roomWallPanels: 44,
+    wallClocks: 22,
     targetsClear: true,
     hidingSpotsClear: true,
     collisionBoxes: 29,
