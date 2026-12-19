@@ -6,7 +6,6 @@ const HALF_W = ROOM_W / 2;
 const HALF_D = ROOM_D / 2;
 const DOOR_W = 1.35;
 const DOOR_H = 2.18;
-const DOOR_Z = HALF_D - 0.04;
 
 const mat = (color, roughness = 0.9) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
