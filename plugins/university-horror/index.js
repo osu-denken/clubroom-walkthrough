@@ -251,7 +251,11 @@ export default function universityHorror() {
             for (const spot of spots) {
               const target = { x: spot.target.x, z: spot.target.z, wz: spot.target.z };
               actions.push(actionFor(target, '隠れる', spot.name, () => {
+                context.player.group.position.set(spot.x, context.player.group.position.y, spot.z);
                 encounterRuntime.hiddenSpot = spot.id;
+                encounterRuntime.still = 0;
+                encounterRuntime.lastX = spot.x;
+                encounterRuntime.lastZ = spot.z;
                 context.showToast?.(spot.name + 'に隠れた。動かずに待とう。');
               }, () => !finished && encounterRuntime?.index === currentIndex));
             }
