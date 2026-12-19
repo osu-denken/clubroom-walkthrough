@@ -42,8 +42,9 @@ export default function universityHorror() {
       for (const [id, area] of Object.entries(world.areas)) context.register('area', id, area);
 
       let currentIndex = 0;
+      let gameActive = false;
       let finished = false;
-      const visited = new Set([0]);
+      const visited = new Set();
       const collected = new Set();
       let batterySeconds = 0;
       let flashlightOn = false;
@@ -133,6 +134,12 @@ export default function universityHorror() {
       const current = () => chapters[currentIndex];
       const entityFor = (index) => world.entities.find((entry) => entry.chapterIndex === index)?.entity;
       const showStatus = () => {
+        if (!gameActive) {
+          show('大産電研大学', '廊下にある「大産電研大学」のドアからゲームに入れます。部室や廊下は、これまでどおり自由に利用できます。', [
+            { label: '閉じる', run: close }
+          ]);
+          return;
+        }
         const c = current();
         show(`AREA ${c.number} / 010  ${c.name}`, c.description, [
           { label: '閉じる', run: close }
@@ -310,6 +317,7 @@ export default function universityHorror() {
       });
       context.register('interactable', 'university-explore', {
         action: () => {
+          if (!gameActive) return [];
           const c = current();
           const actions = [];
           if (c.sideRoom && !searched.has(currentIndex))
@@ -406,13 +414,14 @@ export default function universityHorror() {
               { label: '閉じる', run: close }
             ]);
           },
-          available: () => !finished
+          available: () => gameActive && !finished
         } : null
       });
 
       context.on('portal:enter', ({ to }) => {
-        const next = chapters.findIndex((chapter) => roomId(chapters.indexOf(chapter)) === to);
+        const next = chapters.findIndex((chapter, index) => roomId(index) === to);
         if (next >= 0) {
+          gameActive = true;
           currentIndex = next;
           visited.add(next);
           for (let i = 0; i < chapters.length; i++) {
@@ -423,6 +432,15 @@ export default function universityHorror() {
           if (entity) entity.visible = false;
           close();
           context.showToast?.(`AREA ${chapters[next].number}  ${chapters[next].name}`);
+          return;
+        }
+        if (gameActive) {
+          gameActive = false;
+          flashlightOn = false;
+          flashlight.visible = false;
+          updateFlashlightHud();
+          encounterRuntime = null;
+          close();
         }
       });
 
@@ -443,8 +461,8 @@ export default function universityHorror() {
         dialog: true
       }));
       return {
-        current: () => roomId(currentIndex),
-        inventory: () => [...collected, ...(batterySeconds > 0 ? [`電池残量:${Math.ceil(batterySeconds)}秒`] : [])],
+        current: () => gameActive ? roomId(currentIndex) : null,
+        inventory: () => gameActive ? [...collected, ...(batterySeconds > 0 ? [`電池残量:${Math.ceil(batterySeconds)}秒`] : [])] : [],
         visited: () => [...visited]
       };
     }
