@@ -2,6 +2,7 @@
 
 - [README](../README.md) — 利用・起動・操作・現在の構成。
 - [プラグイン構成](../plugins/README.md) — 部室固有の機能と拡張方法。
+- [大産電研大学](university-horror.md) — DOORS風ホラー探索ゲームの進行・エリア構成。
 - [開発ナレッジ](knowledge/README.md) — 必要時に参照する汎用手順。
 - [現在地](HANDOFF.md) — 検証・次の作業。
 - [標準アバター](../avatars/README.md) / [効果音](../README.md#効果音) — 素材の管理。
