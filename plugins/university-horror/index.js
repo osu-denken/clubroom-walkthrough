@@ -136,9 +136,14 @@ export default function universityHorror() {
         }
       });
 
-      const portalApi = context.plugin('portal');
-      portalApi.setArea(roomId(0));
-      chapters.slice(0, -1).forEach((chapter, index) => {
+      let portalsReady = false;
+      const setupPortals = () => {
+        if (portalsReady) return;
+        let portalApi;
+        try { portalApi = context.plugin('portal'); } catch { return; }
+        portalsReady = true;
+        portalApi.setArea(roomId(0));
+        chapters.slice(0, -1).forEach((chapter, index) => {
         const doors = world.doors[index];
         const anchor = {
           getWorldPosition(target) {
@@ -165,7 +170,10 @@ export default function universityHorror() {
             return Math.abs(doors.backDoor.group.rotation.y) < 0.025;
           }
         }));
-      });
+        });
+      };
+      // doors.init() registers the shared portal during the room setup, after this plugin's setup.
+      context.on('frame', setupPortals);
       // Last door: the ending is a portal-like interaction, not a saved checkpoint.
       const lastDoor = world.doors.at(-1).backDoor;
       context.register('interactable', 'university-finale', {
