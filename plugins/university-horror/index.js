@@ -147,9 +147,11 @@ export default function universityHorror() {
           return;
         }
 
-        const leftCover = player.position.x < -1.45 && player.position.z > -0.2 && player.position.z < 1.8;
-        const rightCover = player.position.x > 1.35 && player.position.z > -0.2 && player.position.z < 1.8;
         const escaped = player.position.z < -3.25;
+        const hidingSpots = world.areas[roomId(runtime.index)]?.hidingSpots ?? [];
+        const selectedSpot = hidingSpots.find((spot) => spot.id === runtime.hiddenSpot);
+        const insideCover = selectedSpot && Math.hypot(player.position.x - selectedSpot.x, player.position.z - selectedSpot.z) < 0.48;
+        if (runtime.hiddenSpot && (!insideCover || moved > 0.018)) runtime.hiddenSpot = null;
 
         // 残響：動くと音を拾われる。静止して音が止むのを待つ。
         if (runtime.counter === 'wait') {
@@ -170,8 +172,7 @@ export default function universityHorror() {
           }
         // 閲覧者・巡回体：それぞれの部屋の物陰に入り、静止する。
         } else if (runtime.counter === 'hide' || runtime.counter === 'lookAway') {
-          const safe = runtime.counter === 'hide' ? leftCover : rightCover;
-          if (safe && runtime.still > 0.45) {
+          if (runtime.hiddenSpot && insideCover && runtime.still > 0.45) {
             entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.8, dt);
             if (entity.position.z > 3.0) finishEncounter(runtime.counter === 'hide'
               ? '本棚の向こうへ足音が消えた。'
@@ -245,6 +246,16 @@ export default function universityHorror() {
             }, () => !finished));
           if (c.encounter && !resolved.has(currentIndex))
             actions.push(actionFor(eventTarget, '確認する', c.encounter.name, handleEncounter, () => !finished));
+          if (encounterRuntime?.index === currentIndex && ['hide', 'lookAway'].includes(encounterRuntime.counter) && !encounterRuntime.hiddenSpot) {
+            const spots = world.areas[roomId(currentIndex)]?.hidingSpots ?? [];
+            for (const spot of spots) {
+              const target = { x: spot.target.x, z: spot.target.z, wz: spot.target.z };
+              actions.push(actionFor(target, '隠れる', spot.name, () => {
+                encounterRuntime.hiddenSpot = spot.id;
+                context.showToast?.(spot.name + 'に隠れた。動かずに待とう。');
+              }, () => !finished && encounterRuntime?.index === currentIndex));
+            }
+          }
           return actions;
         }
       });
