@@ -41,11 +41,15 @@ try{
     let roomFloors = 0;
     let roomCeilings = 0;
     let signBoards = 0;
+    let roomWallPanels = 0;
+    let wallClocks = 0;
     world.group.traverse(object => {
       if (object.name === 'room-door-jamb') roomDoorJambs++;
       if (object.name === 'room-floor') roomFloors++;
       if (object.name === 'room-ceiling-panel') roomCeilings++;
       if (object.name === 'sign-board') signBoards++;
+      if (object.name === 'wall-panel') roomWallPanels++;
+      if (object.name === 'wall-clock') wallClocks++;
     });
     const colliders = world.areas['university-001'].colliders();
     const targetsClear = chapters.every((chapter, index) => {
@@ -76,6 +80,8 @@ try{
       roomFloors,
       roomCeilings,
       signBoards,
+      roomWallPanels,
+      wallClocks,
       targetsClear,
       hidingSpotsClear,
       collisionBoxes: colliders.length,
@@ -112,6 +118,8 @@ try{
     sideRoomTargetInsideRoom: true
   });
   assert.ok(universityLayoutResult.collisionBoxes > 20);
+  assert.ok(universityLayoutResult.roomWallPanels >= 40);
+  assert.ok(universityLayoutResult.wallClocks >= 10);
   const materialResult=await page.evaluate(async()=>{
     const THREE=(await import('/tests/smoke-deps.js')).THREE;
     const {MToonMaterial}=(await import('/tests/smoke-deps.js')).vrm;
