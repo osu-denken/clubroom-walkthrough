@@ -85,27 +85,89 @@ export default function universityHorror() {
         ]);
       };
 
+      let encounterRuntime = null;
+      const finishEncounter = (message) => {
+        const index = encounterRuntime?.index;
+        if (index == null) return;
+        resolved.add(index);
+        const entity = entityFor(index);
+        if (entity) entity.visible = false;
+        encounterRuntime = null;
+        context.showToast?.(message);
+        close();
+      };
       const handleEncounter = () => {
         const c = current();
-        if (!c.encounter || resolved.has(currentIndex)) return;
+        if (!c.encounter || resolved.has(currentIndex) || encounterRuntime) return;
         const entity = entityFor(currentIndex);
-        if (entity) entity.visible = true;
-        const responses = {
-          wait: { label: '音が止むまで待つ', result: 'ノイズが消えた。今のうちに先へ進もう。' },
-          hide: { label: '物陰に隠れる', result: '足音が遠ざかっていく。気づかれずに済んだようだ。' },
-          run: { label: '出口まで走る', result: '背後の足音を振り切った。立ち止まらずに進もう。' },
-          lookAway: { label: 'モニターから目をそらす', result: '画面が暗転した。もう何も映っていない。' },
-          final: { label: '制御端末を停止する', result: '構内放送が止まり、正面の非常扉が開いた。' }
-        };
-        const response = responses[c.encounter.counter] || responses.wait;
-        show(c.encounter.name, c.encounter.warning, [
-          { label: response.label, primary: true, run: () => {
-            resolved.add(currentIndex);
-            if (entity) entity.visible = false;
-            show(c.encounter.name, response.result, [{ label: '先へ進む', primary: true, run: close }]);
-          }}
+        if (c.encounter.counter === 'final') {
+          show(c.encounter.name, c.encounter.warning, [{
+            label: '制御端末を停止する', primary: true, run: () => {
+              resolved.add(currentIndex);
+              show(c.encounter.name, '構内放送が止まり、正面の非常扉が開いた。', [{ label: '先へ進む', primary: true, run: close }]);
+            }
+          }]);
+          return;
+        }
+        if (entity) {
+          entity.visible = true;
+          entity.position.set(0, 0, -3.4);
+        }
+        encounterRuntime = { index: currentIndex, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
+        show(c.encounter.name, c.encounter.warning + ' 物陰に身を寄せるか、距離を取ろう。', [
+          { label: '分かった', primary: true, run: close }
         ]);
       };
+
+      // 敵は予兆のあとにプレイヤーへ接近する。机の陰（左側）に静止するとやり過ごせる。
+      context.on('frame', (dt) => {
+        if (!encounterRuntime || finished) return;
+        const runtime = encounterRuntime;
+        const player = context.player.group;
+        const entity = entityFor(runtime.index);
+        if (!entity) return;
+        runtime.elapsed += dt;
+        const moved = Math.hypot(player.position.x - runtime.lastX, player.position.z - runtime.lastZ);
+        runtime.still = moved < 0.018 ? runtime.still + dt : 0;
+        runtime.lastX = player.position.x;
+        runtime.lastZ = player.position.z;
+
+        if (runtime.phase === 'warning') {
+          if (runtime.elapsed >= 2.8) {
+            runtime.phase = 'active';
+            runtime.elapsed = 0;
+            context.showToast?.('何かが近づいてくる');
+          }
+          return;
+        }
+
+        const hidden = player.position.x < -1.45 && player.position.z > -0.2 && player.position.z < 1.8 && runtime.still > 0.35;
+        if (hidden) {
+          entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.8, dt);
+          if (entity.position.z > 3.0) finishEncounter('足音が遠ざかった。今のうちに進もう。');
+          return;
+        }
+
+        const dx = player.position.x - entity.position.x;
+        const dz = player.position.z - entity.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > 0.78) {
+          const step = Math.min(1.35 * dt, distance - 0.68);
+          entity.position.x += dx / distance * step;
+          entity.position.z += dz / distance * step;
+          entity.rotation.y = Math.atan2(dx, dz);
+        } else {
+          player.position.set(0, 0, 3.05);
+          entity.position.set(0, 0, -3.4);
+          runtime.phase = 'warning';
+          runtime.elapsed = 0;
+          runtime.still = 0;
+          runtime.lastX = 0;
+          runtime.lastZ = 3.05;
+          context.showToast?.('見つかった！ 少し戻された。机の陰に隠れよう。');
+        }
+        if (runtime.elapsed > 14) finishEncounter('気配が消えた。先へ進める。');
+      });
 
       const sideTarget = { x: 1.75, z: 0.8, wz: 0.8 };
       const itemTarget = { x: -1.35, z: 0.75, wz: 0.75 };
