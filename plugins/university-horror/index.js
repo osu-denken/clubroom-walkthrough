@@ -57,9 +57,13 @@ export default function universityHorror() {
       flashlight.target = flashlightTarget;
       const flashlightHud = createElement('div', 'university-horror-flashlight');
       flashlightHud.hidden = true;
-      const flashlightStatus = addText(flashlightHud, 'span', '', '懐中電灯');
-      const batteryStatus = addText(flashlightHud, 'span', 'uh-battery', '残量 00:45');
-      const flashlightButton = button(flashlightHud, '点灯 [F]', () => toggleFlashlight());
+      const flashlightStatus = createElement('span');
+      flashlightStatus.textContent = '懐中電灯';
+      const batteryStatus = createElement('span', 'uh-battery');
+      batteryStatus.textContent = '残量 00:45';
+      const flashlightButton = createElement('button', '', { type: 'button', textContent: '点灯 [F]' });
+      flashlightButton.addEventListener('click', () => toggleFlashlight());
+      flashlightHud.append(flashlightStatus, batteryStatus, flashlightButton);
       document.body.append(flashlightHud);
       context.onDispose(() => {
         flashlightHud.remove();
@@ -333,7 +337,6 @@ export default function universityHorror() {
         let portalApi;
         try { portalApi = context.plugin('portal'); } catch { return; }
         portalsReady = true;
-        portalApi.setArea(roomId(0));
         chapters.slice(0, -1).forEach((chapter, index) => {
         const doors = world.doors[index];
         const anchor = {
@@ -363,7 +366,7 @@ export default function universityHorror() {
         }));
         });
       };
-      // doors.init() registers the shared portal during the room setup, after this plugin's setup.
+      // 廊下の空き部屋ドアから入る。初期エリアは既存ワールド側の room8 のままにする。
       context.on('frame', setupPortals);
       // Last door: the ending is a portal-like interaction, not a saved checkpoint.
       const lastDoor = world.doors.at(-1).backDoor;
