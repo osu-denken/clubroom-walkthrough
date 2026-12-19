@@ -40,10 +40,12 @@ try{
     let roomDoorJambs = 0;
     let roomFloors = 0;
     let roomCeilings = 0;
+    let signBoards = 0;
     world.group.traverse(object => {
       if (object.name === 'room-door-jamb') roomDoorJambs++;
       if (object.name === 'room-floor') roomFloors++;
       if (object.name === 'room-ceiling-panel') roomCeilings++;
+      if (object.name === 'sign-board') signBoards++;
     });
     const colliders = world.areas['university-001'].colliders();
     const targetsClear = chapters.every((chapter, index) => {
@@ -73,6 +75,7 @@ try{
       roomDoorJambs,
       roomFloors,
       roomCeilings,
+      signBoards,
       targetsClear,
       hidingSpotsClear,
       collisionBoxes: colliders.length,
@@ -96,6 +99,7 @@ try{
     roomDoorJambs: 80,
     roomFloors: 40,
     roomCeilings: 40,
+    signBoards: 50,
     targetsClear: true,
     hidingSpotsClear: true,
     collisionBoxes: 29,
