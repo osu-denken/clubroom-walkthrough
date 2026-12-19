@@ -188,10 +188,10 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     // ゲームの側では、正面玄関（001）の手前の扉を使う
     anchor: {
       getWorldPosition: (target) =>
-        portalApi.area() === GAME_AREA ? target.set(0, 1, 8.45) : gameDoor.handle.getWorldPosition(target)
+        portalApi.area() === GAME_AREA ? target.set(0, 1, 9.85) : gameDoor.handle.getWorldPosition(target)
     },
     teleport: true,
-    destination: (from) => (from === 'corridor' ? { x: 0, z: 7.35 } : { x: gameDoorPassageX, z: corrSouthZ - 0.75 }),
+    destination: (from) => (from === 'corridor' ? { x: 0, z: 8.8 } : { x: gameDoorPassageX, z: corrSouthZ - 0.75 }),
     facing: () => Math.PI,
     prepare(dt, info) {
       if (info.from === 'corridor') return gameEntrance.prepare(dt, info);
