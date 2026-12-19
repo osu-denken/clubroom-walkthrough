@@ -14,6 +14,22 @@ const mat = (color, roughness = 0.88, metalness = 0.02) =>
 const materials = {
   floor: mat(0x343942),
   roomFloor: [mat(0x424750), mat(0x3d454d), mat(0x45464b), mat(0x3a4148)],
+  roomFloorByKind: {
+    reception: mat(0x55534d),
+    waiting: mat(0x4b5056),
+    lecture: mat(0x454e59),
+    office: mat(0x4a514e),
+    library: mat(0x5a5145),
+    archive: mat(0x51483e),
+    laboratory: mat(0x46545a),
+    storage: mat(0x514b43),
+    server: mat(0x303943),
+    equipment: mat(0x3b4852),
+    clubroom: mat(0x4d554b),
+    corridor: mat(0x414951),
+    control: mat(0x35434b),
+    power: mat(0x514b3d)
+  },
   wall: mat(0x777d84),
   innerWall: mat(0x666e78),
   ceiling: mat(0x292e36),
@@ -525,7 +541,8 @@ export function createUniversityWorld(chapters) {
       roomGroup.position.set(slot.x, 0, slot.z);
       group.add(roomGroup);
 
-      const floor = box(roomGroup, [ROOM_SIZE, 0.035, ROOM_SIZE], [0, 0.012, 0], materials.roomFloor[slotIndex], 'room-floor');
+      const floor = box(roomGroup, [ROOM_SIZE, 0.035, ROOM_SIZE], [0, 0.012, 0], materials.roomFloorByKind[definition.kind] || materials.roomFloor[slotIndex], 'room-floor');
+      floor.userData.roomKind = definition.kind;
       floor.receiveShadow = true;
       box(roomGroup, [ROOM_SIZE, 0.08, ROOM_SIZE], [0, 3.72, 0], materials.ceiling, 'room-ceiling-panel');
       const roomContent = new THREE.Group();
