@@ -55,6 +55,12 @@ try{
       return (!chapter.item || !isBlocked(world.points[index].item)) &&
         (!chapter.sideRoom || !isBlocked(world.points[index].sideRoom));
     });
+    const hidingSpotsClear = Object.values(world.areas).every(area =>
+      area.hidingSpots.every(spot => area.colliders().every(box =>
+        spot.x < box.minX - 0.12 || spot.x > box.maxX + 0.12 ||
+        spot.z < box.minZ - 0.12 || spot.z > box.maxZ + 0.12
+      ))
+    );
     const blockedAt = (x, z) => colliders.some(box => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
     return {
       areaCount: Object.keys(world.areas).length,
@@ -68,6 +74,7 @@ try{
       roomFloors,
       roomCeilings,
       targetsClear,
+      hidingSpotsClear,
       collisionBoxes: colliders.length,
       nwDoorOpen: !blockedAt(-3.2, -0.8),
       wallBlocksRoom: blockedAt(-4.2, -0.8),
@@ -90,6 +97,7 @@ try{
     roomFloors: 40,
     roomCeilings: 40,
     targetsClear: true,
+    hidingSpotsClear: true,
     collisionBoxes: 29,
     nwDoorOpen: true,
     wallBlocksRoom: true,
