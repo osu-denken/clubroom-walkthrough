@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 
-const ROOM_SIZE = 7.2;
-const CORRIDOR_SIZE = 2.8;
+const ROOM_SIZE = 8;
+const CORRIDOR_SIZE = 4;
 const ROOM_CENTER = ROOM_SIZE / 2 + CORRIDOR_SIZE / 2;
 const HALF_AREA = ROOM_SIZE + CORRIDOR_SIZE / 2;
 const WALL = 0.2;
-const DOOR_W = 2.35;
-const DOOR_H = 2.45;
-const CEILING_H = 3.4;
+const DOOR_W = 2.9;
+const DOOR_H = 2.7;
+const CEILING_H = 3.8;
 
 const mat = (color, roughness = 0.88, metalness = 0.02) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -100,30 +100,43 @@ function buildDoor(parent, z, label, hingeSide = 1) {
   return { group, leaf };
 }
 
-function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size = [2.6, 0.68]) {
+function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size = [2.35, 0.62]) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#202630';
+  ctx.fillStyle = '#18212b';
   ctx.fillRect(0, 0, 640, 192);
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#aebdce';
-  ctx.font = 'bold 25px sans-serif';
-  ctx.fillText(subtitle, 320, 48, 590);
+  ctx.font = 'bold 23px sans-serif';
+  while (ctx.measureText(subtitle).width > 580) {
+    const fontSize = Number(ctx.font.match(/(\d+)px/)[1]) - 1;
+    ctx.font = 'bold ' + fontSize + 'px sans-serif';
+  }
+  ctx.fillText(subtitle, 320, 43, 580);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 54px sans-serif';
-  ctx.fillText(title, 320, 142, 590);
+  while (ctx.measureText(title).width > 580) {
+    const fontSize = Number(ctx.font.match(/(\d+)px/)[1]) - 2;
+    ctx.font = 'bold ' + fontSize + 'px sans-serif';
+  }
+  ctx.fillText(title, 320, 135, 580);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  const signGroup = new THREE.Group();
+  signGroup.position.set(...position);
+  signGroup.rotation.y = rotationY;
+  box(signGroup, [size[0] + 0.12, size[1] + 0.1, 0.09], [0, 0, -0.025], materials.door, 'sign-board');
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(...size),
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
   );
-  sign.position.set(...position);
-  sign.rotation.y = rotationY;
-  parent.add(sign);
-  return sign;
+  sign.position.z = 0.026;
+  signGroup.add(sign);
+  parent.add(signGroup);
+  return signGroup;
 }
 
 function addRoomFrame(parent, slot, room) {
@@ -138,7 +151,7 @@ function addRoomFrame(parent, slot, room) {
     parent,
     room.name,
     slot.label + '  /  ' + (room.kindLabel || 'ROOM'),
-    [slot.x, 2.92, slot.side === 'north' ? z + 0.22 : z - 0.22],
+    [slot.x, 3.08, slot.side === 'north' ? z + 0.24 : z - 0.24],
     slot.side === 'north' ? 0 : Math.PI
   );
 }
@@ -281,9 +294,9 @@ function findOpenRoomPoint(colliders, entranceSide) {
 
 function addRoomLighting(group, centerX, centerZ, dark = false) {
   const fixtureMaterial = dark ? materials.emergency : materials.light;
-  box(group, [0.9, 0.035, 0.16], [centerX, 3.32, centerZ], fixtureMaterial, 'ceiling-light');
-  const light = new THREE.PointLight(dark ? 0xff6666 : 0xffdfb2, dark ? 0.55 : 1.65, 7.5, 2);
-  light.position.set(centerX, 3.0, centerZ);
+  box(group, [0.9, 0.035, 0.16], [centerX, 3.72, centerZ], fixtureMaterial, 'ceiling-light');
+  const light = new THREE.PointLight(dark ? 0xff6666 : 0xffdfb2, dark ? 0.65 : 2.0, 11.5, 2);
+  light.position.set(centerX, 3.4, centerZ);
   group.add(light);
   return light;
 }
@@ -301,7 +314,7 @@ function makeEntity(group, name) {
     eye.position.set(x, 1.42, 0.23);
     entity.add(eye);
   }
-  entity.position.set(0, 0, -6.2);
+  entity.position.set(0, 0, -7.5);
   entity.visible = false;
   group.add(entity);
   return entity;
@@ -369,20 +382,20 @@ export function createUniversityWorld(chapters) {
 
       const floor = box(roomGroup, [ROOM_SIZE, 0.035, ROOM_SIZE], [0, 0.012, 0], materials.roomFloor[slotIndex], 'room-floor');
       floor.receiveShadow = true;
-      box(roomGroup, [ROOM_SIZE, 0.08, ROOM_SIZE], [0, 3.32, 0], materials.ceiling, 'room-ceiling-panel');
+      box(roomGroup, [ROOM_SIZE, 0.08, ROOM_SIZE], [0, 3.72, 0], materials.ceiling, 'room-ceiling-panel');
       const roomContent = new THREE.Group();
-      roomContent.scale.setScalar(1.22);
+      roomContent.scale.setScalar(1.3);
       roomGroup.add(roomContent);
       const roomColliders = [];
       addRoomFurniture(roomContent, roomColliders, definition.kind, chapter.id);
       const localPoint = findOpenRoomPoint(roomColliders, slot.side);
-      roomInteractionPoints[slot.id] = { x: localPoint.x * 1.22, z: localPoint.z * 1.22 };
+      roomInteractionPoints[slot.id] = { x: localPoint.x * 1.3, z: localPoint.z * 1.3 };
       colliders.push(...roomColliders.map((collider) => ({
         ...collider,
-        minX: collider.minX * 1.22 + slot.x,
-        maxX: collider.maxX * 1.22 + slot.x,
-        minZ: collider.minZ * 1.22 + slot.z,
-        maxZ: collider.maxZ * 1.22 + slot.z
+        minX: collider.minX * 1.3 + slot.x,
+        maxX: collider.maxX * 1.3 + slot.x,
+        minZ: collider.minZ * 1.3 + slot.z,
+        maxZ: collider.maxZ * 1.3 + slot.z
       })));
       addRoomFrame(group, slot, definition);
       chapterRooms.push({
@@ -402,14 +415,14 @@ export function createUniversityWorld(chapters) {
     }
     rooms.push(...chapterRooms);
 
-    for (const z of [-7, -2.5, 2.5, 7]) {
-      box(group, [0.8, 0.035, 0.16], [0, 3.32, z], chapter.id === 'dark-hall' ? materials.emergency : materials.light, 'hall-light');
+    for (const z of [-8, -3, 3, 8]) {
+      box(group, [0.8, 0.035, 0.16], [0, 3.72, z], chapter.id === 'dark-hall' ? materials.emergency : materials.light, 'hall-light');
     }
     const hallLight = new THREE.PointLight(chapter.id === 'dark-hall' ? 0xff5555 : 0xffdca8, chapter.id === 'dark-hall' ? 0.25 : 1.15, 10, 2);
-    hallLight.position.set(0, 3.0, 0);
+    hallLight.position.set(0, 3.4, 0);
     group.add(hallLight);
 
-    makeCanvasSign(group, chapter.name, 'DAISAN DENKEN UNIVERSITY  /  AREA ' + chapter.number, [0, 2.75, -HALF_AREA + 0.12], 0, [2.5, 0.72]);
+    makeCanvasSign(group, chapter.name, 'DAISAN DENKEN UNIVERSITY  /  AREA ' + chapter.number, [0, 3.05, -HALF_AREA + 0.12], 0, [2.5, 0.72]);
     for (const z of [-HALF_AREA + 0.08, HALF_AREA - 0.08]) {
       for (const x of [-DOOR_W / 2, DOOR_W / 2]) {
         box(group, [0.09, DOOR_H, 0.18], [x, DOOR_H / 2, z], materials.trim, 'main-door-jamb');
@@ -421,11 +434,11 @@ export function createUniversityWorld(chapters) {
     if (entity) entities.push({ entity, chapterIndex: index });
 
     const hidingSpots = chapter.id === 'library'
-      ? [{ id: 'library-shelf', name: '本棚の裏', x: -8.15, z: -5.0, target: { x: -7.65, z: -5.0 } }]
+      ? [{ id: 'library-shelf', name: '本棚の裏', x: -9.55, z: -6.3, target: { x: -9.05, z: -6.3 } }]
       : chapter.id === 'server'
-        ? [{ id: 'server-rack', name: 'サーバーラックの裏', x: 8.1, z: -5.9, target: { x: 7.6, z: -5.9 } }]
+        ? [{ id: 'server-rack', name: 'サーバーラックの裏', x: 9.5, z: -7.15, target: { x: 9.0, z: -7.15 } }]
         : chapter.id === 'basement'
-          ? [{ id: 'basement-panel', name: '配電盤の陰', x: 8.0, z: 3.1, target: { x: 7.5, z: 3.1 } }]
+          ? [{ id: 'basement-panel', name: '配電盤の陰', x: -9.5, z: 3.1, target: { x: -9.0, z: 3.1 } }]
           : [];
 
     const areaBounds = {
