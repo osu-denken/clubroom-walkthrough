@@ -174,7 +174,7 @@ export default function universityHorror() {
         }
         if (entity) {
           entity.visible = true;
-          entity.position.set(0, 0, -3.9);
+          entity.position.set(0, 0, -6.2);
         }
         encounterRuntime = { index: currentIndex, counter: c.encounter.counter, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
         const hints = {
@@ -244,8 +244,8 @@ export default function universityHorror() {
         // 残響：動くと音を拾われる。静止して音が止むのを待つ。
         if (runtime.counter === 'wait') {
           if (runtime.still >= 1.8) {
-            entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.6, dt);
-            if (entity.position.z > 3.0) finishEncounter('スピーカーのノイズが止んだ。先へ進もう。');
+            entity.position.z = THREE.MathUtils.damp(entity.position.z, 6.2, 1.6, dt);
+            if (entity.position.z > 5.8) finishEncounter('スピーカーのノイズが止んだ。先へ進もう。');
             return;
           }
           if (moved > 0.018) {
@@ -261,7 +261,7 @@ export default function universityHorror() {
         // 閲覧者・巡回体：それぞれの部屋の物陰に入り、静止する。
         } else if (runtime.counter === 'hide' || runtime.counter === 'lookAway') {
           if (runtime.hiddenSpot && insideCover && runtime.still > 0.45) {
-            entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.8, dt);
+            entity.position.z = THREE.MathUtils.damp(entity.position.z, 6.2, 1.8, dt);
             if (entity.position.z > 3.0) finishEncounter(runtime.counter === 'hide'
               ? '本棚の向こうへ足音が消えた。'
               : 'モニターの光が消え、気配が遠ざかった。');
@@ -297,7 +297,7 @@ export default function universityHorror() {
         const dz = player.position.z - entity.position.z;
         if (Math.hypot(dx, dz) <= 0.68) {
           player.position.set(world.points[runtime.index].respawn.x, 0, world.points[runtime.index].respawn.z);
-          entity.position.set(0, 0, -3.9);
+          entity.position.set(0, 0, -6.2);
           runtime.phase = 'warning';
           runtime.elapsed = 0;
           runtime.still = 0;
@@ -360,7 +360,7 @@ export default function universityHorror() {
         const doors = world.doors[index];
         const anchor = {
           getWorldPosition(target) {
-            const z = portalApi.area() === roomId(index) ? -5.05 : 5.05;
+            const z = portalApi.area() === roomId(index) ? -8.45 : 8.45;
             return target.set(0, 1.0, z);
           }
         };
@@ -373,7 +373,7 @@ export default function universityHorror() {
           verb: '開ける',
           canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)),
           teleport: true,
-          destination: () => ({ x: 0, z: 4.35 }),
+          destination: () => ({ x: 0, z: 7.35 }),
           prepare(dt) {
             doors.backDoor.group.rotation.y = THREE.MathUtils.damp(doors.backDoor.group.rotation.y, -Math.PI / 2, 5, dt);
             return Math.abs(doors.backDoor.group.rotation.y + Math.PI / 2) < 0.04;
