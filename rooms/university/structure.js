@@ -367,10 +367,27 @@ function findOpenRoomPoint(colliders, entranceSide) {
   )) ?? { x: 0, z: 0 };
 }
 
-function addRoomLighting(group, centerX, centerZ, dark = false) {
-  const fixtureMaterial = dark ? materials.emergency : materials.light;
+function addRoomLighting(group, centerX, centerZ, dark = false, kind = 'office') {
+  const colors = {
+    waiting: 0xffe5bd,
+    reception: 0xffe2b0,
+    office: 0xffdfb2,
+    lecture: 0xffe7c7,
+    library: 0xffd8a0,
+    archive: 0xffd09a,
+    laboratory: 0xd7edff,
+    server: 0x91baff,
+    equipment: 0xb8d4ff,
+    power: 0xffc66d,
+    clubroom: 0xffe0b0,
+    corridor: 0xffd6a0,
+    control: 0x9dc8df,
+    storage: 0xffd7a8
+  };
+  const color = dark ? 0xff6666 : (colors[kind] || 0xffdfb2);
+  const fixtureMaterial = new THREE.MeshBasicMaterial({ color });
   box(group, [0.9, 0.035, 0.16], [centerX, 3.62, centerZ], fixtureMaterial, 'ceiling-light');
-  const light = new THREE.PointLight(dark ? 0xff6666 : 0xffdfb2, dark ? 0.65 : 2.0, 11.5, 2);
+  const light = new THREE.PointLight(color, dark ? 0.65 : 2.0, 11.5, 2);
   light.position.set(centerX, 3.4, centerZ);
   group.add(light);
   return light;
@@ -487,7 +504,7 @@ export function createUniversityWorld(chapters) {
           maxZ: slot.z + ROOM_SIZE / 2
         }
       });
-      addRoomLighting(group, slot.x, slot.z, chapter.id === 'dark-hall');
+      addRoomLighting(group, slot.x, slot.z, chapter.id === 'dark-hall', definition.kind);
     }
     rooms.push(...chapterRooms);
 
