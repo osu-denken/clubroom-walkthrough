@@ -294,7 +294,7 @@ function findOpenRoomPoint(colliders, entranceSide) {
 
 function addRoomLighting(group, centerX, centerZ, dark = false) {
   const fixtureMaterial = dark ? materials.emergency : materials.light;
-  box(group, [0.9, 0.035, 0.16], [centerX, 3.72, centerZ], fixtureMaterial, 'ceiling-light');
+  box(group, [0.9, 0.035, 0.16], [centerX, 3.62, centerZ], fixtureMaterial, 'ceiling-light');
   const light = new THREE.PointLight(dark ? 0xff6666 : 0xffdfb2, dark ? 0.65 : 2.0, 11.5, 2);
   light.position.set(centerX, 3.4, centerZ);
   group.add(light);
@@ -416,7 +416,7 @@ export function createUniversityWorld(chapters) {
     rooms.push(...chapterRooms);
 
     for (const z of [-8, -3, 3, 8]) {
-      box(group, [0.8, 0.035, 0.16], [0, 3.72, z], chapter.id === 'dark-hall' ? materials.emergency : materials.light, 'hall-light');
+      box(group, [0.8, 0.035, 0.16], [0, 3.62, z], chapter.id === 'dark-hall' ? materials.emergency : materials.light, 'hall-light');
     }
     const hallLight = new THREE.PointLight(chapter.id === 'dark-hall' ? 0xff5555 : 0xffdca8, chapter.id === 'dark-hall' ? 0.25 : 1.15, 10, 2);
     hallLight.position.set(0, 3.4, 0);
