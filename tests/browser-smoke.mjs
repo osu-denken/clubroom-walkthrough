@@ -39,6 +39,8 @@ try{
     );
     let roomDoorJambs = 0;
     world.group.traverse(object => { if (object.name === 'room-door-jamb') roomDoorJambs++; });
+    const colliders = world.areas['university-001'].colliders();
+    const blockedAt = (x, z) => colliders.some(box => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
     return {
       areaCount: Object.keys(world.areas).length,
       roomCount: world.rooms.length,
@@ -48,7 +50,10 @@ try{
       roomSize: world.layout.roomSize,
       areaSize: world.layout.areaSize,
       roomDoorJambs,
-      collisionBoxes: world.areas['university-001'].colliders().length
+      collisionBoxes: colliders.length,
+      nwDoorOpen: !blockedAt(-3.2, -0.8),
+      wallBlocksRoom: blockedAt(-4.2, -0.8),
+      centralHallOpen: !blockedAt(0, -1.8)
     };
   });
   assert.deepEqual(universityLayoutResult, {
@@ -60,7 +65,10 @@ try{
     roomSize: 4.8,
     areaSize: 11.2,
     roomDoorJambs: 80,
-    collisionBoxes: 29
+    collisionBoxes: 29,
+    nwDoorOpen: true,
+    wallBlocksRoom: true,
+    centralHallOpen: true
   });
   assert.ok(universityLayoutResult.collisionBoxes > 20);
   const materialResult=await page.evaluate(async()=>{
