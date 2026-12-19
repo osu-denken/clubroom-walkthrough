@@ -280,66 +280,67 @@ function addRoomFurniture(parent, colliders, kind, chapterId) {
   }
 }
 
-function addRoomDetails(parent, kind, chapterId) {
-  const backZ = -3.82;
+function addRoomDetails(parent, kind, chapterId, wallSide) {
+  const backZ = wallSide === 'north' ? -3.82 : 3.82;
+  const face = wallSide === 'north' ? 1 : -1;
   const frame = materials.trim;
   const panel = materials.door;
 
   const wallPanel = (x, y, width, height, color = materials.paper) => {
     box(parent, [width + 0.12, height + 0.12, 0.08], [x, y, backZ], frame, 'wall-panel-frame');
-    box(parent, [width, height, 0.035], [x, y, backZ + 0.045], color, 'wall-panel');
+    box(parent, [width, height, 0.035], [x, y, backZ + face * 0.045], color, 'wall-panel');
   };
 
   const clock = (x = 2.65) => {
     const face = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.07, 24), materials.paper);
-    face.position.set(x, 2.65, backZ + 0.06);
+    face.position.set(x, 2.65, backZ + face * 0.06);
     face.rotation.x = Math.PI / 2;
     face.name = 'wall-clock';
     parent.add(face);
-    box(parent, [0.025, 0.2, 0.035], [x, 2.68, backZ + 0.115], materials.door, 'clock-hand');
-    box(parent, [0.14, 0.025, 0.035], [x + 0.04, 2.58, backZ + 0.115], materials.door, 'clock-hand');
+    box(parent, [0.025, 0.2, 0.035], [x, 2.68, backZ + face * 0.115], materials.door, 'clock-hand');
+    box(parent, [0.14, 0.025, 0.035], [x + 0.04, 2.58, backZ + face * 0.115], materials.door, 'clock-hand');
   };
 
   if (kind === 'lecture') {
     wallPanel(0, 2.05, 3.1, 1.05, materials.darkDoor);
-    box(parent, [2.7, 0.035, 0.025], [0, 2.52, backZ + 0.08], materials.trim, 'blackboard-rail');
+    box(parent, [2.7, 0.035, 0.025], [0, 2.52, backZ + face * 0.08], materials.trim, 'blackboard-rail');
     clock(2.65);
     for (const x of [-1.15, 0, 1.15]) {
-      box(parent, [0.055, 0.72, 0.04], [x, 2.05, backZ + 0.1], materials.paper, 'lecture-note');
+      box(parent, [0.055, 0.72, 0.04], [x, 2.05, backZ + face * 0.1], materials.paper, 'lecture-note');
     }
   } else if (kind === 'office' || kind === 'reception') {
     wallPanel(-2.45, 2.2, 1.25, 0.82, materials.blue);
     clock(2.55);
-    box(parent, [0.9, 0.045, 0.06], [-2.45, 1.72, backZ + 0.1], materials.trim, 'wall-shelf');
+    box(parent, [0.9, 0.045, 0.06], [-2.45, 1.72, backZ + face * 0.1], materials.trim, 'wall-shelf');
   } else if (kind === 'library' || kind === 'archive') {
     wallPanel(0, 2.2, 1.7, 0.78, materials.wood);
     for (let i = 0; i < 5; i++) {
-      box(parent, [0.16, 0.48, 0.06], [-0.62 + i * 0.31, 2.2, backZ + 0.1], [materials.red, materials.blue, materials.green, materials.paper, materials.metal][i], 'wall-book-display');
+      box(parent, [0.16, 0.48, 0.06], [-0.62 + i * 0.31, 2.2, backZ + face * 0.1], [materials.red, materials.blue, materials.green, materials.paper, materials.metal][i], 'wall-book-display');
     }
     clock(2.55);
   } else if (kind === 'laboratory') {
     wallPanel(0, 2.15, 2.0, 0.78, materials.darkDoor);
     for (let i = 0; i < 4; i++) {
-      box(parent, [0.36, 0.08, 0.045], [-0.6 + i * 0.4, 2.15, backZ + 0.1], i % 2 ? materials.paper : materials.emergency, 'lab-warning-mark');
+      box(parent, [0.36, 0.08, 0.045], [-0.6 + i * 0.4, 2.15, backZ + face * 0.1], i % 2 ? materials.paper : materials.emergency, 'lab-warning-mark');
     }
-    box(parent, [2.2, 0.12, 0.08], [0, 1.55, backZ + 0.1], materials.green, 'lab-safety-strip');
+    box(parent, [2.2, 0.12, 0.08], [0, 1.55, backZ + face * 0.1], materials.green, 'lab-safety-strip');
   } else if (kind === 'server' || kind === 'equipment' || kind === 'power') {
     wallPanel(0, 2.25, 1.85, 0.9, materials.darkDoor);
     for (let i = 0; i < 5; i++) {
-      box(parent, [0.22, 0.12, 0.045], [-0.65 + i * 0.32, 2.28, backZ + 0.1], i % 2 ? materials.green : materials.emergency, 'status-indicator');
+      box(parent, [0.22, 0.12, 0.045], [-0.65 + i * 0.32, 2.28, backZ + face * 0.1], i % 2 ? materials.green : materials.emergency, 'status-indicator');
     }
-    box(parent, [1.45, 0.06, 0.06], [0, 1.65, backZ + 0.1], materials.trim, 'cable-tray');
+    box(parent, [1.45, 0.06, 0.06], [0, 1.65, backZ + face * 0.1], materials.trim, 'cable-tray');
   } else if (kind === 'clubroom') {
     wallPanel(-2.3, 2.2, 1.25, 0.85, materials.blue);
     wallPanel(0, 2.2, 1.25, 0.85, materials.green);
     wallPanel(2.3, 2.2, 1.25, 0.85, materials.darkDoor);
     for (const x of [-2.3, 0, 2.3]) {
-      box(parent, [0.75, 0.035, 0.035], [x, 2.0, backZ + 0.1], materials.paper, 'clubroom-poster-line');
+      box(parent, [0.75, 0.035, 0.035], [x, 2.0, backZ + face * 0.1], materials.paper, 'clubroom-poster-line');
     }
   } else if (kind === 'control') {
     wallPanel(0, 2.25, 2.8, 1.0, materials.darkDoor);
     for (let i = 0; i < 6; i++) {
-      box(parent, [0.32, 0.22, 0.045], [-1.05 + i * 0.42, 2.25, backZ + 0.1], i % 3 === 0 ? materials.emergency : materials.screen, 'control-indicator');
+      box(parent, [0.32, 0.22, 0.045], [-1.05 + i * 0.42, 2.25, backZ + face * 0.1], i % 3 === 0 ? materials.emergency : materials.screen, 'control-indicator');
     }
   } else if (kind === 'waiting' || kind === 'corridor') {
     wallPanel(0, 2.15, 2.3, 0.9, materials.blue);
@@ -347,11 +348,11 @@ function addRoomDetails(parent, kind, chapterId) {
   } else if (kind === 'storage') {
     wallPanel(0, 2.2, 1.65, 0.72, materials.wood);
     for (let i = 0; i < 3; i++) {
-      box(parent, [0.36, 0.045, 0.045], [-0.45 + i * 0.45, 2.2, backZ + 0.1], materials.paper, 'storage-label');
+      box(parent, [0.36, 0.045, 0.045], [-0.45 + i * 0.45, 2.2, backZ + face * 0.1], materials.paper, 'storage-label');
     }
   }
   if (chapterId === 'dark-hall') {
-    box(parent, [0.9, 0.16, 0.08], [0, 2.9, backZ + 0.1], materials.emergency, 'emergency-sign');
+    box(parent, [0.9, 0.16, 0.08], [0, 2.9, backZ + face * 0.1], materials.emergency, 'emergency-sign');
   }
 }
 
@@ -463,7 +464,7 @@ export function createUniversityWorld(chapters) {
       roomGroup.add(roomContent);
       const roomColliders = [];
       addRoomFurniture(roomContent, roomColliders, definition.kind, chapter.id);
-      addRoomDetails(roomContent, definition.kind, chapter.id);
+      addRoomDetails(roomContent, definition.kind, chapter.id, slot.side);
       const localPoint = findOpenRoomPoint(roomColliders, slot.side);
       roomInteractionPoints[slot.id] = { x: localPoint.x * 1.3, z: localPoint.z * 1.3 };
       colliders.push(...roomColliders.map((collider) => ({
