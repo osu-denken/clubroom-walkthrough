@@ -38,8 +38,23 @@ try{
       Math.abs((area.bounds.maxX - area.bounds.minX) - (area.bounds.maxZ - area.bounds.minZ)) < 1e-6
     );
     let roomDoorJambs = 0;
-    world.group.traverse(object => { if (object.name === 'room-door-jamb') roomDoorJambs++; });
+    let roomFloors = 0;
+    let roomCeilings = 0;
+    world.group.traverse(object => {
+      if (object.name === 'room-door-jamb') roomDoorJambs++;
+      if (object.name === 'room-floor') roomFloors++;
+      if (object.name === 'room-ceiling-panel') roomCeilings++;
+    });
     const colliders = world.areas['university-001'].colliders();
+    const targetsClear = chapters.every((chapter, index) => {
+      const areaColliders = world.areas['university-' + chapter.number].colliders();
+      const isBlocked = point => areaColliders.some(box =>
+        point.x > box.minX - 0.12 && point.x < box.maxX + 0.12 &&
+        point.z > box.minZ - 0.12 && point.z < box.maxZ + 0.12
+      );
+      return (!chapter.item || !isBlocked(world.points[index].item)) &&
+        (!chapter.sideRoom || !isBlocked(world.points[index].sideRoom));
+    });
     const blockedAt = (x, z) => colliders.some(box => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
     return {
       areaCount: Object.keys(world.areas).length,
@@ -50,6 +65,9 @@ try{
       roomSize: world.layout.roomSize,
       areaSize: world.layout.areaSize,
       roomDoorJambs,
+      roomFloors,
+      roomCeilings,
+      targetsClear,
       collisionBoxes: colliders.length,
       nwDoorOpen: !blockedAt(-3.2, -0.8),
       wallBlocksRoom: blockedAt(-4.2, -0.8),
@@ -69,6 +87,9 @@ try{
     roomSize: 4.8,
     areaSize: 11.2,
     roomDoorJambs: 80,
+    roomFloors: 40,
+    roomCeilings: 40,
+    targetsClear: true,
     collisionBoxes: 29,
     nwDoorOpen: true,
     wallBlocksRoom: true,
