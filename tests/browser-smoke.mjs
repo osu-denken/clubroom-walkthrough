@@ -39,6 +39,8 @@ try{
     );
     let roomDoorJambs = 0;
     let roomFloors = 0;
+    const floorKinds = new Set();
+    const floorColors = new Set();
     let roomCeilings = 0;
     let signBoards = 0;
     let roomWallPanels = 0;
@@ -47,7 +49,11 @@ try{
     let windowOpeningWalls = 0;
     world.group.traverse(object => {
       if (object.name === 'room-door-jamb') roomDoorJambs++;
-      if (object.name === 'room-floor') roomFloors++;
+      if (object.name === 'room-floor') {
+        roomFloors++;
+        floorKinds.add(object.userData.roomKind);
+        floorColors.add(object.material.color.getHexString());
+      }
       if (object.name === 'room-ceiling-panel') roomCeilings++;
       if (object.name === 'sign-board') signBoards++;
       if (object.name === 'wall-panel') roomWallPanels++;
@@ -82,6 +88,8 @@ try{
       areaSize: world.layout.areaSize,
       roomDoorJambs,
       roomFloors,
+      floorKindCount: floorKinds.size,
+      floorColorCount: floorColors.size,
       roomCeilings,
       signBoards,
       roomWallPanels,
@@ -110,6 +118,8 @@ try{
     areaSize: 20,
     roomDoorJambs: 80,
     roomFloors: 40,
+    floorKindCount: 14,
+    floorColorCount: 14,
     roomCeilings: 40,
     signBoards: 50,
     roomWallPanels: 44,
