@@ -438,7 +438,7 @@ export function createUniversityWorld(chapters) {
       : chapter.id === 'server'
         ? [{ id: 'server-rack', name: 'サーバーラックの裏', x: 9.5, z: -7.15, target: { x: 9.0, z: -7.15 } }]
         : chapter.id === 'basement'
-          ? [{ id: 'basement-panel', name: '配電盤の陰', x: -9.5, z: 3.1, target: { x: -9.0, z: 3.1 } }]
+          ? [{ id: 'basement-panel', name: '配電盤の陰', x: 9.5, z: 4.4, target: { x: 9.0, z: 4.4 } }]
           : [];
 
     const areaBounds = {
