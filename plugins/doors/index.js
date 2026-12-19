@@ -100,7 +100,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   context.register('avatar-action', 'open-door', () => remoteOpenDoor);
 
   // 入口と空き部屋の扉（portal の出入口）。通る前に向きを変えて手を伸ばし、扉を開ける。通った後に閉める
-  function passage({ id, areas, door, handle, name, offsetX = () => 0 }) {
+  function passage({ id, areas, door, handle, name, label, offsetX = () => 0, gameEntrance = false }) {
     let phase = 'turn';
     return {
       id,
@@ -108,12 +108,14 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       anchor: handle,
       reach: HANDLE_REACH,
       verb: () => t('doors.enter'),
-      name: () => t(name),
+      name: () => label ?? t(name),
       door,
-      destination: (from) => ({
-        x: doorPassageX + offsetX(),
-        z: from === 'corridor' ? insideDoorStopZ : corrNorthZ + 0.75
-      }),
+      destination: (from) => gameEntrance && from === 'corridor'
+        ? { x: 0, z: 3.05 }
+        : {
+            x: doorPassageX + offsetX(),
+            z: from === 'corridor' ? insideDoorStopZ : corrNorthZ + 0.75
+          },
       // 開口部へ斜めに寄り、体が枠をかわせる位置に来てから敷居をまたぐ
       waypoint(from, pos, destination) {
         const clearance = (doorHingeX - doorSeamX) / 2 - PLAYER_RADIUS - 0.04;
@@ -163,11 +165,13 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     }),
     ...[7, 9].map((n) =>
       passage({
-        id: `room${n}`,
-        areas: ['corridor', `room${n}`],
+        id: `university-entry-${n}`,
+        areas: ['corridor', 'university-001'],
         door: adjacentRooms[n].door,
         handle: adjacentRooms[n].handle,
         name: 'doors.emptyRoom',
+        label: '大産電研大学',
+        gameEntrance: true,
         offsetX: () => adjacentRooms[n].group.position.x
       })
     )
