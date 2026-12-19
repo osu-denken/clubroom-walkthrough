@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const ROOM_SIZE = 4.8;
 const CORRIDOR_SIZE = 1.6;
 const ROOM_CENTER = ROOM_SIZE / 2 + CORRIDOR_SIZE / 2;
-const HALF_AREA = ROOM_SIZE + CORRIDOR_SIZE * 1.5;
+const HALF_AREA = ROOM_SIZE + CORRIDOR_SIZE / 2;
 const WALL = 0.16;
 const DOOR_W = 1.55;
 const DOOR_H = 2.25;
@@ -406,7 +406,7 @@ export function createUniversityWorld(chapters) {
     const hidingSpots = chapter.id === 'library'
       ? [{ id: 'library-shelf', name: '本棚の陰', x: -4.72, z: -ROOM_CENTER, target: { x: -4.35, z: -ROOM_CENTER } }]
       : chapter.id === 'server'
-        ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 4.72, z: -ROOM_CENTER, target: { x: 4.35, z: -ROOM_CENTER } }]
+        ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 4.35, z: -ROOM_CENTER - 0.95, target: { x: 4.05, z: -ROOM_CENTER - 0.95 } }]
         : chapter.id === 'basement'
           ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 4.72, z: ROOM_CENTER, target: { x: 4.35, z: ROOM_CENTER } }]
           : [];
@@ -429,8 +429,8 @@ export function createUniversityWorld(chapters) {
     points.push({
       entry: { x: 0, z: HALF_AREA - 0.65, wz: HALF_AREA - 0.65 },
       exit: { x: 0, z: -HALF_AREA + 0.55, wz: -HALF_AREA + 0.55 },
-      sideRoom: { x: sideSlot.x, z: sideSlot.z, wz: sideSlot.z },
-      item: { x: ROOM_CENTER, z: ROOM_CENTER, wz: ROOM_CENTER },
+      sideRoom: { x: sideSlot.x + 0.8, z: sideSlot.z - 0.8, wz: sideSlot.z - 0.8 },
+      item: { x: ROOM_CENTER + 0.8, z: ROOM_CENTER + 0.8, wz: ROOM_CENTER + 0.8 },
       event: { x: 0, z: -1.8, wz: -1.8 },
       escapeZ: -HALF_AREA + 0.85,
       respawn: { x: 0, z: HALF_AREA - 1.05 }
