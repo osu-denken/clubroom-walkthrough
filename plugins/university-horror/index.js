@@ -146,6 +146,8 @@ export default function universityHorror() {
         resolved.add(index);
         const entity = entityFor(index);
         if (entity) entity.visible = false;
+        const light = world.areas[roomId(index)]?.light;
+        if (light) light.intensity = chapters[index].id === 'dark-hall' ? 0.16 : 3.2;
         encounterRuntime = null;
         context.showToast?.(message);
         close();
@@ -196,6 +198,16 @@ export default function universityHorror() {
         }
         if (!encounterRuntime || finished) return;
         const runtime = encounterRuntime;
+        const cueLight = world.areas[roomId(runtime.index)]?.light;
+        if (cueLight) {
+          const baseIntensity = chapters[runtime.index].id === 'dark-hall' ? 0.16 : 3.2;
+          if (runtime.phase === 'warning') {
+            const flicker = Math.sin(runtime.elapsed * 19) > 0.35 || Math.sin(runtime.elapsed * 43) > 0.82;
+            cueLight.intensity = flicker ? baseIntensity * 0.12 : baseIntensity;
+          } else {
+            cueLight.intensity = baseIntensity * 0.42;
+          }
+        }
         const player = context.player.group;
         const entity = entityFor(runtime.index);
         if (!entity) return;
@@ -209,6 +221,8 @@ export default function universityHorror() {
           if (runtime.elapsed >= 2.8) {
             runtime.phase = 'active';
             runtime.elapsed = 0;
+            const light = world.areas[roomId(runtime.index)]?.light;
+            if (light) light.intensity *= 0.42;
             context.showToast?.('何かが近づいてくる');
           }
           return;
@@ -401,6 +415,10 @@ export default function universityHorror() {
         if (next >= 0) {
           currentIndex = next;
           visited.add(next);
+          for (let i = 0; i < chapters.length; i++) {
+            const light = world.areas[roomId(i)]?.light;
+            if (light) light.intensity = chapters[i].id === 'dark-hall' ? 0.16 : 3.2;
+          }
           const entity = entityFor(next);
           if (entity) entity.visible = false;
           close();
