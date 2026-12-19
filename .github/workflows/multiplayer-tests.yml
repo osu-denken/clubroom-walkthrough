@@ -17,6 +17,7 @@ jobs:
       - run: npm run build
   browser-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,10 +26,14 @@ jobs:
       - run: npm ci
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
-      - run: |
-          npx vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/room-server.log 2>&1 &
-          npx --yes wait-on --timeout 60000 http://127.0.0.1:5173/
-          node tests/browser-smoke.mjs
+      - name: Start Vite server
+        run: |
+          nohup npx vite --host 127.0.0.1 --port 5173 --strictPort </dev/null >/tmp/room-server.log 2>&1 &
+          echo $! > /tmp/room-server.pid
+      - name: Wait for Vite server
+        run: npx --yes wait-on --timeout 60000 http://127.0.0.1:5173/
+      - name: Run browser smoke tests
+        run: node tests/browser-smoke.mjs
       - name: Upload browser failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
