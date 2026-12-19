@@ -181,6 +181,7 @@ export function createUniversityWorld(chapters) {
       bounds: { minX: -HALF_W + 0.12, maxX: HALF_W - 0.12, minZ: -HALF_D + 0.12, maxZ: HALF_D - 0.12 },
       camera: { margin: 0.45 },
       group,
+      light: ceilingLight,
       colliders: () => [
         { minX: -HALF_W, maxX: -HALF_W + 0.12, minZ: -HALF_D, maxZ: HALF_D },
         { minX: HALF_W - 0.12, maxX: HALF_W, minZ: -HALF_D, maxZ: HALF_D },
