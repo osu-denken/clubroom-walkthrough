@@ -301,8 +301,8 @@ export default function universityHorror() {
           runtime.phase = 'warning';
           runtime.elapsed = 0;
           runtime.still = 0;
-          runtime.lastX = 0;
-          runtime.lastZ = 3.05;
+          runtime.lastX = world.points[runtime.index].respawn.x;
+          runtime.lastZ = world.points[runtime.index].respawn.z;
           context.showToast?.(runtime.counter === 'run'
             ? '追いつかれた！ 出口まで止まらず走ろう。'
             : '見つかった！ 少し戻された。予兆を見て対処しよう。');
