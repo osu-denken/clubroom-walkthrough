@@ -46,6 +46,7 @@ export default function universityHorror() {
       let finished = false;
       const visited = new Set();
       const collected = new Set();
+      const pickedUp = new Set();
       let batterySeconds = 0;
       let flashlightOn = false;
       let flashlightUiElapsed = 0;
@@ -325,8 +326,10 @@ export default function universityHorror() {
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
-          if (c.item && !collected.has(c.item))
+          if (c.item && !pickedUp.has(c.item))
             actions.push(actionFor(world.points[currentIndex].item, '拾う', c.item, () => {
+              if (pickedUp.has(c.item)) return;
+              pickedUp.add(c.item);
               addItem(c.item);
               context.showToast?.(`${c.item}を見つけた`);
             }, () => !finished));
@@ -438,6 +441,7 @@ export default function universityHorror() {
           encounterRuntime = null;
           visited.clear();
           collected.clear();
+          pickedUp.clear();
           searched.clear();
           resolved.clear();
           batterySeconds = 0;
