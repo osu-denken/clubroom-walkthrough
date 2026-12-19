@@ -118,7 +118,7 @@ try{
     windowOpeningWalls: 20,
     targetsClear: true,
     hidingSpotsClear: true,
-    collisionBoxes: 29,
+    collisionBoxes: 37,
     nwDoorOpen: true,
     wallBlocksRoom: true,
     centralHallOpen: true,
