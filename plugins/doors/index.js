@@ -119,6 +119,12 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       // 開口部へ斜めに寄り、体が枠をかわせる位置に来てから敷居をまたぐ
       waypoint(from, pos, destination) {
         const clearance = (doorHingeX - doorSeamX) / 2 - PLAYER_RADIUS - 0.04;
+        if (gameEntrance && from === 'corridor') {
+          const doorX = doorPassageX + offsetX();
+          const nearZ = Math.min(pos.z, corrNorthZ + PLAYER_RADIUS + 0.02);
+          if (Math.abs(doorX - pos.x) <= clearance) return { x: doorX, z: nearZ };
+          return { x: doorX, z: nearZ };
+        }
         if (Math.abs(destination.x - pos.x) <= clearance) return destination;
         const nearZ =
           from === 'corridor'
