@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createElement } from 'metaroom';
+import { createElement, VIEW } from 'metaroom';
 import portal from 'metaroom/plugins/portal';
 import chapters from '../../rooms/university/chapters.json';
 import { createUniversityWorld } from '../../rooms/university/structure.js';
@@ -144,7 +144,7 @@ export default function universityHorror() {
       const portalPlugin = portal({
         area: roomId(0),
         player: { group: player.group, radius: 0.26 },
-        view: { firstPerson: () => player.view.state.mode === 'first', yaw: () => player.view.state.yaw },
+        view: { firstPerson: () => player.view.state.mode === VIEW.FIRST, yaw: () => player.view.state.yaw },
         posture: {
           isProne: () => player.movement.isProne(),
           isJumping: () => player.movement.jump.active,
