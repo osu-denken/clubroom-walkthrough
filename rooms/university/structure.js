@@ -78,6 +78,33 @@ function addWallZ(parent, colliders, x, startZ, endZ, material = materials.wall,
   addCollider(colliders, x, (startZ + endZ) / 2, WALL, length, CEILING_H);
 }
 
+function addWallZWithWindows(parent, colliders, x, startZ, endZ, windowCenters) {
+  const windowWidth = 2.65;
+  const windowBottom = 1.375;
+  const windowTop = 2.925;
+  const pierRanges = [];
+  let cursor = startZ;
+  for (const center of [...windowCenters].sort((a, b) => a - b)) {
+    const from = center - windowWidth / 2;
+    const to = center + windowWidth / 2;
+    if (from > cursor) pierRanges.push([cursor, from]);
+    cursor = to;
+  }
+  if (cursor < endZ) pierRanges.push([cursor, endZ]);
+
+  for (const [from, to] of pierRanges) {
+    addWallZ(parent, colliders, x, from, to, materials.wall, 'exterior-wall-pier');
+  }
+
+  const length = endZ - startZ;
+  const lowerHeight = windowBottom;
+  const upperHeight = CEILING_H - windowTop;
+  box(parent, [WALL, lowerHeight, length], [x, lowerHeight / 2, (startZ + endZ) / 2], materials.wall, 'exterior-wall-window-sill');
+  box(parent, [WALL, upperHeight, length], [x, windowTop + upperHeight / 2, (startZ + endZ) / 2], materials.wall, 'exterior-wall-window-header');
+  addCollider(colliders, x, (startZ + endZ) / 2, WALL, length, lowerHeight);
+  addCollider(colliders, x, (startZ + endZ) / 2, WALL, length, CEILING_H);
+}
+
 function addWallWithOpenings(parent, colliders, z, startX, endX, openings) {
   const sorted = [...openings].sort((a, b) => a[0] - b[0]);
   let cursor = startX;
@@ -443,8 +470,8 @@ function addAreaShell(group, colliders) {
   box(group, [size, 0.14, size], [0, -0.07, 0], materials.floor, 'area-floor');
   box(group, [size, 0.14, size], [0, CEILING_H, 0], materials.ceiling, 'area-ceiling');
 
-  addWallZ(group, colliders, -HALF_AREA, -HALF_AREA, HALF_AREA, materials.wall, 'west-wall');
-  addWallZ(group, colliders, HALF_AREA, -HALF_AREA, HALF_AREA, materials.wall, 'east-wall');
+  addWallZWithWindows(group, colliders, -HALF_AREA, -HALF_AREA, HALF_AREA, ROOM_SLOTS.filter(slot => slot.x < 0).map(slot => slot.z));
+  addWallZWithWindows(group, colliders, HALF_AREA, -HALF_AREA, HALF_AREA, ROOM_SLOTS.filter(slot => slot.x > 0).map(slot => slot.z));
   addWallWithOpenings(group, colliders, -HALF_AREA, -HALF_AREA, HALF_AREA, [[-DOOR_W / 2, DOOR_W / 2]]);
   addWallWithOpenings(group, colliders, HALF_AREA, -HALF_AREA, HALF_AREA, [[-DOOR_W / 2, DOOR_W / 2]]);
 
