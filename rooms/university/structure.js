@@ -266,6 +266,18 @@ function addRoomFurniture(parent, colliders, kind, chapterId) {
   }
 }
 
+function findOpenRoomPoint(colliders, entranceSide) {
+  const preferredZ = entranceSide === 'north' ? 1.75 : -1.75;
+  const candidates = [];
+  for (const z of [preferredZ, preferredZ * 0.72, 0.55 * Math.sign(preferredZ), 0, -0.55 * Math.sign(preferredZ), -preferredZ * 0.72, -preferredZ]) {
+    for (const x of [0, -1.45, 1.45, -0.85, 0.85]) candidates.push({ x, z });
+  }
+  return candidates.find(({ x, z }) => colliders.every((box) =>
+    x < box.minX - 0.42 || x > box.maxX + 0.42 ||
+    z < box.minZ - 0.42 || z > box.maxZ + 0.42
+  )) ?? { x: 0, z: 0 };
+}
+
 function addRoomLighting(group, centerX, centerZ, dark = false) {
   const fixtureMaterial = dark ? materials.emergency : materials.light;
   box(group, [0.9, 0.035, 0.16], [centerX, 2.82, centerZ], fixtureMaterial, 'ceiling-light');
@@ -340,6 +352,7 @@ export function createUniversityWorld(chapters) {
     doors.push({ frontDoor, backDoor });
 
     const chapterRooms = [];
+    const roomInteractionPoints = {};
     for (let slotIndex = 0; slotIndex < ROOM_SLOTS.length; slotIndex++) {
       const slot = ROOM_SLOTS[slotIndex];
       const definition = chapter.rooms?.[slotIndex] ?? {
@@ -358,6 +371,7 @@ export function createUniversityWorld(chapters) {
       box(roomGroup, [ROOM_SIZE, 0.08, ROOM_SIZE], [0, 2.82, 0], materials.ceiling, 'room-ceiling-panel');
       const roomColliders = [];
       addRoomFurniture(roomGroup, roomColliders, definition.kind, chapter.id);
+      roomInteractionPoints[slot.id] = findOpenRoomPoint(roomColliders, slot.side);
       colliders.push(...roomColliders.map((collider) => ({
         ...collider,
         minX: collider.minX + slot.x,
@@ -424,11 +438,14 @@ export function createUniversityWorld(chapters) {
       colliders: () => colliders
     };
     const sideSlot = ROOM_SLOTS.find((slot) => slot.id === chapter.sideRoom?.quadrant) ?? ROOM_SLOTS[0];
+    const sideLocal = roomInteractionPoints[sideSlot.id];
+    const itemSlot = ROOM_SLOTS[0];
+    const itemLocal = roomInteractionPoints[itemSlot.id];
     points.push({
       entry: { x: 0, z: HALF_AREA - 0.65, wz: HALF_AREA - 0.65 },
       exit: { x: 0, z: -HALF_AREA + 0.55, wz: -HALF_AREA + 0.55 },
-      sideRoom: { x: sideSlot.x + 0.8, z: sideSlot.z - 0.8, wz: sideSlot.z - 0.8 },
-      item: { x: ROOM_CENTER - 1.65, z: -ROOM_CENTER + 1.65, wz: -ROOM_CENTER + 1.65 },
+      sideRoom: { x: sideSlot.x + sideLocal.x, z: sideSlot.z + sideLocal.z, wz: sideSlot.z + sideLocal.z },
+      item: { x: itemSlot.x + itemLocal.x, z: itemSlot.z + itemLocal.z, wz: itemSlot.z + itemLocal.z },
       event: { x: 0, z: -1.8, wz: -1.8 },
       escapeZ: -HALF_AREA + 0.85,
       respawn: { x: 0, z: HALF_AREA - 1.05 }
