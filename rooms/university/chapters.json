@@ -1,0 +1,102 @@
+[
+  {
+    "number": "001",
+    "id": "lobby",
+    "name": "正面玄関",
+    "description": "大産電研大学の正面玄関。外は暗く、構内の明かりはほとんど消えている。",
+    "objective": "受付にある入構記録を調べ、奥の扉を開ける。",
+    "sideRoom": null,
+    "item": "学生証",
+    "encounter": null
+  },
+  {
+    "number": "002",
+    "id": "tutorial",
+    "name": "中央ホール",
+    "description": "掲示板には、今日の日付だけが何度も書き直されている。",
+    "objective": "懐中電灯を見つけ、次の扉へ進む。",
+    "sideRoom": { "name": "守衛室", "description": "机の上に予備の電池が置かれている。", "item": "電池" },
+    "item": "懐中電灯",
+    "encounter": null
+  },
+  {
+    "number": "003",
+    "id": "lecture",
+    "name": "講義棟",
+    "description": "誰もいないはずの教室から、講義の声が聞こえる。",
+    "objective": "教室を抜け、廊下の反対側にある扉を探す。",
+    "sideRoom": { "name": "準備室", "description": "黒板の裏に古い鍵が落ちている。", "item": "古い鍵" },
+    "item": null,
+    "encounter": { "name": "残響", "warning": "スピーカーからノイズが流れ始めた。音が止むまで動かない方がよさそうだ。", "counter": "wait" }
+  },
+  {
+    "number": "004",
+    "id": "library",
+    "name": "図書館",
+    "description": "本棚の間に、誰かが歩いたような足音が続いている。",
+    "objective": "カウンターの端末で閲覧記録を確認する。",
+    "sideRoom": { "name": "閉架書庫", "description": "貸出記録の束から、地下階の鍵が見つかる。", "item": "地下階の鍵" },
+    "item": null,
+    "encounter": { "name": "閲覧者", "warning": "本棚の向こうに何かがいる。視線を合わせず、静かに通り抜けよう。", "counter": "hide" }
+  },
+  {
+    "number": "005",
+    "id": "laboratory",
+    "name": "実験棟",
+    "description": "実験器具は片付けられているが、ひとつだけ電源が入ったままだ。",
+    "objective": "実験室の電源盤を操作して通路のロックを解除する。",
+    "sideRoom": { "name": "薬品保管庫", "description": "棚の奥に予備の電池が残っている。", "item": "電池" },
+    "item": null,
+    "encounter": null
+  },
+  {
+    "number": "006",
+    "id": "server",
+    "name": "情報処理センター",
+    "description": "サーバーのファンだけが、建物の中で生きているように回っている。",
+    "objective": "端末から構内ネットワークのログを取得する。",
+    "sideRoom": { "name": "機材室", "description": "工具箱の中に小型のドライバーがある。", "item": "ドライバー" },
+    "item": null,
+    "encounter": { "name": "巡回体", "warning": "サーバーのファンが一斉に止まった。何かが近づいている。", "counter": "hide" }
+  },
+  {
+    "number": "007",
+    "id": "clubroom",
+    "name": "電子計算研究部",
+    "description": "見慣れた部室。しかし机の上のPCは、見たことのない画面を映している。",
+    "objective": "PCに残されたメッセージを読み、次のエリアへの手掛かりを得る。",
+    "sideRoom": { "name": "倉庫", "description": "段ボールの中から非常用ライトが見つかる。", "item": "非常用ライト" },
+    "item": null,
+    "encounter": null
+  },
+  {
+    "number": "008",
+    "id": "dark-hall",
+    "name": "連絡通路",
+    "description": "照明が消え、非常灯だけが点滅している。遠くで扉を叩く音がする。",
+    "objective": "非常灯の明かりを頼りに、通路の先まで進む。",
+    "sideRoom": null,
+    "item": null,
+    "encounter": { "name": "追跡者", "warning": "足音が急速に近づいてくる。立ち止まらず、出口まで走れ。", "counter": "run" }
+  },
+  {
+    "number": "009",
+    "id": "basement",
+    "name": "地下設備区画",
+    "description": "大学の図面に存在しない地下区画。壁の向こうから低い振動が伝わる。",
+    "objective": "設備を復旧し、最終区画への扉を開く。",
+    "sideRoom": { "name": "監視室", "description": "監視映像には、誰もいない廊下を歩く自分の姿が映っている。", "item": "監視記録" },
+    "item": null,
+    "encounter": { "name": "観測者", "warning": "監視モニターが一斉にこちらを向いた。画面を見ずに操作を続けよう。", "counter": "lookAway" }
+  },
+  {
+    "number": "010",
+    "id": "control",
+    "name": "中央制御室",
+    "description": "構内放送が繰り返す。「まもなく、最終講義を開始します」",
+    "objective": "制御端末を停止し、大学から脱出する。",
+    "sideRoom": null,
+    "item": null,
+    "encounter": { "name": "講義担当", "warning": "扉の向こうから、聞き覚えのある声がする。最後の判断をしよう。", "counter": "final" }
+  }
+]
