@@ -59,8 +59,7 @@ try{
     squareAreas: true,
     roomSize: 4.8,
     areaSize: 11.2,
-    roomDoorJambs: 80,
-    collisionBoxes: universityLayoutResult.collisionBoxes
+    roomDoorJambs: 80
   });
   assert.ok(universityLayoutResult.collisionBoxes > 20);
   const materialResult=await page.evaluate(async()=>{
