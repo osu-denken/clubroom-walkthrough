@@ -166,7 +166,15 @@ export function createUniversityWorld(chapters) {
 
     group.visible = index === 0;
     sceneGroup.add(group);
+    const hidingSpots = chapter.id === 'library'
+      ? [{ id: 'library-shelf', name: '本棚の陰', x: -1.98, z: 1.0, target: { x: -1.78, z: 1.0 } }]
+      : chapter.id === 'server'
+        ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 1.98, z: 1.0, target: { x: 1.78, z: 1.0 } }]
+        : chapter.id === 'basement'
+          ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 1.98, z: 1.0, target: { x: 1.78, z: 1.0 } }]
+          : [];
     areas[areaId] = {
+      hidingSpots,
       bounds: { minX: -HALF_W + 0.12, maxX: HALF_W - 0.12, minZ: -HALF_D + 0.12, maxZ: HALF_D - 0.12 },
       camera: { margin: 0.45 },
       group,
