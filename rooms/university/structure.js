@@ -273,8 +273,8 @@ function findOpenRoomPoint(colliders, entranceSide) {
     for (const x of [0, -1.45, 1.45, -0.85, 0.85]) candidates.push({ x, z });
   }
   return candidates.find(({ x, z }) => colliders.every((box) =>
-    x < box.minX - 0.42 || x > box.maxX + 0.42 ||
-    z < box.minZ - 0.42 || z > box.maxZ + 0.42
+    x < box.minX - 0.12 || x > box.maxX + 0.12 ||
+    z < box.minZ - 0.12 || z > box.maxZ + 0.12
   )) ?? { x: 0, z: 0 };
 }
 
