@@ -17,6 +17,9 @@ export const CORRIDOR_LENGTH_X = 18;
 export const halfCorrL = CORRIDOR_LENGTH_X / 2;
 export const corrNorthZ = halfD + CORRIDOR_WALL_THICKNESS;
 export const corrSouthZ = corrNorthZ + CORRIDOR_WIDTH_Z;
+// 廊下の南側にある、大産電研大学の入口（扉の中心の x と、通るときに立つ x）
+export const gameDoorX = 2.4;
+export const gameDoorPassageX = gameDoorX + doorCenterX - doorPassageX;
 
 export const emptyRoomX = 4.8 - doorCenterX;
 

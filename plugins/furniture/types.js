@@ -346,7 +346,7 @@ function bookshelf() {
 }
 
 // 廊下の壁の部屋の名札。params: { number, name }
-function roomPlate({ number, name }) {
+function roomPlate({ number, name, heading = `部室 ${number}` }) {
   const tex = makeCanvasTexture(256, 128, (ctx, w, h) => {
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 0, w, h);
@@ -355,7 +355,7 @@ function roomPlate({ number, name }) {
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 24px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('部室 ' + number, w / 2, 38);
+    ctx.fillText(heading, w / 2, 38);
     ctx.fillStyle = '#f1f5f9';
     ctx.fillRect(12, 62, w - 24, 52);
     ctx.fillStyle = '#0f172a';

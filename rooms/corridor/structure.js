@@ -10,9 +10,13 @@ import {
   corrNorthZ,
   corrSouthZ,
   emptyRoomX,
-  modelRoomX
+  modelRoomX,
+  doorPivotZ,
+  gameDoorX,
+  CORRIDOR_WALL_THICKNESS
 } from '../common/layout.js';
 import { addBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from '../common/geometry.js';
+import { addEntranceDoor } from '../common/empty-room.js';
 
 export const corridorGroup = new THREE.Group();
 
@@ -73,10 +77,44 @@ const farRightSpan = halfCorrL - (emptyDoorX + doorWidth / 2);
 });
 
 // 廊下南側壁（向かい側）
-const corrSouthWall = new THREE.Mesh(new THREE.PlaneGeometry(CORRIDOR_LENGTH_X, ROOM_H), wallMat);
-corrSouthWall.rotation.y = Math.PI;
-corrSouthWall.position.set(0, ROOM_H / 2, corrSouthZ);
-corridorGroup.add(corrSouthWall);
+const southWestSpan = gameDoorX - doorWidth / 2 + halfCorrL;
+const southEastSpan = halfCorrL - gameDoorX - doorWidth / 2;
+const southSpans = [
+  { w: southWestSpan, x: -halfCorrL + southWestSpan / 2 },
+  { w: southEastSpan, x: halfCorrL - southEastSpan / 2 }
+];
+for (const { w, x, h, y } of [
+  ...southSpans.map((span) => ({ ...span, h: ROOM_H, y: ROOM_H / 2 })),
+  { w: doorWidth, x: gameDoorX, h: ROOM_H - doorHeight, y: (ROOM_H + doorHeight) / 2 }
+]) {
+  const seg = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+  seg.rotation.y = Math.PI;
+  seg.position.set(x, y, corrSouthZ);
+  corridorGroup.add(seg);
+}
+
+// 大産電研大学の入口。北側の扉と同じ物を、向きを反対にして南側の壁に付ける
+const gameEntrance = new THREE.Group();
+gameEntrance.rotation.y = Math.PI;
+gameEntrance.position.set(gameDoorX + doorCenterX, 0, corrSouthZ + CORRIDOR_WALL_THICKNESS / 2 + doorPivotZ);
+corridorGroup.add(gameEntrance);
+export const gameDoor = addEntranceDoor(gameEntrance);
+// 扉の奥の暗がり。内側だけを描き、カメラが壁の裏へ出たときに廊下を隠さない
+const recessDepth = 1.1;
+const recessMat = new THREE.MeshBasicMaterial({ color: 0x0b0f16 });
+const recessZ = corrSouthZ + recessDepth / 2;
+for (const [w, h, x, y, z, rx, ry] of [
+  [doorWidth, doorHeight, gameDoorX, doorHeight / 2, corrSouthZ + recessDepth, 0, Math.PI],
+  [recessDepth, doorHeight, gameDoorX - doorWidth / 2, doorHeight / 2, recessZ, 0, Math.PI / 2],
+  [recessDepth, doorHeight, gameDoorX + doorWidth / 2, doorHeight / 2, recessZ, 0, -Math.PI / 2],
+  [doorWidth, recessDepth, gameDoorX, 0, recessZ, -Math.PI / 2, 0],
+  [doorWidth, recessDepth, gameDoorX, doorHeight, recessZ, Math.PI / 2, 0]
+]) {
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), recessMat);
+  face.rotation.set(rx, ry, 0);
+  face.position.set(x, y, z);
+  corridorGroup.add(face);
+}
 
 // 廊下両端の突き当たり壁
 const corrWestEnd = new THREE.Mesh(new THREE.PlaneGeometry(CORRIDOR_WIDTH_Z, ROOM_H), wallMat);
@@ -111,7 +149,7 @@ addBox(
   corrNorthZ + 0.01,
   corridorGroup
 );
-addBox(CORRIDOR_LENGTH_X, 0.08, 0.02, corrBaseMat, 0, 0.04, corrSouthZ - 0.01, corridorGroup);
+for (const { w, x } of southSpans) addBox(w, 0.08, 0.02, corrBaseMat, x, 0.04, corrSouthZ - 0.01, corridorGroup);
 
 // 廊下天井照明
 [-7.0, -3.5, 0.0, 3.5, 7.0].forEach((xPos) => {

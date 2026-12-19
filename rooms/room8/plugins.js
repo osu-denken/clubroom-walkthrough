@@ -1,5 +1,5 @@
 import { adjacentRooms } from '../common/adjacent-rooms.js';
-import { corrNorthZ, doorPassageX } from '../common/layout.js';
+import { corrNorthZ, corrSouthZ, gameDoorPassageX, doorPassageX } from '../common/layout.js';
 import {
   fanRotor,
   movableFurniture,
@@ -47,7 +47,9 @@ const otherArea = (id, allow) => {
 const placeAreas = {
   corridor: otherArea(
     'corridor',
-    (x, wz, r) => wz - r > corrNorthZ + 0.9 || roomXs.every((roomX) => Math.abs(x - (roomX + doorPassageX)) > 0.9 + r)
+    (x, wz, r) =>
+      (wz - r > corrNorthZ + 0.9 || roomXs.every((roomX) => Math.abs(x - (roomX + doorPassageX)) > 0.9 + r)) &&
+      (wz + r < corrSouthZ - 0.9 || Math.abs(x - gameDoorPassageX) > 0.9 + r)
   ),
   ...Object.fromEntries(
     Object.keys(adjacentRooms).map((n) => [`room${n}`, otherArea(`room${n}`, (_x, wz) => wz <= halfD - 0.85)])

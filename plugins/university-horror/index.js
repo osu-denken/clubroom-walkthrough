@@ -388,7 +388,7 @@ export default function universityHorror() {
         }));
         });
       };
-      // 廊下の空き部屋ドアから入る。初期エリアは既存ワールド側の room8 のままにする。
+      // 廊下の南側の扉（doors プラグイン）から入る。初期エリアは既存ワールド側の room8 のままにする。
       context.on('frame', setupPortals);
       // Last door: the ending is a portal-like interaction, not a saved checkpoint.
       const lastDoor = world.doors.at(-1).backDoor;

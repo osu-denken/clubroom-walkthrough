@@ -3,7 +3,7 @@
 // （room8・corridor・room7・room9）にいるかは portal が管理する。サーバーラックは開け閉めだけの扉とする
 //
 // 部屋は登録先 door-world に { world, layout } を登録し、そのあと init() を呼ぶ（最初の 1 件を使う）
-//   world: 扉とドアノブ（entranceDoor・entranceHandle・rackDoor・rackHandle・adjacentRooms）/ layout: 扉まわりの寸法
+//   world: 扉とドアノブ（entranceDoor・entranceHandle・rackDoor・rackHandle・adjacentRooms・gameDoor）/ layout: 扉まわりの寸法
 // options（config/doors.json）: area（最初にいるエリア）・radius（プレイヤーの半径）・shared（扉の開閉を共有するキー。省略すると共有しない）
 // フック: 判定 doors:use（false を返すと、扉を使えない）
 import * as THREE from 'three';
@@ -23,11 +23,12 @@ const LEFT_OPEN_TIME = 8;
 
 function createDoors(context, { world, layout, player: playerApi, posture, canUse, playEmote, playSfx }) {
   const { t } = context;
-  const { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms } = world;
+  const { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms, gameDoor } = world;
   // 開け閉めする扉は、行列の再計算を止めない（metaroom の freezeStatic）
-  for (const door of [entranceDoor, rackDoor, ...Object.values(adjacentRooms).map((room) => room.door)])
+  for (const door of [entranceDoor, rackDoor, gameDoor.door, ...Object.values(adjacentRooms).map((room) => room.door)])
     door.userData.moving = true;
-  const { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, worldMaxZ } = layout;
+  const { doorHingeX, doorPassageX, doorPivotZ, doorSeamX, corrNorthZ, corrSouthZ, worldMaxZ, gameDoorPassageX } =
+    layout;
   const { group: player, radius: PLAYER_RADIUS } = playerApi;
   const gripPoint = new THREE.Vector3();
   const soundPoint = new THREE.Vector3();
@@ -69,6 +70,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   // 相手のアバターがドアに手を伸ばす動き。相手にいちばん近いドアノブへ手を伸ばす
   const allHandles = () => [
     { handle: entranceHandle, hold: 0.18 },
+    { handle: gameDoor.handle, hold: 0.18 },
     ...Object.values(adjacentRooms).map((room) => ({ handle: room.handle, hold: 0.18 })),
     { handle: rackHandle, hold: Math.PI / 2 / HAND_SWING_SPEED, x: 0.03 }
   ];
@@ -100,7 +102,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   context.register('avatar-action', 'open-door', () => remoteOpenDoor);
 
   // 入口と空き部屋の扉（portal の出入口）。通る前に向きを変えて手を伸ばし、扉を開ける。通った後に閉める
-  function passage({ id, areas, door, handle, name, label, offsetX = () => 0, gameEntrance = false }) {
+  function passage({ id, areas, door, handle, name, offsetX = () => 0 }) {
     let phase = 'turn';
     return {
       id,
@@ -108,23 +110,15 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       anchor: handle,
       reach: HANDLE_REACH,
       verb: () => t('doors.enter'),
-      name: () => label ?? t(name),
+      name: () => t(name),
       door,
-      destination: (from) => gameEntrance && from === 'corridor'
-        ? { x: 0, z: 3.05 }
-        : {
-            x: doorPassageX + offsetX(),
-            z: from === 'corridor' ? insideDoorStopZ : corrNorthZ + 0.75
-          },
+      destination: (from) => ({
+        x: doorPassageX + offsetX(),
+        z: from === 'corridor' ? insideDoorStopZ : corrNorthZ + 0.75
+      }),
       // 開口部へ斜めに寄り、体が枠をかわせる位置に来てから敷居をまたぐ
       waypoint(from, pos, destination) {
         const clearance = (doorHingeX - doorSeamX) / 2 - PLAYER_RADIUS - 0.04;
-        if (gameEntrance && from === 'corridor') {
-          const doorX = doorPassageX + offsetX();
-          const nearZ = Math.min(pos.z, corrNorthZ + PLAYER_RADIUS + 0.02);
-          if (Math.abs(doorX - pos.x) <= clearance) return { x: doorX, z: nearZ };
-          return { x: doorX, z: nearZ };
-        }
         if (Math.abs(destination.x - pos.x) <= clearance) return destination;
         const nearZ =
           from === 'corridor'
@@ -171,18 +165,48 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     }),
     ...[7, 9].map((n) =>
       passage({
-        id: `university-entry-${n}`,
-        areas: ['corridor', 'university-001'],
+        id: `room${n}`,
+        areas: ['corridor', `room${n}`],
         door: adjacentRooms[n].door,
         handle: adjacentRooms[n].handle,
         name: 'doors.emptyRoom',
-        label: '大産電研大学',
-        gameEntrance: true,
         offsetX: () => adjacentRooms[n].group.position.x
       })
     )
   ];
+  // 大産電研大学の入口（廊下の南側の扉）。ゲームのエリアは離れた空間として扱うため、扉を開けた後に移す
+  const GAME_AREA = 'university-001';
+  const gameEntrance = passage({
+    id: 'university-entry',
+    areas: ['corridor', GAME_AREA],
+    door: gameDoor.door,
+    handle: gameDoor.handle,
+    name: 'doors.university'
+  });
+  portals.push({
+    ...gameEntrance,
+    // ゲームの側では、正面玄関（001）の手前の扉を使う
+    anchor: {
+      getWorldPosition: (target) =>
+        portalApi.area() === GAME_AREA ? target.set(0, 1, 4.1) : gameDoor.handle.getWorldPosition(target)
+    },
+    teleport: true,
+    destination: (from) => (from === 'corridor' ? { x: 0, z: 3.05 } : { x: gameDoorPassageX, z: corrSouthZ - 0.75 }),
+    facing: () => Math.PI,
+    prepare(dt, info) {
+      if (info.from === 'corridor') return gameEntrance.prepare(dt, info);
+      // 廊下の扉は離れた場所にあるため、手を伸ばさずに開ける
+      remoteTargets.delete(gameDoor.door);
+      gameDoor.door.rotation.y = Math.max(-Math.PI / 2, gameDoor.door.rotation.y - HAND_SWING_SPEED * dt);
+      return gameDoor.door.rotation.y <= -Math.PI / 2;
+    }
+  });
   const portalApi = context.plugin('portal');
+  // 離れたエリアは部室や廊下と同じ座標に重なるため、移り終えるまで表示しない
+  context.hooks.filter('area:visible', (visible, id) => {
+    const current = portalApi.current();
+    return current?.portal.teleport && current.phase === 'prepare' && id === current.to ? false : visible;
+  });
   for (const item of portals) context.onDispose(portalApi.add(item));
 
   const area = () => portalApi.area();
@@ -286,7 +310,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     rackDoor.userData.open = open;
     if (rackPhase === 'idle') remoteTargets.set(rackDoor, open ? -Math.PI / 2 : 0);
   }
-  const doorOf = (number) => (number === 8 ? entranceDoor : adjacentRooms[number].door);
+  const doorOf = (id) => ({ 8: entranceDoor, university: gameDoor.door })[id] ?? adjacentRooms[id].door;
   // 届いた状態へ回している途中は、回し終えた後の状態を返す（途中の状態を送り返すと、扉が逆に動いてしまう）
   const readEntranceOpen = (number) => {
     const door = doorOf(number);
@@ -342,7 +366,11 @@ export default function doors({ area, radius = 0.26, shared = {} } = {}) {
           portal({
             area,
             player: body,
-            view: { firstPerson: () => player.view.state.mode === VIEW.FIRST, yaw: () => player.view.state.yaw },
+            view: {
+              firstPerson: () => player.view.state.mode === VIEW.FIRST,
+              yaw: () => player.view.state.yaw,
+              setYaw: (yaw) => (player.view.state.yaw = yaw)
+            },
             posture,
             canUse,
             advanceGait: (dt, speed) => player.gait.advance(dt, speed)
@@ -375,8 +403,8 @@ export default function doors({ area, radius = 0.26, shared = {} } = {}) {
           });
         for (const [number, key] of Object.entries(shared.entrances ?? {}))
           context.shared.define(key, {
-            read: () => api.readEntranceOpen(Number(number)),
-            apply: (v) => api.applyRemoteEntrance(Number(number), v),
+            read: () => api.readEntranceOpen(number),
+            apply: (v) => api.applyRemoteEntrance(number, v),
             validate: (v) => typeof v === 'boolean'
           });
       }

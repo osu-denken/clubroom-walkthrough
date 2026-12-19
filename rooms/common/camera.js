@@ -25,7 +25,7 @@ export function updateWallCutaway(camPos) {
   wallSides.left.visible = camPos.x > -halfW;
   wallSides.right.visible = camPos.x < halfW;
   wallSides.front.visible = frontVisible;
-  entranceGroup.visible = showDoor(roomGroup.parent.visible);
+  entranceGroup.visible = showDoor(roomGroup.parent.visible) && (corridorGroup.visible || roomGroup.parent.visible);
   wallSides.back.visible = backVisible;
   const aboveCeiling = camPos.y > ROOM_H;
   const belowFloor = camPos.y < 0;
