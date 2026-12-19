@@ -148,10 +148,13 @@ export function createUniversityWorld(chapters) {
     addFurniture(group, chapter.id);
 
     // Fluorescent fixtures and a restrained pool of warm light.
+    const fixtureMaterial = chapter.id === 'dark-hall'
+      ? new THREE.MeshBasicMaterial({ color: 0x9b3030 })
+      : materials.light;
     for (const z of [-2.8, 0, 2.8]) {
-      box(group, [0.78, 0.035, 0.18], [0, 2.82, z], materials.light);
+      box(group, [0.78, 0.035, 0.18], [0, 2.82, z], fixtureMaterial);
     }
-    const ceilingLight = new THREE.PointLight(0xffdca8, chapter.id === 'dark-hall' ? 1.15 : 3.2, 8, 2);
+    const ceilingLight = new THREE.PointLight(0xffdca8, chapter.id === 'dark-hall' ? 0.16 : 3.2, chapter.id === 'dark-hall' ? 4.5 : 8, 2);
     ceilingLight.position.set(0, 2.55, 0);
     group.add(ceilingLight);
     const entity = chapter.encounter ? addEntity(group, chapter.encounter.name) : null;
