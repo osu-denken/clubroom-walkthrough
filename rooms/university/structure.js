@@ -416,11 +416,11 @@ export function createUniversityWorld(chapters) {
     if (entity) entities.push({ entity, chapterIndex: index });
 
     const hidingSpots = chapter.id === 'library'
-      ? [{ id: 'library-shelf', name: '本棚の陰', x: -4.72, z: -ROOM_CENTER, target: { x: -4.35, z: -ROOM_CENTER } }]
+      ? [{ id: 'library-shelf', name: '本棚の裏', x: -5.15, z: -4.9, target: { x: -4.75, z: -4.3 } }]
       : chapter.id === 'server'
-        ? [{ id: 'server-rack', name: 'サーバーラックの陰', x: 4.35, z: -ROOM_CENTER - 0.95, target: { x: 4.05, z: -ROOM_CENTER - 0.95 } }]
+        ? [{ id: 'server-rack', name: 'サーバーラックの裏', x: 4.95, z: -4.9, target: { x: 4.35, z: -4.3 } }]
         : chapter.id === 'basement'
-          ? [{ id: 'basement-cabinet', name: '設備棚の陰', x: 4.15, z: ROOM_CENTER - 1.25, target: { x: 3.85, z: ROOM_CENTER - 1.25 } }]
+          ? [{ id: 'basement-panel', name: '配電盤の陰', x: 4.65, z: 2.65, target: { x: 4.15, z: 2.1 } }]
           : [];
 
     const areaBounds = {
