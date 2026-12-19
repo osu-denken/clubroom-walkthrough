@@ -433,11 +433,27 @@ export default function universityHorror() {
         }
         if (gameActive) {
           gameActive = false;
+          currentIndex = 0;
+          finished = false;
+          encounterRuntime = null;
+          visited.clear();
+          collected.clear();
+          searched.clear();
+          resolved.clear();
+          batterySeconds = 0;
           flashlightOn = false;
           flashlight.visible = false;
+          world.entities.forEach(({ entity }) => {
+            entity.visible = false;
+            entity.position.set(0, 0, -3.9);
+          });
+          for (let i = 0; i < chapters.length; i++) {
+            const light = world.areas[roomId(i)]?.light;
+            if (light) light.intensity = chapters[i].id === 'dark-hall' ? 0.16 : 3.2;
+          }
           updateFlashlightHud();
-          encounterRuntime = null;
           close();
+          context.showToast?.('探索を中断した。次に入ると最初から始まる。');
         }
       });
 
