@@ -7,6 +7,7 @@
 | `player` | プレイヤー（metaroom の createPlayer）と、アバターの選択・姿勢。設定は `config/player.json` に書く |
 | `avatar-debug` | デバッグパネルに加える、アバターのポーズの確認 |
 | `online` | マルチプレイ（metaroom の `multiplayer`）の設定 |
+| `university-horror` | 大産電研大学の探索進行、エリア情報、怪異イベントの管理 |
 | `debug` | デバッグパネル（URL に `?debug` を付けた場合だけ表示する） |
 | `furniture-carry` | 家具の持ち運びと配置 |
 | `doors` | 入口・隣の空き部屋・サーバーラックの扉。入口と空き部屋の扉は metaroom の `portal` の出入口として登録する |
