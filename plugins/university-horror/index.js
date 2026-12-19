@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { createElement, VIEW } from 'metaroom';
-import portal from 'metaroom/plugins/portal';
 import chapters from '../../rooms/university/chapters.json';
 import { createUniversityWorld } from '../../rooms/university/structure.js';
 
@@ -23,7 +22,7 @@ const STYLE = `
 export default function universityHorror() {
   return {
     id: 'university-horror',
-    requires: ['player'],
+    requires: ['player', 'doors'],
     setup(context) {
       const world = createUniversityWorld(chapters);
       context.scene.add(world.group);
@@ -141,24 +140,10 @@ export default function universityHorror() {
         }
       });
 
-      const portalPlugin = portal({
-        area: roomId(0),
-        player: { group: player.group, radius: 0.26 },
-        view: { firstPerson: () => player.view.state.mode === VIEW.FIRST, yaw: () => player.view.state.yaw },
-        posture: {
-          isProne: () => player.movement.isProne(),
-          isJumping: () => player.movement.jump.active,
-          isSitting: () => player.sitState.active
-        },
-        canUse: () => !finished,
-        advanceGait: (dt, speed) => player.gait.advance(dt, speed)
-      });
-      context.use(portalPlugin);
       const portalApi = context.plugin('portal');
+      portalApi.setArea(roomId(0));
       chapters.slice(0, -1).forEach((chapter, index) => {
         const doors = world.doors[index];
-        let opening = false;
-        let closing = false;
         const anchor = {
           getWorldPosition(target) {
             const z = portalApi.area() === roomId(index) ? -4.1 : 4.1;
@@ -176,13 +161,10 @@ export default function universityHorror() {
           teleport: true,
           destination: () => ({ x: 0, z: 3.05 }),
           prepare(dt) {
-            opening = true;
-            closing = false;
             doors.backDoor.group.rotation.y = THREE.MathUtils.damp(doors.backDoor.group.rotation.y, -Math.PI / 2, 5, dt);
             return Math.abs(doors.backDoor.group.rotation.y + Math.PI / 2) < 0.04;
           },
           finish(dt) {
-            closing = true;
             doors.backDoor.group.rotation.y = THREE.MathUtils.damp(doors.backDoor.group.rotation.y, 0, 5, dt);
             return Math.abs(doors.backDoor.group.rotation.y) < 0.025;
           }
