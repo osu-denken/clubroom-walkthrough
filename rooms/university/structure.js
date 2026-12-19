@@ -127,7 +127,6 @@ function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size =
 
 function addRoomFrame(parent, slot, room) {
   const z = slot.side === 'north' ? -CORRIDOR_SIZE / 2 : CORRIDOR_SIZE / 2;
-  const faceZ = slot.side === 'north' ? z + 0.1 : z - 0.1;
   const left = slot.x - DOOR_W / 2;
   const right = slot.x + DOOR_W / 2;
   for (const x of [left, right]) {
