@@ -301,7 +301,7 @@ function makeEntity(group, name) {
     eye.position.set(x, 1.42, 0.23);
     entity.add(eye);
   }
-  entity.position.set(0, 0, -3.9);
+  entity.position.set(0, 0, -6.2);
   entity.visible = false;
   group.add(entity);
   return entity;
