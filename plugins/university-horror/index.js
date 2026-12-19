@@ -113,13 +113,19 @@ export default function universityHorror() {
           entity.visible = true;
           entity.position.set(0, 0, -3.4);
         }
-        encounterRuntime = { index: currentIndex, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
-        show(c.encounter.name, c.encounter.warning + ' 物陰に身を寄せるか、距離を取ろう。', [
+        encounterRuntime = { index: currentIndex, counter: c.encounter.counter, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
+        const hints = {
+          wait: '動かずに音が止むのを待とう。',
+          hide: '左側の机や棚の陰で、静かに隠れよう。',
+          run: '止まらずに、部屋の奥にある出口まで走ろう。',
+          lookAway: '右側の機材棚の陰に入り、画面を見ずにやり過ごそう。'
+        };
+        show(c.encounter.name, c.encounter.warning + ' ' + (hints[c.encounter.counter] || '周囲をよく見て行動しよう。'), [
           { label: '分かった', primary: true, run: close }
         ]);
       };
 
-      // 敵は予兆のあとにプレイヤーへ接近する。机の陰（左側）に静止するとやり過ごせる。
+      // 敵ごとに対処方法を変える。移動・静止・隠れる場所で判定する。
       context.on('frame', (dt) => {
         if (!encounterRuntime || finished) return;
         const runtime = encounterRuntime;
@@ -141,22 +147,66 @@ export default function universityHorror() {
           return;
         }
 
-        const hidden = player.position.x < -1.45 && player.position.z > -0.2 && player.position.z < 1.8 && runtime.still > 0.35;
-        if (hidden) {
-          entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.8, dt);
-          if (entity.position.z > 3.0) finishEncounter('足音が遠ざかった。今のうちに進もう。');
-          return;
+        const leftCover = player.position.x < -1.45 && player.position.z > -0.2 && player.position.z < 1.8;
+        const rightCover = player.position.x > 1.35 && player.position.z > -0.2 && player.position.z < 1.8;
+        const escaped = player.position.z < -3.25;
+
+        // 残響：動くと音を拾われる。静止して音が止むのを待つ。
+        if (runtime.counter === 'wait') {
+          if (runtime.still >= 1.8) {
+            entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.6, dt);
+            if (entity.position.z > 3.0) finishEncounter('スピーカーのノイズが止んだ。先へ進もう。');
+            return;
+          }
+          if (moved > 0.018) {
+            const dx = player.position.x - entity.position.x;
+            const dz = player.position.z - entity.position.z;
+            const distance = Math.hypot(dx, dz);
+            if (distance > 0.75) {
+              const step = Math.min(0.85 * dt, distance - 0.7);
+              entity.position.x += dx / distance * step;
+              entity.position.z += dz / distance * step;
+            }
+          }
+        // 閲覧者・巡回体：それぞれの部屋の物陰に入り、静止する。
+        } else if (runtime.counter === 'hide' || runtime.counter === 'lookAway') {
+          const safe = runtime.counter === 'hide' ? leftCover : rightCover;
+          if (safe && runtime.still > 0.45) {
+            entity.position.z = THREE.MathUtils.damp(entity.position.z, 3.4, 1.8, dt);
+            if (entity.position.z > 3.0) finishEncounter(runtime.counter === 'hide'
+              ? '本棚の向こうへ足音が消えた。'
+              : 'モニターの光が消え、気配が遠ざかった。');
+            return;
+          }
+          const dx = player.position.x - entity.position.x;
+          const dz = player.position.z - entity.position.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance > 0.72) {
+            const step = Math.min(1.15 * dt, distance - 0.65);
+            entity.position.x += dx / distance * step;
+            entity.position.z += dz / distance * step;
+            entity.rotation.y = Math.atan2(dx, dz);
+          }
+        // 追跡者：隠れずに出口まで走り抜ける。
+        } else if (runtime.counter === 'run') {
+          if (escaped) {
+            finishEncounter('追跡者を振り切った。扉までたどり着いた。');
+            return;
+          }
+          const dx = player.position.x - entity.position.x;
+          const dz = player.position.z - entity.position.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance > 0.68) {
+            const step = Math.min(2.25 * dt, distance - 0.62);
+            entity.position.x += dx / distance * step;
+            entity.position.z += dz / distance * step;
+            entity.rotation.y = Math.atan2(dx, dz);
+          }
         }
 
         const dx = player.position.x - entity.position.x;
         const dz = player.position.z - entity.position.z;
-        const distance = Math.hypot(dx, dz);
-        if (distance > 0.78) {
-          const step = Math.min(1.35 * dt, distance - 0.68);
-          entity.position.x += dx / distance * step;
-          entity.position.z += dz / distance * step;
-          entity.rotation.y = Math.atan2(dx, dz);
-        } else {
+        if (Math.hypot(dx, dz) <= 0.68) {
           player.position.set(0, 0, 3.05);
           entity.position.set(0, 0, -3.4);
           runtime.phase = 'warning';
@@ -164,9 +214,10 @@ export default function universityHorror() {
           runtime.still = 0;
           runtime.lastX = 0;
           runtime.lastZ = 3.05;
-          context.showToast?.('見つかった！ 少し戻された。机の陰に隠れよう。');
+          context.showToast?.(runtime.counter === 'run'
+            ? '追いつかれた！ 出口まで止まらず走ろう。'
+            : '見つかった！ 少し戻された。予兆を見て対処しよう。');
         }
-        if (runtime.elapsed > 14) finishEncounter('気配が消えた。先へ進める。');
       });
 
       const sideTarget = { x: 1.75, z: 0.8, wz: 0.8 };
