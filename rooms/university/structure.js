@@ -207,8 +207,8 @@ function addRoomFurniture(parent, colliders, kind, chapterId) {
       addDesk(parent, colliders, 0, 0.75, 1.75, 0.95);
       break;
     case 'archive':
-      addShelf(parent, colliders, -1.95, -0.65, 0.36, 2.7, materials.wood);
-      addShelf(parent, colliders, 1.95, -0.65, 0.36, 2.7, materials.wood);
+      addShelf(parent, colliders, -1.95, -0.25, 0.36, 2.1, materials.wood);
+      addShelf(parent, colliders, 1.95, -0.25, 0.36, 2.1, materials.wood);
       solidBox(parent, colliders, [1.2, 1.1, 0.8], [0, 0.55, 1.15], materials.metal, 'archive-cabinet');
       break;
     case 'laboratory':
@@ -416,7 +416,7 @@ export function createUniversityWorld(chapters) {
     if (entity) entities.push({ entity, chapterIndex: index });
 
     const hidingSpots = chapter.id === 'library'
-      ? [{ id: 'library-shelf', name: '本棚の裏', x: -5.15, z: -4.9, target: { x: -4.75, z: -4.3 } }]
+      ? [{ id: 'library-shelf', name: '本棚の裏', x: -5.15, z: -4.95, target: { x: -4.75, z: -4.3 } }]
       : chapter.id === 'server'
         ? [{ id: 'server-rack', name: 'サーバーラックの裏', x: 4.95, z: -4.9, target: { x: 4.35, z: -4.3 } }]
         : chapter.id === 'basement'
