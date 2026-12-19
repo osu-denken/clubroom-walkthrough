@@ -179,7 +179,7 @@ export default function universityHorror() {
         encounterRuntime = { index: currentIndex, counter: c.encounter.counter, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
         const hints = {
           wait: '動かずに音が止むのを待とう。',
-          hide: '左側の机や棚の陰で、静かに隠れよう。',
+          hide: '近くの本棚や設備の陰に入り、動かずに待とう。',
           run: '止まらずに、部屋の奥にある出口まで走ろう。',
           lookAway: '右側の機材棚の陰に入り、画面を見ずにやり過ごそう。'
         };
