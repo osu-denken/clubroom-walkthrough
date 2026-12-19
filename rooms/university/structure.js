@@ -429,7 +429,7 @@ export function createUniversityWorld(chapters) {
       entry: { x: 0, z: HALF_AREA - 0.65, wz: HALF_AREA - 0.65 },
       exit: { x: 0, z: -HALF_AREA + 0.55, wz: -HALF_AREA + 0.55 },
       sideRoom: { x: sideSlot.x + 0.8, z: sideSlot.z - 0.8, wz: sideSlot.z - 0.8 },
-      item: { x: ROOM_CENTER + 0.8, z: ROOM_CENTER + 0.8, wz: ROOM_CENTER + 0.8 },
+      item: { x: ROOM_CENTER - 1.65, z: -ROOM_CENTER + 1.65, wz: -ROOM_CENTER + 1.65 },
       event: { x: 0, z: -1.8, wz: -1.8 },
       escapeZ: -HALF_AREA + 0.85,
       respawn: { x: 0, z: HALF_AREA - 1.05 }
