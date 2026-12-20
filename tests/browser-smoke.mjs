@@ -47,6 +47,8 @@ try{
     let wallClocks = 0;
     let roomWindows = 0;
     let windowOpeningWalls = 0;
+    let roomLights = 0;
+    const lightIntensities = new Set();
     world.group.traverse(object => {
       if (object.name === 'room-door-jamb') roomDoorJambs++;
       if (object.name === 'room-floor') {
@@ -60,6 +62,10 @@ try{
       if (object.name === 'wall-clock') wallClocks++;
       if (object.name === 'room-window-glass') roomWindows++;
       if (object.name === 'exterior-wall-window-sill') windowOpeningWalls++;
+      if (object.isPointLight && object.userData.roomKind) {
+        roomLights++;
+        lightIntensities.add(object.intensity);
+      }
     });
     const colliders = world.areas['university-001'].colliders();
     const targetsClear = chapters.every((chapter, index) => {
@@ -96,6 +102,8 @@ try{
       wallClocks,
       roomWindows,
       windowOpeningWalls,
+      roomLights,
+      lightIntensityCount: lightIntensities.size,
       targetsClear,
       hidingSpotsClear,
       collisionBoxes: colliders.length,
@@ -126,6 +134,8 @@ try{
     wallClocks: 22,
     roomWindows: 40,
     windowOpeningWalls: 20,
+    roomLights: 40,
+    lightIntensityCount: 14,
     targetsClear: true,
     hidingSpotsClear: true,
     collisionBoxes: 37,
