@@ -2024,8 +2024,15 @@ for label, primitives in MESHES.items():
 
 # ---- カスタマイズ ----
 # 色の部分と、着せ替えの選択肢。metaroom が読み取って画面に出す
+# マスクの番号は書き出す一覧の順に付け直す。使わない部分があるアバターでは、ZONES の順とずれるため
+number = np.zeros(len(ZONES) + 1, np.uint8)
+for i, z in enumerate(USED):
+    number[ZONES.index(z) + 1] = i + 1
+
+
 def mask_view(mask):
     buffer = io.BytesIO()
+    mask = np.dstack([number[mask[..., 0]], number[mask[..., 1]], mask[..., 2]])
     Image.fromarray(mask, 'RGB').save(buffer, 'PNG', optimize=True)
     return view(buffer.getvalue())
 
