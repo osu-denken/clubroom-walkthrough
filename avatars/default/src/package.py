@@ -958,7 +958,7 @@ images = {}
 
 # ---- 色を変えられる部分 ----
 # zones[画像] の各画素は (部分の番号, 混ざる部分の番号, 混ざる割合)。番号 0 は色を変えない
-ZONES = ['hair', 'hairTip', 'earInner', 'earFluff', 'eyes', 'lashes', 'skin', 'jacket', 'accent', 'line', 'shirt', 'tie', 'bottom', 'frill', 'inner', 'socks', 'warmers', 'shoes', 'shoeAccent', 'clipFace', 'clipWindow', 'clipBase', 'clipLine']
+ZONES = ['hair', 'hairTip', 'earInner', 'earFluff', 'eyes', 'lashes', 'skin', 'jacket', 'accent', 'line', 'shirt', 'tie', 'kimono', 'kimonoTrim', 'maidDress', 'apron', 'bottom', 'frill', 'hakama', 'obi', 'inner', 'socks', 'warmers', 'shoes', 'shoeAccent', 'clipFace', 'clipWindow', 'clipBase', 'clipLine']
 zones = {}
 
 
@@ -1454,7 +1454,6 @@ def floats(a):
 
 # 描画回数を減らすため、同じ描き方の部品を1つの材質にまとめ、テクスチャの使っている範囲を1枚に並べる
 EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
-ZONES += ['kimono', 'kimonoTrim', 'obi', 'hakama', 'maidDress', 'apron']
 by_name.update({p['name']: p for p in parts})
 # シャツの裾は下着の腰の位置で止める。下まで伸ばすと、下着と突き抜ける
 shirt = by_name['shirt']
@@ -1978,12 +1977,32 @@ buffer = io.BytesIO()
 SPHERE.save(buffer, 'PNG', optimize=True)
 image_list.append({'name': 'sphere', 'mimeType': 'image/png', 'bufferView': view(buffer.getvalue())})
 
+# 色の部分ごとに、その色を使うメッシュ。metaroom は、着けている物の色だけを画面に出す
+zone_nodes = {z: [] for z in USED}
+CORNERS = np.array([(a, b, 6 - a - b) for a in range(1, 5) for b in range(1, 6 - a)]) / 6
+
+
+def collect_zones(label, material, p):
+    mask = masks[material]
+    at = np.einsum('kc,tcd->ktd', CORNERS, p['uv'][p['indices'].reshape(-1, 3)] / 65535).reshape(-1, 2)
+    column, row = (np.minimum((at[:, i] * mask.shape[1 - i]).astype(int), mask.shape[1 - i] - 1) for i in (0, 1))
+    share = np.bincount(mask[row, column, 0], minlength=len(ZONES) + 1) / len(at)
+    over = np.unique(mask[row, column, 1])
+    for k, zone in enumerate(ZONES):
+        # 下着の飾りは上着の差し色と同じ色だが、上着を着けていないときに画面へ出さない
+        if zone == 'accent' and label in ('Bra', 'Briefs'):
+            continue
+        if zone in zone_nodes and (share[k + 1] > 0.002 or k + 1 in over) and label not in zone_nodes[zone]:
+            zone_nodes[zone].append(label)
+
+
 meshes = []
 for label, primitives in MESHES.items():
     targets = MORPHS.get(label, [])
     mesh = {'name': label, 'primitives': []}
     for material, members in primitives:
         p = join(material, [by_name[n] for n in members], targets)
+        collect_zones(label, material, p)
         primitive = {
             'attributes': {
                 'POSITION': accessor(floats(p['position']), 'VEC3', 34962, True),
@@ -2013,7 +2032,7 @@ def mask_view(mask):
 
 own = lambda shell: int(shell != SHELL)  # 標準と違う形を選んだときに、モーフを加える
 customize = {
-    'zones': [{'id': z, 'color': '#%02x%02x%02x' % tuple(int(v) for v in STANDARD[z])} for z in USED],
+    'zones': [{'id': z, 'color': '#%02x%02x%02x' % tuple(int(v) for v in STANDARD[z]), 'nodes': zone_nodes[z]} for z in USED],
     'masks': {
         n: {'view': mask_view(m), 'zones': [z for k, z in enumerate(ZONES) if (m[..., :2] == k + 1).any()]}
         for n, m in masks.items()
