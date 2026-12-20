@@ -370,6 +370,9 @@ tip = 1 - ease(p[:, 1], 1.05, 1.24)
 thin = p[middle] * [0.62, 1, 1] + np.stack([0.02 + 0.036 * tip[middle], 0.012 * tip[middle], 0.004 * tip[middle]], 1)
 p[middle] = p[middle] * [1.12, 1, 1] + np.stack([-0.012 * tip[middle], np.zeros(middle.sum()), np.zeros(middle.sum())], 1)
 
+# 横の跳ねの根元は髪の中へ沈め、髪の間から生えて見えるようにする
+flick = crown + (flick - crown) * (1 - 0.13 * ease(flick[:, 1], 1.13, 1.22))[:, None]
+
 # 襟足。横の後ろ寄りの房を写して首に沿わせ、髪が後ろへ流れても首が見えないように頭へ固定する
 rear = strand('Hair Side Rear')
 nape = p[rear]
