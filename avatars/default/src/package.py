@@ -373,6 +373,29 @@ p[middle] = p[middle] * [1.12, 1, 1] + np.stack([-0.012 * tip[middle], np.zeros(
 # 横の跳ねの根元は髪の中へ沈め、髪の間から生えて見えるようにする
 flick = crown + (flick - crown) * (1 - 0.13 * ease(flick[:, 1], 1.13, 1.22))[:, None]
 
+# もみあげと横の跳ねは、前髪と重なる部分を前髪の下へ通す（z は手前が負）
+triangles = hair['indices'].reshape(-1, 3)
+corner = p[triangles[(middle | fringe)[triangles[:, 0]]]]
+steps = np.array([(a, b, 8 - a - b) for a in range(9) for b in range(9 - a)]) / 8
+cover = np.concatenate([(steps @ corner).reshape(-1, 3), thin])
+
+
+# 房の厚みが残るように、周りの頂点とまとめて奥へずらす
+def tuck(points):
+    need = np.zeros(len(points))
+    for i, v in enumerate(points):
+        near = np.hypot(cover[:, 0] - v[0], cover[:, 1] - v[1]) < 0.008
+        if near.any():
+            need[i] = max(0, cover[near, 2].min() + 0.012 - v[2])
+    reach = np.linalg.norm(points[:, None, :2] - points[None, :, :2], axis=2) < 0.02
+    points[:, 2] += reach @ np.where(reach, need, 0).max(1) / reach.sum(1)
+    return points
+
+
+inner = strand('Hair Side Inner') & ~middle & ~fringe
+p[inner] = tuck(p[inner])
+flick = tuck(flick)
+
 # 襟足。横の後ろ寄りの房を写して首に沿わせ、髪が後ろへ流れても首が見えないように頭へ固定する
 rear = strand('Hair Side Rear')
 nape = p[rear]
