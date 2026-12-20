@@ -227,8 +227,8 @@ p = hair['position']
 flick = p[fan]
 wing = ease(abs(flick[:, 0]), 0.15, 0.23)
 flick[:, 1] += (1 - ease(flick[:, 1], 1.1, 1.25)) * 0.09 - wing * 0.075
-flick[:, 0] += np.sign(flick[:, 0]) * wing * 0.05
-flick[:, 2] -= np.interp(flick[:, 1], [1.06, 1.15, 1.25], [0.14, 0.085, 0])
+flick[:, 0] += np.sign(flick[:, 0]) * wing * 0.065
+flick[:, 2] -= np.interp(flick[:, 1], [1.06, 1.15, 1.25], [0.055, 0.035, 0])
 # もみあげの横で、跳ねる房を外側かつ手前に通す。頭頂の付け根と毛先の幅は保つ。
 crossing = ease(abs(flick[:, 0]), 0.08, 0.17) * (1 - ease(flick[:, 1], 1.16, 1.24))
 flick[:, 0] += np.sign(flick[:, 0]) * 0.018 * crossing * (1 - ease(abs(flick[:, 0]), 0.18, 0.235))
@@ -420,6 +420,7 @@ keep = ~drop[triangles[:, 0]]
 if SHELL:
     # 切り詰めた長い髪の下側は、襟足の房の内側に刺さるため除く（耳の後ろは、肌が見えるため残す）
     keep &= ~(back[triangles[:, 0]] & (p[triangles, 1].max(1) < 1.1) & (p[triangles, 2].min(1) > 0.12))
+hair['fan'] = fan
 faces, points, rows = [triangles[keep]], [p], [np.arange(len(p))]
 for pick, shape in ((middle, thin), (fan, flick), *([] if SHELL else [(rear, nape)])):
     number = np.cumsum(pick) - 1 + sum(map(len, points))
@@ -428,7 +429,7 @@ for pick, shape in ((middle, thin), (fan, flick), *([] if SHELL else [(rear, nap
     rows.append(np.flatnonzero(pick))
 hair['indices'] = np.concatenate(faces).ravel()
 hair['position'] = np.concatenate(points).astype('<f4')
-for k in ('normal', 'uv', 'joints', 'weights', 'strand'):
+for k in ('normal', 'uv', 'joints', 'weights', 'strand', 'fan'):
     hair[k] = hair[k][np.concatenate(rows)]
 # 耳の下の房の色を、隣の髪と揃える（写して作った横の跳ねは、元の色のままにする）。カーネルの色は、テクスチャを作った後に決める
 low = np.flatnonzero(fan & (p[:, 2] > 0.01) & (p[:, 1] < 1.16))
@@ -444,7 +445,7 @@ if not SHELL:
 used, again = np.unique(hair['indices'], return_inverse=True)
 below_ear = np.flatnonzero(np.isin(used, low))
 hair['indices'] = again.ravel().astype(np.uint32)
-for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
+for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand', 'fan'):
     hair[k] = hair[k][used]
 
 
@@ -466,7 +467,7 @@ if SHELL:
         free = 0.45 * ease((v // 5 % 10) / 9, 0.35, 1)
         joints[v, :3], weights[v, :3] = [index['Head'], *chain[k : k + 2]], (1 - free, free * (1 - share), free * share)
     hair['indices'] = np.concatenate([hair['indices'], faces + len(hair['position'])]).astype(np.uint32)
-    added = {'position': shape, 'normal': normal, 'uv': uv, 'joints': joints, 'weights': weights, 'strand': np.ones(len(shape), bool)}
+    added = {'position': shape, 'normal': normal, 'uv': uv, 'joints': joints, 'weights': weights, 'strand': np.ones(len(shape), bool), 'fan': np.zeros(len(shape), bool)}
     for k, v in added.items():
         hair[k] = np.concatenate([hair[k], v.astype(hair[k].dtype)])
 
@@ -519,7 +520,7 @@ remove[still] = hidden(hair['position'][triangles[still]], solid)
 print('hair', len(triangles), 'fixed', still.sum(), 'removed', remove.sum())
 used, again = np.unique(triangles[~remove], return_inverse=True)
 hair['indices'] = again.ravel().astype(np.uint32)
-for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand'):
+for k in ('position', 'normal', 'uv', 'joints', 'weights', 'strand', 'fan'):
     hair[k] = hair[k][used]
 below_ear = np.flatnonzero(np.isin(used, below_ear))
 
@@ -741,6 +742,11 @@ for side in (1, -1):
             k = begin + a * (RING + 1) + b
             quad = [k, k + RING + 1, k + RING + 2, k, k + RING + 2, k + 1]
             faces += quad if side > 0 else quad[::-1]
+# 左右の筒が合わさる後ろ中央のすき間を、内側からふさぐ
+begin = sum(map(len, grid))
+grid.append(np.array([[x, y, z] for y, z in ((0.556, 0.112), (0.61, 0.145)) for x in (-0.007, 0.007)]))
+sheet.append(np.array([[0.4, (y - HEM) / (WAIST - HEM)] for y in (0.556, 0.61) for _ in range(2)]))
+faces += [begin + k for k in (0, 1, 3, 0, 3, 2)]
 p = np.concatenate(grid)
 faces = np.array(faces, np.uint32)
 corner = p[faces].reshape(-1, 3, 3)
@@ -988,6 +994,8 @@ else:
 # 頭頂の房の端に残る暗い縁も同じ色にする
 pixel = np.clip(p['uv'] * N, 0, N - 1).astype(int)
 p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < np.median(bright) - 6)] = plain
+# 横の跳ねは、重なる房と色がずれないように、頭の髪と同じ一色にする
+p['uv'][p['fan']] = plain
 
 inside = np.zeros((N, N, 4)) + 255
 blend(inside, (238, 242, 253), np.ones((N, N)))
@@ -1293,15 +1301,18 @@ if not SHELL:
         lambda q: (np.hypot(q[:, 0] / 0.064, np.minimum(q[:, 1] - 0.975, 0) / 0.075) - 1) * 0.064,
         lambda q: 0.104 - abs(q[:, 0]),
     ))
-# 体の股の部分は面が重なっていて穴が開くため、股の閉じたズボンの形を体に寄せて使う
+# 体の股の部分は面が重なっていて穴が開くため、股の閉じた半ズボンの形を使う。半ズボンの下にも着けたままにするため、その内側に収める
 loose = next(p for p in parts if p['name'] == 'shorts')
 fitted = {k: loose[k] for k in ('normal', 'uv', 'joints', 'weights', 'indices')}
-fitted['position'] = (loose['position'] + loose['normal'] * 0.001).astype('<f4')
+fitted['position'] = (loose['position'] - loose['normal'] * 0.004).astype('<f4')
 # 腰の肌は常に下着かズボンの内側にあるため、突き抜けないように奥へ下げる
 for body in (hips, by_name['tights']):
     y = body['position'][:, 1].copy()
     inside = ease(y, 0.515, 0.545) * (1 - ease(y, 0.655, 0.685))
-    body['position'] = (body['position'] - body['normal'] * (0.016 * inside)[:, None]).astype('<f4')
+    body['position'] = (body['position'] - body['normal'] * (0.021 * inside)[:, None]).astype('<f4')
+    # お尻の中央の溝は、半ズボンの縫い目から出ないようにさらに下げる
+    limit = 0.075 + abs(body['position'][:, 0]) * 2.2 + 0.2 * (1 - ease(y, 0.49, 0.525) * (1 - ease(y, 0.62, 0.68)))
+    body['position'][:, 2] = np.minimum(body['position'][:, 2], limit)
     crotch = (abs(body['position'][:, 0]) < 0.03) & (y > 0.525) & (y < 0.585)
     body['position'][crotch, 1] = np.maximum(body['position'][crotch, 1], 0.578)
 garment('briefs', [fitted], (lambda q: q[:, 1] - 0.515, lambda q: 0.685 - q[:, 1]))
@@ -1453,9 +1464,9 @@ for name, delta in shirt['morphs'].items():
     moved = base + delta
     moved[:, 1] = np.maximum(moved[:, 1], 0.682)
     shirt['morphs'][name] = (moved - shirt['position']).astype(delta.dtype)
-make_wardrobe(parts, by_name, images, paint, bake, SHELL, index, divide)
+make_wardrobe(parts, by_name, images, paint, bake, index)
 WARDROBE = {
-    'Kimono': ['kimonoOuter', 'kimonoInner'],
+    'Kimono': ['kimonoOuter', 'kimonoInner', 'kimonoObi'],
     'Maid Blouse': ['maidOuter', 'maidInner'],
     'Hakama Skirt': ['hakamaSkirt'],
     'Hakama Pants': ['hakamaPants'],
@@ -1476,7 +1487,7 @@ a = (cold * 0.77)[np.minimum((face_uv[:, 1] * 256).astype(int), 255), np.minimum
 inset = (0.004 + (1 - a) * 0.006)[:, None]
 parts.append({**head, 'name': 'pale', 'position': (head_pos - head['normal'] * inset).astype('<f4'),
               'uv': face_uv.copy(), 'indices': head_tri[front].ravel(),
-              'morphs': {'pale': (head['normal'] * (inset + 0.002)).astype('<f4')}})
+              'morphs': {**head['morphs'], 'pale': (head['normal'] * (inset + 0.002)).astype('<f4')}})
 images['pale'] = np.empty((256, 256, 4), np.float32)
 images['pale'][..., :3] = (87, 119, 178)
 images['pale'][..., 3] = np.where(cold > 0.03, cold * 196, 0)
@@ -1618,12 +1629,25 @@ def place(sheet, image, center, w, h, left):
 sheet = Image.new('RGBA', (1024, 256), (244, 104, 122, 0))
 for center in cheek_at:
     place(sheet, lighten(cheek_texture(center, half_w, half_h, 256, 168), CHEEK_STEPS), center, half_w, half_h, 0)
+# 目の穴の縁では、肌の裏に沈めた層が穴から見えるため、縁に近い所ほど薄くして消す
+weld = np.unique(head_pos.round(5), axis=0, return_inverse=True)[1].ravel()[head_tri]
+edges = np.sort(np.concatenate([weld[:, [0, 1]], weld[:, [1, 2]], weld[:, [2, 0]]]), axis=1)
+open_edges, times = np.unique(edges, axis=0, return_counts=True)
+spots = np.unique(head_pos.round(5), axis=0)
+rim = spots[open_edges[times == 1]]
+rim = (rim[:, None, 0] + np.linspace(0, 1, 6)[None, :, None] * (rim[:, None, 1] - rim[:, None, 0])).reshape(-1, 3)
+rim = rim[(rim[:, 2] < 0.02) & (rim[:, 1] > 1.0) & (abs(rim[:, 0]) > 0.02)][:, :2]
+dots = np.stack(np.meshgrid((np.arange(512) + 0.5) / 512, 1 - (np.arange(256) + 0.5) / 256), -1) * SPAN + LOW
+away = np.array([np.sqrt(((row[:, None] - rim[None]) ** 2).sum(2).min(1)) for row in dots])
+faded = np.asarray(sheet).copy()
+faded[:, :512, 3] = (faded[:, :512, 3] * ease(away, 0.006, 0.017)).astype(np.uint8)
+sheet = Image.fromarray(faded, 'RGBA')
 # 鼻の上は、重みが半分を超えてから現れる
 nose_at = np.array([0.0, (cheek_at[0][1] + cheek_at[1][1]) / 2 + 0.014])
 place(sheet, lighten(blush_texture(256, 64, (-0.16, 0.16), 0.55), len(NOSE_AT)), nose_at, 0.042, 0.011, 512)
 
 normal = head['normal'] / np.linalg.norm(head['normal'], axis=1, keepdims=True)
-layer_points, layer_moves, layer_uvs, layer_faces = [], [], [], []
+layer_points, layer_moves, layer_uvs, layer_faces, layer_from = [], [], [], [], []
 layers = [((i + 0.3) / CHEEK_STEPS, 0.0) for i in range(CHEEK_STEPS)] + [(at, 0.5) for at in NOSE_AT]
 for n, (at, left) in enumerate(layers):
     inside = np.zeros(len(tri), bool)
@@ -1634,18 +1658,20 @@ for n, (at, left) in enumerate(layers):
     out = 0.0007 + n * 0.0001
     sunk = out * at / (1 - at)
     layer_faces.append(again.reshape(-1, 3) + sum(len(q) for q in layer_points))
+    layer_from.append(used)
     layer_points.append(head_pos[used] - normal[used] * sunk)
     layer_moves.append(normal[used] * (sunk + out))
     uv = np.clip((head_pos[used, :2] - LOW) / SPAN, 0, 1)
     layer_uvs.append(np.stack([left + uv[:, 0] / 2, uv[:, 1]], 1))
 layer_points, layer_moves, layer_uvs, layer_faces = (np.concatenate(v) for v in (layer_points, layer_moves, layer_uvs, layer_faces))
-count = len(layer_points)
+count, layer_from = len(layer_points), np.concatenate(layer_from)
 parts.append({**head, 'name': 'blush', 'position': layer_points.astype('<f4'),
               'normal': np.tile([0, 0, -1], (count, 1)).astype(head['normal'].dtype),
               'uv': layer_uvs.astype(head['uv'].dtype), 'indices': layer_faces.ravel().astype(head['indices'].dtype),
               'joints': np.tile([index['Head'], 0, 0, 0], (count, 1)).astype(head['joints'].dtype),
               'weights': np.tile([1, 0, 0, 0], (count, 1)).astype(head['weights'].dtype),
-              'morphs': {'blush': layer_moves.astype('<f4')}})
+              # 目の形や表情で頭の面が動いても、肌の裏に隠れたままになるように、頭と同じモーフで動かす
+              'morphs': {**{k: m[layer_from] for k, m in head['morphs'].items()}, 'blush': layer_moves.astype('<f4')}})
 # 画像の先頭の行は、面の下端に対応する
 images['blush'] = np.asarray(sheet.transpose(Image.FLIP_TOP_BOTTOM)).astype(np.float32)
 
@@ -1678,7 +1704,6 @@ hair_near = by_name['hair']['position']
 hair_near = hair_near[np.linalg.norm(hair_near[:, :2] - [0.118, 1.082], axis=1) < 0.035]
 drop_z = hair_near[:, 2].min() - 0.008
 decal('sweat', [((0.118, 1.082), 0.017, 0.029, 0.0, 1.0, 0.0, lambda xy: np.full(len(xy), drop_z), 0)], sweat_texture(96, 160))
-images['sweat'][:, 32:, :3] = (176, 230, 252)
 
 # 表情のカスタマイズで個別に調節する部分
 EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff']
@@ -1726,7 +1751,11 @@ if dropped:
     parts = [p for p in parts if p['name'] not in dropped]
 assert not set(MESHES) & set(names), 'メッシュと骨の名前が重なっている'
 MORPHS = {'Face': [*EXPRESSIONS, *EXPRESSION_PARTS, *(f'eyes_{k}' for k in EYES)], 'Lens': [f'eyes_{k}' for k in EYES], 'Jacket': ['length'], 'Shirt': ['length']}
-MORPHS.update({label: [effect] for effect, label in FACE_EFFECTS.items()})
+# 頭に沿う面は、先頭を自身のモーフとし、その後に頭の面を動かすモーフを続ける
+MORPHS.update({
+    label: [effect, *(k for k in MORPHS['Face'] if abs(next(p for p in parts if p['name'] == effect)['morphs'].get(k, np.zeros(1))).max() > 1e-5)]
+    for effect, label in FACE_EFFECTS.items()
+})
 SMALL = {'skin': 512, 'torso': 512, 'arms': 512, 'shirt': 512, 'tie': 512, 'boots': 512, 'ears': 64, 'head': 512}
 SMALL.update({p: 512 for members in WARDROBE.values() for p in members})
 # 塗り替えたテクスチャの書き出しと、編集した画像への差し替え
@@ -1995,9 +2024,9 @@ customize = {
         {
             'id': 'top', 'value': 'standardTop',
             'options': [
-                {'id': 'standardTop', 'nodes': ['Jacket']},
+                {'id': 'standardTop', 'nodes': ['Jacket'], 'covers': ['Arms']},
                 {'id': 'kimono', 'nodes': ['Kimono'], 'covers': ['Shirt', 'Necktie', 'Bra', 'Torso']},
-                {'id': 'maidBlouse', 'nodes': ['Maid Blouse'], 'covers': ['Shirt', 'Necktie', 'Bra', 'Torso']},
+                {'id': 'maidBlouse', 'nodes': ['Maid Blouse'], 'covers': ['Shirt', 'Necktie', 'Bra', 'Torso', 'Arms']},
             ],
         },
         {
@@ -2005,9 +2034,9 @@ customize = {
             'value': 'shorts' if SHELL else 'skirt',
             'options': [
                 {'id': 'skirt', 'nodes': ['Skirt'], 'morphs': {'length': own(False)}},
-                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Pelvis', 'Briefs'], 'morphs': {'length': own(True)}},
-                {'id': 'hakamaSkirt', 'nodes': ['Hakama Skirt'], 'covers': ['Pelvis', 'Briefs'], 'morphs': {'length': own(False)}},
-                {'id': 'hakamaPants', 'nodes': ['Hakama Pants'], 'covers': ['Pelvis', 'Briefs', 'Legs'], 'morphs': {'length': own(False)}},
+                {'id': 'shorts', 'nodes': ['Shorts'], 'morphs': {'length': own(True)}},
+                {'id': 'hakamaSkirt', 'nodes': ['Hakama Skirt'], 'morphs': {'length': own(False)}},
+                {'id': 'hakamaPants', 'nodes': ['Hakama Pants'], 'morphs': {'length': own(False)}},
                 {'id': 'maidSkirt', 'nodes': ['Maid Skirt'], 'morphs': {'length': own(False)}},
             ],
         },
@@ -2017,7 +2046,7 @@ customize = {
             'options': [{'id': k, 'morphs': {f'eyes_{m}': int(m == k) for m in EYES}} for k in ('round', *EYES)],
         },
     ],
-    # 上着・靴・半ズボンを着けている間は、突き抜けないように下の腕・足先・腰（covers）を隠す
+    # covers は、上に着けた物で完全に隠れて見えない部分だけに使う。裾や袖口から見える体と下着は隠さない
     'toggles': [
         {'id': i, 'nodes': nodes, **({'covers': covers} if covers else {})}
         for i, nodes, covers in (
@@ -2028,7 +2057,7 @@ customize = {
             ('face', ['Face', 'Lens', *FACE_EFFECTS.values()], None),
             ('lens', ['Lens'], None),
             ('tie', ['Necktie'], None),
-            ('jacket', ['Jacket', 'Kimono', 'Maid Blouse'], ['Arms']),
+            ('jacket', ['Jacket', 'Kimono', 'Maid Blouse'], None),
             ('shirt', ['Shirt'], None if SHELL else ['Bra']),
             ('bottom', ['Skirt', 'Shorts', 'Hakama Skirt', 'Hakama Pants', 'Maid Skirt'], None),
             ('skin', ['Skin', 'Torso', 'Pelvis', 'Arms', 'Briefs', *([] if SHELL else ['Bra'])], None),
@@ -2130,8 +2159,8 @@ vrm = {
     },
     'blendShapeMaster': {
         'blendShapeGroups': [
-            {'name': e, 'presetName': e if e in EXPRESSIONS else 'unknown', 'binds': [{'mesh': 0, 'index': i, 'weight': 100}], 'materialValues': [], 'isBinary': False}
-            for i, e in enumerate([*EXPRESSIONS, *EXPRESSION_PARTS])
+            {'name': e, 'presetName': e if e in EXPRESSIONS else 'unknown', 'binds': [{'mesh': list(MESHES).index(label), 'index': MORPHS[label].index(e), 'weight': 100} for label in ('Face', *FACE_EFFECTS.values()) if e in MORPHS[label]], 'materialValues': [], 'isBinary': False}
+            for e in [*EXPRESSIONS, *EXPRESSION_PARTS]
         ] + [
             {'name': effect, 'presetName': 'unknown', 'binds': [{'mesh': list(MESHES).index(label), 'index': 0, 'weight': 100}],
              'materialValues': [], 'isBinary': False}
