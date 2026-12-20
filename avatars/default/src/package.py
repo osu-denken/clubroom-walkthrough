@@ -1473,8 +1473,10 @@ WARDROBE = {
     'Maid Skirt': ['maidSkirt'],
 }
 
-# 顔に沿う彩色面。重みが0のときは肌の裏にあり、中央の濃い部分から表に出る。
+# 顔に沿う彩色面。照れと青ざめは普段は透明にし、表情の強さに応じて不透明にする（VRMの materialValues）。
+# 肌の裏へ沈めて隠すと、目の穴から見えてしまう
 FACE_EFFECTS = {'blush': 'Face Blush', 'pale': 'Face Pale', 'sweat': 'Face Sweat'}
+FADES = {'blush', 'pale'}
 head = by_name['head']
 head_pos = head['position']
 head_tri = head['indices'].reshape(-1, 3)
@@ -1483,11 +1485,9 @@ face_uv = np.clip((head_pos[:, :2] - [-0.15, 0.965]) / [0.30, 0.245], 0, 1).asty
 u, v = (np.mgrid[0:256, 0:256] + 0.5) / 256
 x, y = v * 0.30 - 0.15, u * 0.245 + 0.965
 cold = step(y, 1.062, 1.142) * (1 - step(abs(x), 0.096, 0.145))
-a = (cold * 0.77)[np.minimum((face_uv[:, 1] * 256).astype(int), 255), np.minimum((face_uv[:, 0] * 256).astype(int), 255)]
-inset = (0.004 + (1 - a) * 0.006)[:, None]
-parts.append({**head, 'name': 'pale', 'position': (head_pos - head['normal'] * inset).astype('<f4'),
+parts.append({**head, 'name': 'pale', 'position': (head_pos + head['normal'] * 0.001).astype('<f4'),
               'uv': face_uv.copy(), 'indices': head_tri[front].ravel(),
-              'morphs': {**head['morphs'], 'pale': (head['normal'] * (inset + 0.002)).astype('<f4')}})
+              'morphs': {**head['morphs'], 'pale': (head['normal'] * 0.001).astype('<f4')}})
 images['pale'] = np.empty((256, 256, 4), np.float32)
 images['pale'][..., :3] = (87, 119, 178)
 images['pale'][..., 3] = np.where(cold > 0.03, cold * 196, 0)
@@ -1606,11 +1606,10 @@ def cheek_texture(center, half_w, half_h, width, height):
     return Image.fromarray(np.dstack([color, alpha * 255]).astype(np.uint8), 'RGBA')
 
 
-# 左右の頬は、元の頬と同じ形の色を、頭の面に沿った薄い層で重ねる。重みが上がるほど層が順に現れ、色が濃くなる。
-# 形の変化（モーフ）だけで表すため、ほかの参加者の画面にも反映される
+# 左右の頬は、元の頬と同じ形の色を、頭の面に沿った薄い層で重ねる。鼻の上は、強さが半分を超えてから肌の表に出る
 LOW, SPAN = np.array([-0.14, 0.96]), np.array([0.28, 0.13])
 half_w, half_h = 0.038, 0.025
-CHEEK_STEPS, NOSE_AT = 5, (0.55, 0.72, 0.88)
+NOSE_AT = (0.5, 0.65, 0.8)
 
 
 def lighten(image, layers):
@@ -1628,8 +1627,8 @@ def place(sheet, image, center, w, h, left):
 
 sheet = Image.new('RGBA', (1024, 256), (244, 104, 122, 0))
 for center in cheek_at:
-    place(sheet, lighten(cheek_texture(center, half_w, half_h, 256, 168), CHEEK_STEPS), center, half_w, half_h, 0)
-# 目の穴の縁では、肌の裏に沈めた層が穴から見えるため、縁に近い所ほど薄くして消す
+    place(sheet, cheek_texture(center, half_w, half_h, 256, 168), center, half_w, half_h, 0)
+# 目の穴の縁で色が途切れて見えないよう、縁に近い所をぼかす
 weld = np.unique(head_pos.round(5), axis=0, return_inverse=True)[1].ravel()[head_tri]
 edges = np.sort(np.concatenate([weld[:, [0, 1]], weld[:, [1, 2]], weld[:, [2, 0]]]), axis=1)
 open_edges, times = np.unique(edges, axis=0, return_counts=True)
@@ -1640,7 +1639,7 @@ rim = rim[(rim[:, 2] < 0.02) & (rim[:, 1] > 1.0) & (abs(rim[:, 0]) > 0.02)][:, :
 dots = np.stack(np.meshgrid((np.arange(512) + 0.5) / 512, 1 - (np.arange(256) + 0.5) / 256), -1) * SPAN + LOW
 away = np.array([np.sqrt(((row[:, None] - rim[None]) ** 2).sum(2).min(1)) for row in dots])
 faded = np.asarray(sheet).copy()
-faded[:, :512, 3] = (faded[:, :512, 3] * ease(away, 0.006, 0.017)).astype(np.uint8)
+faded[:, :512, 3] = (faded[:, :512, 3] * ease(away, 0.001, 0.009)).astype(np.uint8)
 sheet = Image.fromarray(faded, 'RGBA')
 # 鼻の上は、重みが半分を超えてから現れる
 nose_at = np.array([0.0, (cheek_at[0][1] + cheek_at[1][1]) / 2 + 0.014])
@@ -1648,7 +1647,7 @@ place(sheet, lighten(blush_texture(256, 64, (-0.16, 0.16), 0.55), len(NOSE_AT)),
 
 normal = head['normal'] / np.linalg.norm(head['normal'], axis=1, keepdims=True)
 layer_points, layer_moves, layer_uvs, layer_faces, layer_from = [], [], [], [], []
-layers = [((i + 0.3) / CHEEK_STEPS, 0.0) for i in range(CHEEK_STEPS)] + [(at, 0.5) for at in NOSE_AT]
+layers = [(0.0, 0.0)] + [(at, 0.5) for at in NOSE_AT]
 for n, (at, left) in enumerate(layers):
     inside = np.zeros(len(tri), bool)
     for center, w, h in ([(c, half_w, half_h) for c in cheek_at] if left == 0 else [(nose_at, 0.042, 0.011)]):
@@ -1659,8 +1658,8 @@ for n, (at, left) in enumerate(layers):
     sunk = out * at / (1 - at)
     layer_faces.append(again.reshape(-1, 3) + sum(len(q) for q in layer_points))
     layer_from.append(used)
-    layer_points.append(head_pos[used] - normal[used] * sunk)
-    layer_moves.append(normal[used] * (sunk + out))
+    layer_points.append(head_pos[used] + normal[used] * (-sunk if at else out))
+    layer_moves.append(normal[used] * ((sunk + out) if at else 0))
     uv = np.clip((head_pos[used, :2] - LOW) / SPAN, 0, 1)
     layer_uvs.append(np.stack([left + uv[:, 0] / 2, uv[:, 1]], 1))
 layer_points, layer_moves, layer_uvs, layer_faces = (np.concatenate(v) for v in (layer_points, layer_moves, layer_uvs, layer_faces))
@@ -1923,7 +1922,7 @@ for n in GROUPS:
     materials.append(
         {
             'name': n,
-            'pbrMetallicRoughness': {'baseColorTexture': texture, 'metallicFactor': 0, 'roughnessFactor': 1},
+            'pbrMetallicRoughness': {'baseColorTexture': texture, **({'baseColorFactor': [1, 1, 1, 0]} if n in FADES else {}), 'metallicFactor': 0, 'roughnessFactor': 1},
             'alphaMode': 'MASK' if n in CUTOUT else 'BLEND' if n in BLEND else 'OPAQUE',
             'doubleSided': n in DOUBLE,
             'extensions': {'KHR_materials_unlit': {}},
@@ -1962,7 +1961,7 @@ for n in GROUPS:
                 '_AlphaToMask': 1 if n in CUTOUT else 0,
             },
             'vectorProperties': {
-                '_Color': [1, 1, 1, 1],
+                '_Color': [1, 1, 1, 0 if n in FADES else 1],
                 # 部屋は全体を照らす光が強く、影の色は3割ほどしか効かないため、濃いめにする（髪は、房の境目の影が目立つため薄くする）
                 '_ShadeColor': [0.9, 0.65, 0.64, 1] if warm else [1, 1, 1, 1] if n in PLAIN else [0.72, 0.77, 0.92, 1] if n == 'hair' else [0.54, 0.6, 0.8, 1],
                 '_OutlineColor': [0.62, 0.42, 0.44, 1] if warm else [0.26, 0.3, 0.5, 1],
@@ -2163,7 +2162,8 @@ vrm = {
             for e in [*EXPRESSIONS, *EXPRESSION_PARTS]
         ] + [
             {'name': effect, 'presetName': 'unknown', 'binds': [{'mesh': list(MESHES).index(label), 'index': 0, 'weight': 100}],
-             'materialValues': [], 'isBinary': False}
+             'materialValues': [{'materialName': effect, 'propertyName': '_Color', 'targetValue': [1, 1, 1, 1]}] if effect in FADES else [],
+             'isBinary': False}
             for effect, label in FACE_EFFECTS.items()
         ]
     },
