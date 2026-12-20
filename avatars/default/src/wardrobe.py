@@ -422,80 +422,128 @@ SASH = ('obi', (92, 26, 40), (164, 62, 70))
 KIMONO = [FABRIC, TRIM, SASH]
 
 
+class Shell:
+    """首から帯まで続く、着物の胴の面。a は正面を0とする向き、v は裾（0）から首（1）まで。"""
+
+    LEVELS = [0.71, 0.76, 0.8, 0.84, 0.88, 0.92, 0.94]
+    FRONT = [-0.02, -0.023, -0.022, -0.015, -0.003, 0.016, 0.026]
+    BACK = [0.137, 0.14, 0.15, 0.157, 0.16, 0.156, 0.15]
+
+    def __init__(self):
+        v, a = np.meshgrid(np.linspace(0, 1, 241), np.linspace(-PI / 2, PI / 2, 301), indexing='ij')
+        grid = self.at(a, v)
+        self.normals = self.normal(grid).reshape(-1, 3)
+        self.points = grid.reshape(-1, 3)
+
+    def at(self, a, v):
+        a, v = np.broadcast_arrays(np.asarray(a, float), np.asarray(v, float))
+        sin, cos = np.sin(a), np.cos(a)
+        top = 0.884 + 0.054 * abs(sin) ** 2.5
+        split = 0.72  # ここから上は、肩の縁から首へ丸く寄せる
+        y = 0.712 + (top - 0.712) * np.clip(v / split, 0, 1)
+        share = (1 - np.sign(cos) * abs(cos) ** 0.6) / 2
+        z = np.interp(y, self.LEVELS, self.FRONT) * (1 - share) + np.interp(y, self.LEVELS, self.BACK) * share
+        edge = np.stack([0.108 * np.sign(sin) * abs(sin) ** 0.7, y, z], -1)
+        neck = np.stack([0.046 * sin, 0.94 - 0.004 * (1 + cos), 0.088 - 0.052 * cos], -1)
+        out = np.stack([sin, 0.3 + 0 * sin, -cos], -1)
+        r = np.clip((v - split) / (1 - split), 0, 1)[..., None]
+        rise = np.stack([0 * a, 0.012 + 0.012 * abs(cos), 0 * a], -1)
+        return edge * (1 - r) ** 3 + (edge + rise) * 3 * r * (1 - r) ** 2 + (neck + out * 0.022) * 3 * r**2 * (1 - r) + neck * r**3
+
+    def along(self, a, s):
+        """向き a ごとに、首の縁から s だけ離れた点と面の向き。s が正なら首に沿って立ち上がり、負なら肩へ下りる。"""
+        points, normals = np.empty((len(a), 3)), np.empty((len(a), 3))
+        v = np.linspace(0.3, 1, 200)
+        for i in range(len(a)):
+            line = self.at(a[i], v)
+            far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+            out = np.array([np.sin(a[i]), 0, -np.cos(a[i])])
+            line = np.concatenate([line, [line[-1] + (np.array([0, 1, 0]) - out * 0.12) * 0.04]])
+            far = np.append(far - far[-1], 0.04)
+            # 首の縁の角を丸めるため、前後の点をならす
+            near = s[i] + np.linspace(-0.016, 0.016, 17)
+            curve = np.stack([np.interp(near, far, line[:, k]) for k in range(3)], 1)
+            points[i] = curve.mean(0)
+            way = unit(curve[-1] - curve[0])
+            normals[i] = unit(out - way * (out @ way) + np.array([0, 1e-3, 0]))
+        return points, normals
+
+    @staticmethod
+    def normal(grid):
+        n = unit(np.cross(np.gradient(grid, axis=0), np.gradient(grid, axis=1)))
+        return n * np.where((n * (grid - [0, 0.85, 0.07])).sum(-1, keepdims=True) < 0, -1, 1)
+
+    def front(self, x, y):
+        """正面から見た位置 (x, y) の、面の z と向き。"""
+        z, normal = np.empty(x.shape), np.empty((*x.shape, 3))
+        for i in np.ndindex(x.shape):
+            j = ((self.points[:, 0] - x[i]) ** 2 + (self.points[:, 1] - y[i]) ** 2).argmin()
+            point, n = self.points[j], self.normals[j]
+            slope = (n[0] * (x[i] - point[0]) + n[1] * (y[i] - point[1])) / min(n[2], -0.2)
+            z[i], normal[i] = point[2] - np.clip(slope, -0.004, 0.004), n
+        return z, normal
+
+
 def kimono(w):
     shirt, arms = w.by_name['shirt'], w.by_name['arms']
-
-    def shape(p, n):
-        p = p + n * 0.004
-        p[:, 1] = np.maximum(p[:, 1], 0.718)  # 裾は帯の中へ入れる
-        return p
+    shell = w.shell = Shell()
 
     # 襟の通る位置（高さごとの左右の位置）。胸元で交わり、帯の中へ入る
     def lapel(y):
         return np.interp(y, [0.762, 0.866, 0.935], [-0.05, 0, 0.046])
 
-    def design(x, y, z):
-        pull = np.cos(x * 230) * (1 - ease(y, 0.775, 0.83))
-        inside = (z < 0.085) & (abs(x) < lapel(y)) | (y > 0.922) & (abs(x) < 0.07)
-        return [(*FABRIC, None, 0.85 + 0.25 * pull), (*TRIM, inside, 1.0)]
+    a, v = np.linspace(-PI, PI, 145), np.concatenate([np.linspace(0, 0.66, 14), np.linspace(0.69, 1, 14)])[:, None]
+    torso = shell.at(a, v)
+    pull = np.cos(torso[..., 0] * 230) * (1 - ease(torso[..., 1], 0.775, 0.83))
+    pieces = [cloth(torso, 0, 0.82 + 0.25 * pull, shirt, closed=True, outward=torso - [0, 0.85, 0.07])]
 
-    inner = w.recolor('kimonoInner', 'shirt', shape, design)
-    # シャツの折り襟と肩は取り除き、着物の襟と肩の布に置き換える
-    triangles = inner['indices'].reshape(-1, 3)
-    corner = shirt['position'][triangles]
-    folded = (corner[..., 1] > 0.912).any(1)
-    inner['indices'] = triangles[~folded].ravel()
-    body = Body(inner)
+    # 襟の合わせからのぞく下着の襟元。胴の面に沿わせる
+    v = np.linspace(0.6, 1, 60)
+    turn = np.linspace(0, 1.5, 400)
+    seen = shell.at(turn, v[:, None])
+    wide = np.array([turn[np.flatnonzero(row[:, 0] <= lapel(row[:, 1]) + 0.004)].max(initial=0) for row in seen])
+    v, wide = v[wide > 0][::3], wide[wide > 0][::3]
+    panel = shell.at(wide[:, None] * np.linspace(-1, 1, 17), v[:, None])
+    pieces.append(cloth(panel + shell.normal(panel) * 0.0015, 1, 0.95, shirt, outward=np.array([0, 0.3, -1])))
 
-    # 襟。左の身頃が上に重なる右前に合わせる。x が負の側（アバターの左）の襟を手前に置く
+    # 襟。左の身頃が上に重なる右前に合わせる。x が負の側（アバターの左）の襟を手前に置く。
+    # 首では縁から立ち上げ、胸では身頃に沿わせて、間をなめらかにつなぐ。x が正の側で作り、反対側は左右を返す
     def collar(side, lift):
-        # 下に重なる襟は、上の襟に隠れる位置で止める
-        front_y = np.linspace(0.915, 0.762 if side < 0 else 0.866, 20)
-        front_x = side * lapel(front_y)
-        front = np.stack([front_x, front_y, body.depth(front_x, front_y, reach=0.016)], 1)
-        turn = np.linspace(PI, 0.35 * PI, 12)  # 首の後ろから横へ
-        neck = np.stack([side * 0.05 * np.sin(turn), 0.94 - 0.004 * (1 + np.cos(turn)), 0.088 - 0.056 * np.cos(turn)], 1)
-        path = np.concatenate([neck, front])
+        down = np.linspace(0.925, 0.762 if side < 0 else 0.84, 60)
+        turn = np.linspace(PI + 0.1, 0.4 * PI, 40)  # 後ろの中央で左右を少し重ねる
+        neck = shell.along(turn, 0 * turn)[0]
+        chest = np.stack([lapel(down), down, shell.front(lapel(down), down)[0]], 1)
+        path = np.concatenate([neck, chest])
         length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
-        at = np.linspace(0, length[-1], 70)
+        at = np.linspace(0, length[-1], 80)
         path = np.stack([np.interp(at, length, path[:, k]) for k in range(3)], 1)
         path = np.stack([np.convolve(np.pad(path[:, k], 5, 'reflect', reflect_type='odd'), np.ones(11) / 11, 'valid') for k in range(3)], 1)
-        turned = ease(at, length[6], length[16])[:, None]
-        normal = unit(unit((path - [0, 0, 0.088]) * [1, 0, 1]) * (1 - turned) + np.array([0, 0.15, -1]) * turned + [0, 0.35, 0])
-        across = unit(np.cross(unit(np.gradient(path, axis=0)), normal))  # 首から離れる向きにそろえる
-        if across[35, 0] * side < 0:
-            across = -across
+        a = np.arctan2(path[:, 0] / 0.046, (0.088 - path[:, 2]) / 0.052)
+        a = np.where(a < -1, a + 2 * PI, a)
+        lie = ease(at, length[30], length[52])[:, None]
+        way = unit(np.gradient(path[:, :2], axis=0))
+        beside = np.stack([-way[:, 1], way[:, 0]], 1)  # 胸で、首から離れる向き
 
         def strip(low, high, out):
-            k = np.linspace(0, 1, 5)
-            return np.stack([path + across * (low + (high - low) * v) + normal * (out + lift * turned + 0.002 * np.sin(PI * v)) for v in k])
+            rows = []
+            for k in np.linspace(0, 1, 5):
+                far = low + (high - low) * k
+                off = out + lift * lie + 0.0015 * np.sin(PI * k)
+                point, normal = shell.along(a, np.full(len(a), 0.002 - far))
+                x, y = (path[:, :2] + beside * far).T
+                if side > 0:
+                    x = np.maximum(x, -lapel(y))  # 下に重なる襟は、上の襟の中心で止めて端を隠す
+                z, n = shell.front(x, y)
+                laid = np.stack([x, y, z + off[:, 0] / np.minimum(n[:, 2], -0.5)], 1)
+                rows.append((point + normal * off) * (1 - lie) + laid * lie)
+            return np.stack(rows) * [side, 1, 1]
 
         edge = np.array([0.35, 0.95, 1, 0.95, 0.35])[:, None]
-        return [cloth(strip(-0.014, -0.002, 0.006), 2, edge, shirt, outward=normal),
-                cloth(strip(-0.008, 0.015, 0.0085), 1, edge, shirt, outward=normal)]
+        away = np.stack([path[:, 0] * (1 - lie[:, 0]), 0.02 + 0 * at, (path[:, 2] - 0.088)], 1) * [side, 1, 1]
+        return [cloth(strip(-0.014, -0.002, 0.002), 2, edge, shirt, outward=away),
+                cloth(strip(-0.008, 0.015, 0.0035), 1, edge, shirt, outward=away)]
 
-    pieces = collar(1, 0) + collar(-1, 0.005)
-
-    # 首の周りから肩までを覆う布。正面は襟の合わせを空ける
-    a = np.linspace(0.3, 2 * PI - 0.3, 81)
-    sin, cos = np.sin(a), np.cos(a)
-    x = 0.108 * np.sign(sin) * abs(sin) ** 0.7
-    front, back = body.depth(x, 0.884) - 0.002, -body.mirrored().depth(x, 0.884) + 0.003
-    share = (1 - np.sign(cos) * abs(cos) ** 0.6) / 2
-    outer = np.stack([x, 0.884 + 0.054 * abs(sin) ** 2.5, front * (1 - share) + back * share], 1)
-    inner = np.stack([0.046 * sin, 0.94 - 0.004 * (1 + cos), 0.088 - 0.052 * cos], 1)
-    r = np.linspace(0, 1, 9)[:, None, None]
-    yoke = inner * (1 - r) + outer * r + np.array([0, 0.008, 0]) * np.sin(PI * r)
-    ahead = yoke[..., 2] < 0.075
-    opening = np.maximum(abs(yoke[..., 0]), lapel(yoke[..., 1]) + 0.002)
-    yoke[..., 0] = np.where(ahead, np.sign(sin) * opening, yoke[..., 0])
-    pieces.append(cloth(yoke, 0, 0.82, shirt, outward=np.array([0, 1, 0])))
-    # 襟の合わせからのぞく下着の襟元
-    v, u = np.meshgrid(np.linspace(0, 1, 9), np.linspace(-1, 1, 9), indexing='ij')
-    y = 0.864 + 0.068 * v
-    low = float(body.depth(0, 0.864)) - 0.001
-    panel = np.stack([u * (lapel(y) + 0.006).clip(0.004), y, low + (0.04 - low) * v + 0.006 * u**2], -1)
-    pieces.append(cloth(panel, 1, 0.95, shirt, outward=np.array([0, 0, -1])))
+    pieces += collar(1, 0) + collar(-1, 0.003)
 
     # 袖。腕から下へ袋状に垂らし、袖口に細い縁を付ける
     middle = np.array([0.897, 0.095])
@@ -528,7 +576,8 @@ def kimono(w):
 def obi(w):
     """上衣と袴の境目を覆う帯。帯締めと、後ろの結びを付ける。"""
     skirt = w.by_name['skirt']
-    around = np.concatenate([w.by_name[n]['position'] for n in ('kimonoInner', 'hakamaSkirt', 'hakamaPants')])
+    around = np.concatenate([w.shell.at(np.linspace(-PI, PI, 145), np.linspace(0, 0.4, 14)[:, None]).reshape(-1, 3),
+                             *(w.by_name[n]['position'] for n in ('hakamaSkirt', 'hakamaPants'))])
     around = around[(around[:, 1] > 0.72) & (around[:, 1] < 0.775)]  # 袴の腰ひもと結び目は含めない
     center = (around[:, 2].min() + around[:, 2].max()) / 2
     a = np.linspace(-PI, PI, 97)

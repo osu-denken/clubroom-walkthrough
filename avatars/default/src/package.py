@@ -1466,7 +1466,7 @@ for name, delta in shirt['morphs'].items():
     shirt['morphs'][name] = (moved - shirt['position']).astype(delta.dtype)
 make_wardrobe(parts, by_name, images, paint, bake, index)
 WARDROBE = {
-    'Kimono': ['kimonoOuter', 'kimonoInner', 'kimonoObi'],
+    'Kimono': ['kimonoOuter', 'kimonoObi'],
     'Maid Blouse': ['maidOuter', 'maidInner'],
     'Hakama Skirt': ['hakamaSkirt'],
     'Hakama Pants': ['hakamaPants'],
