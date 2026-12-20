@@ -50,7 +50,7 @@ def hakama_skirt(parts, by_name, images, paint, bake):
 
 
 def surface_piece(position, source, white, joints=None, weights=None):
-    """格子に並んだ点（行, 列, 3）から面を作る。色は、画像の左半分（服の生地）か右半分（白い布）を使う。"""
+    """格子に並んだ点（行, 列, 3）から面を作る。色は、画像を3等分した服の生地（0）、白い布（1）、赤いリボン（2）を使う。"""
     rows, cols = position.shape[:2]
     across = np.gradient(position, axis=1)
     down = np.gradient(position, axis=0)
@@ -65,7 +65,7 @@ def surface_piece(position, source, white, joints=None, weights=None):
         joints, weights = source['joints'][near], source['weights'][near]
     else:
         joints, weights = np.tile(joints, (len(points), 1)), np.tile(weights, (len(points), 1))
-    return {'position': points, 'normal': normal, 'uv': np.tile([0.75 if white else 0.25, 0.5], (len(points), 1)),
+    return {'position': points, 'normal': normal, 'uv': np.tile([(int(white) + 0.5) / 3, 0.5], (len(points), 1)),
             'joints': joints, 'weights': weights, 'indices': triangles}
 
 
@@ -79,7 +79,7 @@ def join_pieces(name, template, pieces):
 
 
 def maid_dress(parts, by_name, images, paint, index, divide):
-    """長いスカートとエプロン、肩のふくらんだ長袖、肩のフリル、頭のフリルを作る。"""
+    """ミニスカートとエプロン、肩のふくらんだ長袖、肩と袖口のフリル、胸のリボン、頭のフリルを作る。"""
     skirt, shirt, arms, hair = by_name['skirt'], by_name['shirt'], by_name['arms'], by_name['hair']
     p = skirt['position']
     top, low = p[:, 1].max(), p[:, 1].min()
@@ -87,7 +87,7 @@ def maid_dress(parts, by_name, images, paint, index, divide):
     half = abs(waist[:, 0]).max()
     front, back = waist[:, 2].min(), waist[:, 2].max()
     center, depth = (front + back) / 2, (back - front) / 2
-    hem = 0.2
+    hem = 0.49
 
     def cone(y0, y1, span, grow, fold, count, white, rows=9, cols=121):
         """腰からの高さに合わせて広がる、波打つ筒の一部。grow は、元の筒より外へ出す長さ。"""
@@ -96,8 +96,8 @@ def maid_dress(parts, by_name, images, paint, index, divide):
         t = np.clip((top - y) / (top - hem), 0, 1.15)
         flare = t ** 0.75
         wave = 1 + fold * np.linspace(0.3, 1, rows)[:, None] * np.cos(a * count)
-        rx = (half + 0.135 * flare + grow) * wave
-        rz = (depth + 0.105 * flare + grow) * wave
+        rx = (half + 0.1 * flare + grow) * wave
+        rz = (depth + 0.08 * flare + grow) * wave
         position = np.stack([rx * np.sin(a), y + 0 * a, center - rz * np.cos(a)], 2)
         # 骨は、高さを元のスカートに合わせて近い頂点から写す
         query = position.reshape(-1, 3).copy()
@@ -107,7 +107,7 @@ def maid_dress(parts, by_name, images, paint, index, divide):
         piece['joints'], piece['weights'] = skirt['joints'][near], skirt['weights'][near]
         return piece
 
-    apron_hem = hem + 0.085
+    apron_hem = hem + 0.045
     skirt_pieces = [
         cone(top, hem, np.pi, 0, 0.05, 14, False, rows=15),
         cone(hem + 0.014, hem - 0.028, np.pi, -0.002, 0.075, 34, True, cols=273),
@@ -132,7 +132,7 @@ def maid_dress(parts, by_name, images, paint, index, divide):
     inflated = divide(inflated, 0.91 - span(inflated))[0]
     cuff, sleeve = divide(inflated, span(inflated) - 0.79)
     cuff['position'] = (cuff['position'] + cuff['normal'] * 0.005).astype('<f4')
-    for piece, u in ((sleeve, 0.25), (cuff, 0.75)):
+    for piece, u in ((sleeve, 1 / 6), (cuff, 1 / 2)):
         used, again = np.unique(piece['indices'], return_inverse=True)
         for key in ('position', 'normal', 'joints', 'weights'):
             piece[key] = piece[key][used]
@@ -166,6 +166,40 @@ def maid_dress(parts, by_name, images, paint, index, divide):
         edge += wave[:, None] * away * 0.007
         frills.append(surface_piece(np.stack([path, (path + edge) / 2 + away * 0.004, edge]), shirt, True))
 
+    # 袖口のフリル。カフスの端から手の甲へ広げる
+    end = reach.min() + 0.91 * (reach.max() - reach.min())
+    rim = cuff['position'][span(cuff) > 0.89]
+    ruffles = []
+    for side in (-1, 1):
+        ring = rim[rim[:, 0] * side > 0]
+        middle = (ring.max(0) + ring.min(0)) / 2
+        radius = np.hypot(ring[:, 1] - middle[1], ring[:, 2] - middle[2]).mean()
+        a = np.linspace(0, 2 * np.pi, 97)[::-side]
+        wave = np.sin(a * 12)
+        rows = [np.stack([side * (end + along) + 0 * a, middle[1] + r * np.cos(a), middle[2] + r * np.sin(a)], 1)
+                for along, r in ((-0.008, radius + 0.001), (0.006, radius + 0.01 + 0.002 * wave), (0.019, radius + 0.018 + 0.005 * wave))]
+        ruffles.append(surface_piece(np.stack(rows), arms, True))
+
+    # 胸のリボン。襟の下に、左右の輪と垂れを付ける
+    def chest(y):
+        near = s[(abs(s[:, 0]) < 0.03) & (abs(s[:, 1] - y) < 0.022)]
+        return near[:, 2].min() - 0.01
+
+    def strip(lower, upper, side):
+        """下の縁と上の縁の点列（x, y, 前への浮き）から帯を作る。"""
+        rows = [np.array([[side * x, y, chest(y) - out] for x, y, out in edge]) for edge in (lower, upper)]
+        return surface_piece(np.stack(rows)[:, ::side], shirt, 2)
+
+    knot = 0.893
+    bow = []
+    for side in (-1, 1):
+        bow.append(strip([(0.004, knot - 0.006, 0.004), (0.022, knot - 0.017, 0.008), (0.040, knot - 0.015, 0.004)],
+                         [(0.004, knot + 0.006, 0.004), (0.022, knot + 0.018, 0.008), (0.040, knot + 0.015, 0.004)], side))
+        bow.append(strip([(0.000, knot - 0.008, 0.003), (0.010, knot - 0.030, 0.004), (0.017, knot - 0.052, 0.004)],
+                         [(0.008, knot - 0.004, 0.003), (0.022, knot - 0.026, 0.004), (0.032, knot - 0.046, 0.004)], side))
+    bow.append(strip([(-0.008, knot - 0.009, 0.011), (0.008, knot - 0.009, 0.011)],
+                     [(-0.008, knot + 0.009, 0.011), (0.008, knot + 0.009, 0.011)], 1))
+
     # 頭のフリル。耳の手前の髪の上に沿わせる
     h = hair['position']
     z0 = -0.045
@@ -180,18 +214,17 @@ def maid_dress(parts, by_name, images, paint, index, divide):
     band = np.stack([base + [0, 0.002, -0.012], base + [0, 0.006, 0.006]])
     headdress = [surface_piece(np.stack([base, crest]), hair, True, *head), surface_piece(band, hair, True, *head)]
 
-    for name, template, pieces in (('maidSkirt', skirt, skirt_pieces), ('maidOuter', shirt, [sleeve, cuff, *frills, *headdress])):
+    for name, template, pieces in (('maidSkirt', skirt, skirt_pieces), ('maidOuter', shirt, [sleeve, cuff, *ruffles, *frills, *bow, *headdress])):
         part = join_pieces(name, template, pieces)
         by_name[name] = part
         parts.append(part)
-        image = np.full((64, 64, 4), 255., dtype=np.float32)
-        image[:, :32, :3] = (44, 39, 50)
-        image[:, 32:, :3] = (248, 246, 250)
+        image = np.full((64, 96, 4), 255., dtype=np.float32)
         images[name] = image
-        white = np.zeros((64, 64), bool)
-        white[:, 32:] = True
-        paint(name, 'maidDress', ~white)
-        paint(name, 'apron', white)
+        for i, (zone, color) in enumerate((('maidDress', (44, 39, 50)), ('apron', (248, 246, 250)), ('obi', (196, 40, 56)))):
+            where = np.zeros((64, 96), bool)
+            where[:, i * 32:(i + 1) * 32] = True
+            image[where, :3] = color
+            paint(name, zone, where)
 
 
 def make_wardrobe(parts, by_name, images, paint, bake, shell, index, divide):
@@ -240,9 +273,8 @@ def make_wardrobe(parts, by_name, images, paint, bake, shell, index, divide):
         lace = bib & ((abs(abs(x) - 0.03) < 0.003) | (abs(y - 0.864) < 0.004))
         collar = (abs(x) < 0.05) & (y > 0.908)
         jabot = front & (y <= 0.908) & (y > 0.868) & (abs(x) < 0.006 + (0.908 - y) * 0.3)
-        brooch = front & (np.hypot(x, y - 0.906) < 0.009)
         return [('maidDress', (44, 39, 50), None), ('apron', (248, 246, 250), bib | collar | jabot),
-                ('apron', (206, 202, 218), lace), ('obi', (142, 55, 64), brooch)]
+                ('apron', (206, 202, 218), lace)]
 
     def hakama_pants(part):
         p = part['position']

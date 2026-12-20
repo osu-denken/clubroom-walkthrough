@@ -2008,7 +2008,7 @@ customize = {
                 {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Pelvis', 'Briefs'], 'morphs': {'length': own(True)}},
                 {'id': 'hakamaSkirt', 'nodes': ['Hakama Skirt'], 'covers': ['Pelvis', 'Briefs'], 'morphs': {'length': own(False)}},
                 {'id': 'hakamaPants', 'nodes': ['Hakama Pants'], 'covers': ['Pelvis', 'Briefs', 'Legs'], 'morphs': {'length': own(False)}},
-                {'id': 'maidSkirt', 'nodes': ['Maid Skirt'], 'covers': ['Pelvis', 'Briefs'], 'morphs': {'length': own(False)}},
+                {'id': 'maidSkirt', 'nodes': ['Maid Skirt'], 'morphs': {'length': own(False)}},
             ],
         },
         {
