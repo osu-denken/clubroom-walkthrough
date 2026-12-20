@@ -511,10 +511,10 @@ try{
     };
   });
   assert.deepEqual(encounterRouteResult, {
-    encounterCount: 5,
-    entityCount: 5,
+    encounterCount: 6,
+    entityCount: 6,
     encounterPointsOnMainPath: true,
-    encounterChapters: ['003', '004', '006', '008', '009', '010'].slice(0, 5)
+    encounterChapters: ['003', '004', '006', '008', '009', '010']
   });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
