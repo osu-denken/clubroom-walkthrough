@@ -453,11 +453,28 @@ function addRoomLighting(group, centerX, centerZ, dark = false, kind = 'office')
     control: 0x9dc8df,
     storage: 0xffd7a8
   };
+  const intensities = {
+    waiting: 1.65,
+    reception: 1.9,
+    office: 1.55,
+    lecture: 1.8,
+    library: 1.35,
+    archive: 1.05,
+    laboratory: 1.7,
+    server: 1.25,
+    equipment: 1.45,
+    power: 1.1,
+    clubroom: 2.05,
+    corridor: 1.5,
+    control: 1.3,
+    storage: 0.95
+  };
   const color = dark ? 0xff6666 : (colors[kind] || 0xffdfb2);
   const fixtureMaterial = new THREE.MeshBasicMaterial({ color });
   box(group, [0.9, 0.035, 0.16], [centerX, 3.62, centerZ], fixtureMaterial, 'ceiling-light');
-  const light = new THREE.PointLight(color, dark ? 0.65 : 2.0, 11.5, 2);
+  const light = new THREE.PointLight(color, dark ? 0.65 : (intensities[kind] || 1.5), 11.5, 2);
   light.position.set(centerX, 3.4, centerZ);
+  light.userData.roomKind = kind;
   group.add(light);
   return light;
 }
