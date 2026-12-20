@@ -204,6 +204,19 @@ export default function universityHorror() {
             updateFlashlightHud();
           }
         }
+        // 怪異イベントは見えない調査ポイントを探さなくても、中央通路を進むと自動で始まる。
+        // 003以降の通常遭遇は出口へ向かう動線上で必ずイベント地点を通るため、進行不能を防げる。
+        if (gameActive && !finished && !encounterRuntime) {
+          const chapter = current();
+          if (chapter.encounter && chapter.encounter.counter !== 'final' && !resolved.has(currentIndex)) {
+            const player = context.player.group;
+            const eventPoint = world.points[currentIndex].event;
+            if (Math.hypot(player.position.x - eventPoint.x, player.position.z - eventPoint.z) <= 1.65) {
+              handleEncounter();
+            }
+          }
+        }
+
         if (!encounterRuntime || finished) return;
         const runtime = encounterRuntime;
         const cueLight = world.areas[roomId(runtime.index)]?.light;
