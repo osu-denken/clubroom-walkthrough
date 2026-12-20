@@ -496,6 +496,47 @@ try{
     return { lights, fan, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
   });
   assert.deepEqual(deviceResult, { lights: true, fan: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
+  // 講義棟では見えない調査ポイントを探さなくても、中央通路で怪異が自動出現する。
+  const lectureEncounterResult = await page.evaluate(async () => {
+    const { host } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const portal = host.plugins.get('portal');
+    const p = player.group.position;
+    const until = async (check) => {
+      const end = performance.now() + 30000;
+      while (performance.now() < end) {
+        if (check()) return true;
+        await new Promise(resolve => setTimeout(resolve, 30));
+      }
+      return false;
+    };
+    const use = async (id) => {
+      const door = portal.list().find(item => item.id === id);
+      if (!door) return false;
+      const anchor = door.anchor.getWorldPosition(p.clone());
+      p.set(anchor.x, 0, anchor.z);
+      return portal.use(id) && await until(() => !portal.isUsing());
+    };
+    const entered = await use('university-entry');
+    const firstDoorReady = await until(() => portal.list().some(item => item.id === 'university-door-001'));
+    const toHall = firstDoorReady && await use('university-door-001');
+    const secondDoorReady = await until(() => portal.list().some(item => item.id === 'university-door-002'));
+    const toLecture = secondDoorReady && await use('university-door-002');
+    p.set(0, 0, -1.8);
+    const appeared = await until(() => {
+      const area = player.areas.get('university-003');
+      let visible = false;
+      area?.group.traverse(object => {
+        if (object.name === 'entity-残響' && object.visible) visible = true;
+      });
+      return visible;
+    });
+    const promptShown = Boolean(document.querySelector('.university-horror-panel:not([hidden])'));
+    return { entered, toHall, toLecture, current: host.plugins.get('university-horror').current(), appeared, promptShown };
+  });
+  assert.deepEqual(lectureEncounterResult, {
+    entered: true, toHall: true, toLecture: true, current: 'university-003', appeared: true, promptShown: true
+  });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
 }catch(error){
