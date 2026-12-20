@@ -142,7 +142,7 @@ export default function universityHorror() {
           return;
         }
         const c = current();
-        show(`AREA ${c.number} / 010  ${c.name}`, c.description, [
+        show(`AREA ${c.number} / 010  ${c.name}`, `${c.description} 目標：${c.objective}`, [
           { label: '閉じる', run: close }
         ]);
       };
