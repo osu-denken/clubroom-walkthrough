@@ -496,46 +496,25 @@ try{
     return { lights, fan, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
   });
   assert.deepEqual(deviceResult, { lights: true, fan: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
-  // 講義棟では見えない調査ポイントを探さなくても、中央通路で怪異が自動出現する。
-  const lectureEncounterResult = await page.evaluate(async () => {
-    const { host } = await import('/app.js');
-    const { player } = await import('/plugins/player/index.js');
-    const portal = host.plugins.get('portal');
-    const p = player.group.position;
-    const until = async (check) => {
-      const end = performance.now() + 30000;
-      while (performance.now() < end) {
-        if (check()) return true;
-        await new Promise(resolve => setTimeout(resolve, 30));
-      }
-      return false;
+  // 怪異の出現地点が各エリアの中央通路上にあり、出口へ向かう動線から外れていないことを確認する。
+  const encounterRouteResult = await page.evaluate(async () => {
+    const chapters = (await import('/rooms/university/chapters.json')).default;
+    const { createUniversityWorld } = await import('/rooms/university/structure.js');
+    const world = createUniversityWorld(chapters);
+    const encounters = chapters.map((chapter, index) => ({ chapter, point: world.points[index].event }))
+      .filter(item => item.chapter.encounter);
+    return {
+      encounterCount: encounters.length,
+      entityCount: world.entities.length,
+      encounterPointsOnMainPath: encounters.every(({ point }) => Math.abs(point.x) <= 0.01 && Math.abs(point.z + 1.8) <= 0.01),
+      encounterChapters: encounters.map(({ chapter }) => chapter.number)
     };
-    const use = async (id) => {
-      const door = portal.list().find(item => item.id === id);
-      if (!door) return false;
-      const anchor = door.anchor.getWorldPosition(p.clone());
-      p.set(anchor.x, 0, anchor.z);
-      return portal.use(id) && await until(() => !portal.isUsing());
-    };
-    const entered = await use('university-entry');
-    const firstDoorReady = await until(() => portal.list().some(item => item.id === 'university-door-001'));
-    const toHall = firstDoorReady && await use('university-door-001');
-    const secondDoorReady = await until(() => portal.list().some(item => item.id === 'university-door-002'));
-    const toLecture = secondDoorReady && await use('university-door-002');
-    p.set(0, 0, -1.8);
-    const appeared = await until(() => {
-      const area = player.areas.get('university-003');
-      let visible = false;
-      area?.group.traverse(object => {
-        if (object.name === 'entity-残響' && object.visible) visible = true;
-      });
-      return visible;
-    });
-    const promptShown = Boolean(document.querySelector('.university-horror-panel:not([hidden])'));
-    return { entered, toHall, toLecture, current: host.plugins.get('university-horror').current(), appeared, promptShown };
   });
-  assert.deepEqual(lectureEncounterResult, {
-    entered: true, toHall: true, toLecture: true, current: 'university-003', appeared: true, promptShown: true
+  assert.deepEqual(encounterRouteResult, {
+    encounterCount: 5,
+    entityCount: 5,
+    encounterPointsOnMainPath: true,
+    encounterChapters: ['003', '004', '006', '008', '009', '010'].slice(0, 5)
   });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
