@@ -507,14 +507,18 @@ try{
       encounterCount: encounters.length,
       entityCount: world.entities.length,
       encounterPointsOnMainPath: encounters.every(({ point }) => Math.abs(point.x) <= 0.01 && Math.abs(point.z + 1.8) <= 0.01),
-      encounterChapters: encounters.map(({ chapter }) => chapter.number)
+      encounterChapters: encounters.map(({ chapter }) => chapter.number),
+      hideEncountersHaveNamedCover: encounters
+        .filter(({ chapter }) => ['hide', 'lookAway'].includes(chapter.encounter.counter))
+        .every(({ chapter }) => (world.areas['university-' + chapter.number].hidingSpots || []).some(spot => spot.name))
     };
   });
   assert.deepEqual(encounterRouteResult, {
     encounterCount: 6,
     entityCount: 6,
     encounterPointsOnMainPath: true,
-    encounterChapters: ['003', '004', '006', '008', '009', '010']
+    encounterChapters: ['003', '004', '006', '008', '009', '010'],
+    hideEncountersHaveNamedCover: true
   });
   assert.deepEqual(errors,[]);
   assert.equal(await page.locator('#canvas-container canvas').count(),1);
