@@ -178,11 +178,16 @@ export default function universityHorror() {
           entity.position.set(0, 0, -7.5);
         }
         encounterRuntime = { index: currentIndex, counter: c.encounter.counter, phase: 'warning', elapsed: 0, lastX: context.player.group.position.x, lastZ: context.player.group.position.z, still: 0 };
+        const hidingSpots = world.areas[roomId(currentIndex)]?.hidingSpots ?? [];
+        const hidingNames = hidingSpots.map((spot) => spot.name).filter(Boolean);
+        const hidingHint = hidingNames.length
+          ? `「${hidingNames.join('」「')}」に近づいて「隠れる」を選び、その場で待とう。`
+          : '近くの物陰を探して、動かずに待とう。';
         const hints = {
           wait: '動かずに音が止むのを待とう。',
-          hide: '近くの本棚や設備の陰に入り、動かずに待とう。',
+          hide: hidingHint,
           run: '止まらずに、部屋の奥にある出口まで走ろう。',
-          lookAway: '右側の機材棚の陰に入り、画面を見ずにやり過ごそう。'
+          lookAway: hidingHint + ' モニターや怪異の方を見ないようにしよう。'
         };
         show(c.encounter.name, c.encounter.warning + ' ' + (hints[c.encounter.counter] || '周囲をよく見て行動しよう。'), [
           { label: '分かった', primary: true, run: close }
