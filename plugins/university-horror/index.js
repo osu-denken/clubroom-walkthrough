@@ -344,10 +344,11 @@ export default function universityHorror() {
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
-          if (c.item && !pickedUp.has(c.item))
+          const itemPickupKey = c.item ? `${c.id}:${c.item}` : null;
+          if (c.item && !pickedUp.has(itemPickupKey))
             actions.push(actionFor(world.points[currentIndex].item, '拾う', c.item, () => {
-              if (pickedUp.has(c.item)) return;
-              pickedUp.add(c.item);
+              if (pickedUp.has(itemPickupKey)) return;
+              pickedUp.add(itemPickupKey);
               addItem(c.item);
               context.showToast?.(`${c.item}を見つけた`);
             }, () => !finished));
