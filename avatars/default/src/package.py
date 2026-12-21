@@ -2007,7 +2007,8 @@ for label, primitives in MESHES.items():
             'attributes': {
                 'POSITION': accessor(floats(p['position']), 'VEC3', 34962, True),
                 'NORMAL': accessor(floats(p['normal']), 'VEC3', 34962),
-                'TEXCOORD_0': accessor(p['uv'], 'VEC2', 34962, normalized=True),
+                # UniGLTF can read integer UVs without applying their normalization.
+                'TEXCOORD_0': accessor(floats(p['uv'] / 65535), 'VEC2', 34962),
                 'JOINTS_0': accessor(p['joints'], 'VEC4', 34962),
                 'WEIGHTS_0': accessor(p['weights'], 'VEC4', 34962, normalized=True),
             },
