@@ -48,6 +48,7 @@ try{
     let roomWindows = 0;
     let windowOpeningWalls = 0;
     let roomLights = 0;
+    let floorDirectionMarkers = 0;
     const lightIntensities = new Set();
     world.group.traverse(object => {
       if (object.name === 'room-door-jamb') roomDoorJambs++;
@@ -61,6 +62,7 @@ try{
       if (object.name === 'wall-panel') roomWallPanels++;
       if (object.name === 'wall-clock') wallClocks++;
       if (object.name === 'room-window-glass') roomWindows++;
+      if (object.name === 'floor-direction-marker') floorDirectionMarkers++;
       if (object.name === 'exterior-wall-window-sill') windowOpeningWalls++;
       if (object.isPointLight && object.userData.roomKind) {
         roomLights++;
@@ -103,6 +105,7 @@ try{
       roomWindows,
       windowOpeningWalls,
       roomLights,
+      floorDirectionMarkers,
       lightIntensityCount: lightIntensities.size,
       targetsClear,
       hidingSpotsClear,
@@ -135,6 +138,7 @@ try{
     roomWindows: 40,
     windowOpeningWalls: 20,
     roomLights: 40,
+    floorDirectionMarkers: 80,
     lightIntensityCount: 14,
     targetsClear: true,
     hidingSpotsClear: true,
