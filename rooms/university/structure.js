@@ -599,6 +599,19 @@ export function createUniversityWorld(chapters) {
     for (const z of [-8, -3, 3, 8]) {
       box(group, [0.8, 0.035, 0.16], [0, 3.62, z], chapter.id === 'dark-hall' ? materials.emergency : materials.light, 'hall-light');
     }
+
+    // 中央通路の床に控えめな方向マーカーを置き、次の扉へ進む向きを示す。
+    const routeMark = new THREE.MeshStandardMaterial({
+      color: chapter.id === 'dark-hall' ? 0x8b5555 : 0x8796a5,
+      roughness: 0.92,
+      metalness: 0
+    });
+    for (const z of [6, 2, -2, -6]) {
+      for (const side of [-1, 1]) {
+        const marker = box(group, [0.07, 0.018, 0.58], [side * 0.14, 0.025, z], routeMark, 'floor-direction-marker');
+        marker.rotation.y = side * -2.583;
+      }
+    }
     const hallLight = new THREE.PointLight(chapter.id === 'dark-hall' ? 0xff5555 : 0xffdca8, chapter.id === 'dark-hall' ? 0.25 : 1.15, 10, 2);
     hallLight.position.set(0, 3.4, 0);
     group.add(hallLight);
