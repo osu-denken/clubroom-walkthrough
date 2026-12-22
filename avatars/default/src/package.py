@@ -997,98 +997,291 @@ p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < n
 # 横の跳ねは、重なる房と色がずれないように、頭の髪と同じ一色にする
 p['uv'][p['fan']] = plain
 
-# 髪の部品ごとにテクスチャ上の場所を分ける。元のUVは部品同士が重なったり
-# 一点に潰れたりしていて、ペイントが前髪から後ろ髪などへにじむため。
-# 部品を平面に投影して余白付きで並べ直し、色と塗り分けは頂点の値から描き直す。
+# 髪のUVの島ごとにテクスチャ上の場所を分ける。元のUVは、頭の髪や横の跳ねが
+# 一点に潰れて前髪の範囲の中にあったり、部品同士が同じ画素を共有したりして、
+# ペイントが別の場所へにじむため。島は形のまま切り取って余白付きで並べ替え、
+# 画素もそのまま移すので、色・グラデーション・細部は変わらない。
+# 一点や線に潰れた部分は、部品ごとに専用の場所を与え、潰れた方向へ広げる。
 def repack_hair():
     part = by_name['hair']
     old_image, old_zone = images['hair'], zones['hair']
-    pixel = np.clip((part['uv'] % 1) * N, 0, N - 1).astype(int)
-    color = old_image[pixel[:, 1], pixel[:, 0]].copy()
-    tip_ratio = old_zone[pixel[:, 1], pixel[:, 0], 2].astype(float) / 255
-    piece = pieces(part)
-    groups = []
-    for root in np.unique(piece):
-        rows = np.flatnonzero(piece == root)
-        pos = part['position'][rows].astype(float)
-        center = pos.mean(0)
-        # 部品の広がりが大きい2方向へ投影する
-        _, _, axes = np.linalg.svd(pos - center, full_matrices=False)
-        proj = (pos - center) @ axes[:2].T
-        low, high = proj.min(0), proj.max(0)
-        groups.append({'rows': rows, 'proj': proj - low, 'size': np.maximum(high - low, 1e-4)})
-    pad = 20 / N  # 部品同士の余白（画素）
-    # 世界の大きさに比例した面積になるよう、共通の倍率で収める
-    scale = 1.0
-    for _ in range(40):
-        rects = [(g['size'] * scale + pad) for g in groups]
-        order = sorted(range(len(groups)), key=lambda i: -rects[i][1])
-        x = y = row = 0.0
-        places = [None] * len(groups)
-        for i in order:
-            w, h = rects[i]
-            if x and x + w > 1:
-                x, y, row = 0.0, y + row, 0.0
-            places[i] = (x, y)
-            x, row = x + w, max(row, h)
-        if y + row <= 1:
-            break
-        scale *= 0.95
-    else:
-        raise ValueError('hair pieces do not fit in the texture')
-    uv = np.zeros_like(part['uv'], float)
-    for g, (x, y) in zip(groups, places):
-        uv[g['rows']] = [x + pad / 2, y + pad / 2] + g['proj'] * scale
-    part['uv'] = uv.astype('<f4')
-    # 新しいUVへ色と塗り分けを描き直す（面の内側だけ。余白は後でふちの色で埋める）
-    image = np.zeros((N, N, 4))
-    image[..., 3] = 255
-    zone = np.zeros((N, N, 3), np.uint8)
-    filled = np.zeros((N, N), bool)
+    margin = 6  # 島同士の間隔はこの2倍
+    uv = part['uv'].astype(float) * N
     faces = part['indices'].reshape(-1, 3)
-    a, b, c = (uv[faces] * N).transpose(1, 0, 2)
-    d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
-    low = np.maximum(np.minimum(np.minimum(a, b), c).astype(int) - 1, 0)
-    high = np.minimum(np.maximum(np.maximum(a, b), c).astype(int) + 1, N - 1)
-    size = np.maximum(high - low + 1, 0)
-    count = np.where(abs(d) < 1e-9, 0, size[:, 0] * size[:, 1])
-    group = np.cumsum(count) // 2_000_000
-    for g in np.unique(group):
-        k = np.flatnonzero(group == g)
-        t = np.repeat(k, count[k])
-        if not len(t):
-            continue
-        order = np.arange(len(t)) - np.repeat(np.cumsum(count[k]) - count[k], count[k])
-        x, y = low[t, 0] + order % size[t, 0], low[t, 1] + order // size[t, 0]
-        ax, ay = x - a[t, 0], y - a[t, 1]
-        u = (ax * (c[t, 1] - a[t, 1]) - ay * (c[t, 0] - a[t, 0])) / d[t]
-        v = (ay * (b[t, 0] - a[t, 0]) - ax * (b[t, 1] - a[t, 1])) / d[t]
-        w = 1 - u - v
-        inside = (u >= 0) & (v >= 0) & (w >= 0)
-        t, x, y = faces[t[inside]], x[inside], y[inside]
-        weight = np.stack([w, u, v], 1)[inside]
-        image[y, x] = sum(weight[:, n, None] * color[t[:, n]] for n in range(3))
-        zone[y, x, 0] = ZONES.index('hair') + 1
-        zone[y, x, 1] = ZONES.index('hairTip') + 1
-        zone[y, x, 2] = np.rint(sum(weight[:, n] * tip_ratio[t[:, n]] for n in range(3)) * 255)
-        filled[y, x] = True
-    # 余白は一番近いふちの色で埋める（縮小表示やペイントのふちでにじまないように）
-    for _ in range(int(pad * N // 2)):
-        near = filled.copy()
-        near[1:] |= filled[:-1]; near[:-1] |= filled[1:]; near[:, 1:] |= filled[:, :-1]; near[:, :-1] |= filled[:, 1:]
-        grow = near & ~filled
-        if not grow.any():
-            break
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            src = np.roll(filled, (dy, dx), (0, 1))
-            take = grow & src
-            image[take] = np.roll(image, (dy, dx), (0, 1))[take]
-            zone[take] = np.roll(zone, (dy, dx), (0, 1))[take]
-            grow &= ~take
-        filled |= near
-    print('hair uv repack', len(groups), 'pieces, scale', round(float(scale), 3))
-    images['hair'], zones['hair'] = image, zone
+    tri = uv[faces]
+    area = np.abs((tri[:, 1, 0] - tri[:, 0, 0]) * (tri[:, 2, 1] - tri[:, 0, 1])
+                  - (tri[:, 1, 1] - tri[:, 0, 1]) * (tri[:, 2, 0] - tri[:, 0, 0])) / 2
+    # 多くの頂点が共有するUV座標は、一点に潰された部分（頭の髪・横の跳ねなど）
+    coords, coord_of, shared = np.unique(np.round(part['uv'], 6), axis=0, return_inverse=True, return_counts=True)
+    coord_of = coord_of.ravel()
+    collapsed_coord = shared > 10
+    collapsed = collapsed_coord[coord_of]
+    n_collapsed = collapsed[faces].sum(1)
+    real = (area >= 0.5) & (n_collapsed == 0)
 
+    # 面が画素の中心を覆うかどうかを、面の集まりごとに求める
+    def covered_by(groups):
+        owner = np.full((N, N), -1, np.int32)
+        for number, group in enumerate(groups):
+            for t in group:
+                a, b, c = tri[t]
+                low = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int), 0)
+                high = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int), N - 1)
+                if (high < low).any():
+                    continue
+                ys, xs = np.mgrid[low[1]:high[1] + 1, low[0]:high[0] + 1]
+                x, y = xs + 0.5, ys + 0.5
+                d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+                if abs(d) < 1e-9:
+                    continue
+                u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d
+                v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d
+                inside = (u >= -0.02) & (v >= -0.02) & (1 - u - v >= -0.02)
+                owner[low[1]:high[1] + 1, low[0]:high[0] + 1][inside] = number
+        return owner
+
+    # 面積のある面を、UV座標を共有するもの同士で島に分ける
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    by_coord = {}
+    for t in np.flatnonzero(real):
+        for v in coord_of[faces[t]]:
+            by_coord.setdefault(v, []).append(t)
+    for group in by_coord.values():
+        for t in group[1:]:
+            a, b = find(group[0]), find(t)
+            if a != b:
+                parent[a] = b
+    islands = {}
+    island_of_coord = {}
+    for t in np.flatnonzero(real):
+        islands.setdefault(find(t), []).append(t)
+        for v in coord_of[faces[t]]:
+            island_of_coord[v] = find(t)
+    island_keys = list(islands)
+    island_number = {k: i for i, k in enumerate(island_keys)}
+    # 単位: 島、または潰れた部分の専用場所。copy は画素をそのまま移す面
+    units = [{'island': True, 'faces': list(islands[k]), 'copy': list(islands[k])} for k in island_keys]
+    unit_of_face = np.full(len(faces), -1, int)
+    for number, unit in enumerate(units):
+        unit_of_face[unit['faces']] = number
+    owner = covered_by([unit['faces'] for unit in units])
+
+    def near_island(point):
+        # 継ぎ目で分かれた頂点は、島の画素の近くにあることがある
+        x, y = np.rint(point).astype(int)
+        for r in range(0, 33, 4):
+            near = owner[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1]
+            near = near[near >= 0]
+            if len(near):
+                return int(np.bincount(near).argmax())
+        return -1
+
+    # 残りの面は、接している島へ付ける。潰れた頂点は島の余白へ寄せる
+    rest = []
+    for t in np.flatnonzero(~real):
+        here = [v for v in coord_of[faces[t]] if not collapsed_coord[v]]
+        number = -1
+        for v in here:
+            if v in island_of_coord:
+                number = island_number[island_of_coord[v]]
+                break
+        if number < 0 and n_collapsed[t]:
+            for v in here:
+                number = near_island(coords[v] * N)
+                if number >= 0:
+                    break
+        if number >= 0:
+            units[number]['faces'].append(t)
+            unit_of_face[t] = number
+            if not n_collapsed[t]:
+                units[number]['copy'].append(t)
+        else:
+            rest.append(t)
+
+    # どこにも付かない潰れた面は、立体の部品ごとに専用の場所を作る。
+    # 部品の中でUVがつながっているものはまとめ、一色の部分は部品で1つにする
+    piece = pieces(part)
+    piece_of_face = piece[faces[:, 0]]
+    parent = {}
+    by_coord = {}
+    for t in rest:
+        for v in coord_of[faces[t]]:
+            if not collapsed_coord[v]:
+                by_coord.setdefault((piece_of_face[t], v), []).append(t)
+    for group in by_coord.values():
+        for t in group[1:]:
+            a, b = find(group[0]), find(t)
+            if a != b:
+                parent[a] = b
+    groups = {}
+    for t in rest:
+        groups.setdefault((piece_of_face[t], find(t)), []).append(t)
+    plain_groups = {}
+    patch_groups = []
+    for (p, _), group in groups.items():
+        if all(n_collapsed[t] == 3 for t in group):
+            plain_groups.setdefault(p, []).extend(group)
+        else:
+            patch_groups.append(group)
+    for group in patch_groups + list(plain_groups.values()):
+        unit_of_face[group] = len(units)
+        units.append({'island': False, 'faces': list(group), 'copy': []})
+
+    # 単位ごとの元の範囲と、並べる矩形の大きさ
+    for unit in units:
+        if unit['island']:
+            points = np.array([uv[v] for t in unit['faces'] for v in faces[t] if not collapsed[v]])
+            unit['low'] = np.floor(points.min(0)).astype(int)
+            unit['high'] = np.ceil(points.max(0)).astype(int)
+            unit['size'] = unit['high'] - unit['low'] + 1 + 2 * margin
+        else:
+            points = uv[np.unique(faces[unit['faces']])]
+            unit['low'] = np.floor(points.min(0)).astype(int)
+            unit['high'] = np.ceil(points.max(0)).astype(int)
+            unit['span'] = unit['high'] - unit['low'] + 1
+            size = unit['span'].copy()
+            shape = part['position'][faces[unit['faces']]]
+            surface = np.linalg.norm(np.cross(shape[:, 1] - shape[:, 0], shape[:, 2] - shape[:, 0]), axis=1).sum() / 2
+            for d in range(2):
+                if unit['span'][d] <= 2:
+                    # 潰れた方向は、部品の広さに応じた場所を与えて広げる
+                    size[d] = int(np.clip(round(np.sqrt(max(surface, 1e-4)) * 220), 24, 64))
+            unit['size'] = size + 2 * margin
+
+    # 矩形を隙間なく並べる（スカイライン法）
+    sky = np.zeros(N, int)
+    for unit in sorted(units, key=lambda u: -u['size'][0] * u['size'][1]):
+        w, h = (int(s) for s in unit['size'])
+        candidates = {0} | {int(x) for x in np.flatnonzero(np.diff(sky) != 0) + 1}
+        best = None
+        for x in sorted(candidates):
+            if x + w > N:
+                continue
+            y = int(sky[x:x + w].max())
+            if best is None or y < best[1]:
+                best = (x, y)
+        if best is None or best[1] + h > N:
+            raise ValueError('hair UV islands do not fit in the texture')
+        unit['place'] = np.array(best)
+        sky[best[0]:best[0] + w] = best[1] + h
+
+    # 新しい絵。余白は髪の代表色で埋め、黒くにじまないようにする
+    image = np.zeros_like(old_image)
+    zone = np.zeros_like(old_zone)
+    image[:] = np.median(old_image[owner >= 0], axis=0)
+    zone[:] = [ZONES.index('hair') + 1, ZONES.index('hairTip') + 1, 0]
+    moved_uv = {}
+    for number, unit in enumerate(units):
+        place = unit['place'] + margin
+        if unit['island']:
+            shift = place - unit['low']
+            ys, xs = np.nonzero(covered_by([unit['copy']]) >= 0)
+            keep = ((xs >= unit['low'][0] - 2) & (xs <= unit['high'][0] + 2)
+                    & (ys >= unit['low'][1] - 2) & (ys <= unit['high'][1] + 2))
+            xs, ys = xs[keep], ys[keep]
+            image[ys + shift[1], xs + shift[0]] = old_image[ys, xs]
+            zone[ys + shift[1], xs + shift[0]] = old_zone[ys, xs]
+            unit['filled'] = (xs + shift[0], ys + shift[1])
+            # 潰れた頂点の寄せ先は余白の一点。そこだけ元の色にする
+            unit['corner'] = unit['place'] + margin // 2
+            for t in unit['faces']:
+                for v in faces[t]:
+                    moved_uv[(v, number)] = unit['corner'] + 0.5 if collapsed[v] else uv[v] + shift
+        else:
+            inner = unit['size'] - 2 * margin
+            # 元の範囲の画素を移す。潰れた方向は端の画素を繰り返す
+            source = []
+            for d in range(2):
+                if unit['span'][d] > 2:
+                    source.append(np.clip(unit['low'][d] + np.arange(inner[d]), 0, N - 1))
+                else:
+                    source.append(np.full(inner[d], np.clip(unit['low'][d], 0, N - 1)))
+            image[place[1]:place[1] + inner[1], place[0]:place[0] + inner[0]] = old_image[np.ix_(source[1], source[0])]
+            zone[place[1]:place[1] + inner[1], place[0]:place[0] + inner[0]] = old_zone[np.ix_(source[1], source[0])]
+            unit['filled'] = (np.tile(np.arange(place[0], place[0] + inner[0]), inner[1]),
+                              np.repeat(np.arange(place[1], place[1] + inner[1]), inner[0]))
+            # 潰れた方向へは、部品の形に合わせて頂点を広げる（色は一様か帯状なので見た目は変わらない）
+            verts = np.unique(faces[unit['faces']])
+            shape = part['position'][verts].astype(float)
+            _, _, axes = np.linalg.svd(shape - shape.mean(0), full_matrices=False)
+            proj = (shape - shape.mean(0)) @ axes[:2].T
+            for k, v in enumerate(verts):
+                out = np.zeros(2)
+                for d in range(2):
+                    if unit['span'][d] > 2:
+                        out[d] = uv[v, d] - unit['low'][d] + place[d]
+                    else:
+                        low, high = proj[:, d].min(), proj[:, d].max()
+                        t = 0.5 if high - low < 1e-9 else (proj[k, d] - low) / (high - low)
+                        out[d] = place[d] + 2 + t * max(inner[d] - 4, 1)
+                moved_uv[(v, number)] = out
+
+    # 矩形の中の余白は、一番近い島のふちの色で埋める
+    for unit in units:
+        x, y = unit['place']
+        w, h = (int(s) for s in unit['size'])
+        filled = np.zeros((h, w), bool)
+        filled[unit['filled'][1] - y, unit['filled'][0] - x] = True
+        patch_image = image[y:y + h, x:x + w]
+        patch_zone = zone[y:y + h, x:x + w]
+        for _ in range(margin + 2):
+            near = filled.copy()
+            near[1:] |= filled[:-1]
+            near[:-1] |= filled[1:]
+            near[:, 1:] |= filled[:, :-1]
+            near[:, :-1] |= filled[:, 1:]
+            grow = near & ~filled
+            if not grow.any():
+                break
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                source = np.roll(filled, (dy, dx), (0, 1))
+                if dy == 1:
+                    source[0] = False
+                if dy == -1:
+                    source[-1] = False
+                if dx == 1:
+                    source[:, 0] = False
+                if dx == -1:
+                    source[:, -1] = False
+                take = grow & source
+                patch_image[take] = np.roll(patch_image, (dy, dx), (0, 1))[take]
+                patch_zone[take] = np.roll(patch_zone, (dy, dx), (0, 1))[take]
+                grow &= ~take
+            filled = near
+        if unit['island']:
+            here = [v for t in unit['faces'] for v in faces[t] if collapsed[v]]
+            if here:
+                sx, sy = np.clip(uv[here[0]].astype(int), 0, N - 1)
+                cx, cy = unit['corner'] - unit['place']
+                patch_image[max(0, cy - 2):cy + 3, max(0, cx - 2):cx + 3] = old_image[sy, sx]
+                patch_zone[max(0, cy - 2):cy + 3, max(0, cx - 2):cx + 3] = old_zone[sy, sx]
+
+    # 単位ごとに頂点を分ける（同じ頂点でも、島が違えばUVが違うため）
+    keys, number_of = [], {}
+    indices = np.zeros_like(faces)
+    for t in range(len(faces)):
+        for c, v in enumerate(faces[t]):
+            key = (v, int(unit_of_face[t]))
+            if key not in number_of:
+                number_of[key] = len(keys)
+                keys.append(key)
+            indices[t, c] = number_of[key]
+    rows = np.array([key[0] for key in keys])
+    for name in ('position', 'normal', 'joints', 'weights', 'strand', 'fan'):
+        part[name] = part[name][rows]
+    part['morphs'] = {name: value[rows] for name, value in part['morphs'].items()}
+    part['indices'] = indices.ravel().astype(part['indices'].dtype)
+    part['uv'] = (np.array([moved_uv[key] for key in keys]) / N).astype('<f4')
+    print('hair uv repack', len(units), 'islands/patches, height', int(sky.max()))
+    images['hair'], zones['hair'] = image, zone
 
 repack_hair()
 
