@@ -1,4 +1,6 @@
 {
   "kernel": { "name": "カーネル", "height": 1.545 },
-  "shell": { "name": "シェル", "height": 1.545 }
+  "shell": { "name": "シェル", "height": 1.545 },
+  "pixel": { "name": "紬", "height": 1.545 },
+  "voxel": { "name": "凪", "height": 1.545 }
 }
