@@ -476,14 +476,13 @@ try{
       reachedLab = reachedLab && await use(id);
     }
     const labCurrent = host.plugins.get('university-horror').current();
-    const lockedBefore = !portal.use('university-door-005');
+    const lockedBefore = !(await use('university-door-005'));
     const action = host.registries.of('interactable').get('university-explore').action()
       .find(item => item.name === '実験棟の電源盤');
     const panelVisible = Boolean(player.areas.get('university-005').group.getObjectByName('university-laboratory-power-panel'));
     action?.run();
-    const unlockedAfter = Boolean(portal.list().find(item => item.id === 'university-door-005')?.canUse?.());
-    const movedOn = unlockedAfter && await use('university-door-005');
-    return { entered, reachedLab, labCurrent, lockedBefore, panelVisible, actionFound: Boolean(action), unlockedAfter, movedOn, nextArea: host.plugins.get('university-horror').current() };
+    const unlockedAfter = await use('university-door-005');
+    return { entered, reachedLab, labCurrent, lockedBefore, panelVisible, actionFound: Boolean(action), unlockedAfter, movedOn: unlockedAfter, nextArea: host.plugins.get('university-horror').current() };
   });
   assert.deepEqual(laboratoryPowerResult, {
     entered: true,
