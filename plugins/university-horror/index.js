@@ -43,6 +43,27 @@ export default function universityHorror() {
 
       let currentIndex = 0;
       let gameActive = false;
+      let laboratoryPowerOn = false;
+      const laboratoryPanel = new THREE.Group();
+      laboratoryPanel.name = 'university-laboratory-power-panel';
+      const panelBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.92, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.55, roughness: 0.42 })
+      );
+      panelBody.position.y = 1.25;
+      laboratoryPanel.add(panelBody);
+      const panelScreenMaterial = new THREE.MeshBasicMaterial({ color: 0xd65a42 });
+      const panelScreen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.025), panelScreenMaterial);
+      panelScreen.position.set(0, 1.43, 0.095);
+      laboratoryPanel.add(panelScreen);
+      const panelSwitch = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.22, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0xb7bdc5, metalness: 0.7, roughness: 0.3 })
+      );
+      panelSwitch.position.set(0, 1.12, 0.105);
+      laboratoryPanel.add(panelSwitch);
+      laboratoryPanel.position.set(1.25, 0, 0.55);
+      world.areas['university-005'].group.add(laboratoryPanel);
       let finished = false;
       const visited = new Set();
       const collected = new Set();
@@ -356,6 +377,22 @@ export default function universityHorror() {
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
+          if (c.id === 'laboratory' && !laboratoryPowerOn) {
+            actions.push(actionFor(
+              { x: 1.25, z: 1.05, wz: 1.05 },
+              '操作する',
+              '実験棟の電源盤',
+              () => {
+                if (laboratoryPowerOn) return;
+                laboratoryPowerOn = true;
+                panelScreenMaterial.color.setHex(0x65c58a);
+                panelSwitch.rotation.x = -0.45;
+                context.showToast?.('電源盤を復旧した。北側の通路ロックが解除された。');
+                close();
+              },
+              () => !finished && !laboratoryPowerOn
+            ));
+          }
           const itemPickupKey = c.item ? `${c.id}:${c.item}` : null;
           if (c.item && !pickedUp.has(itemPickupKey))
             actions.push(actionFor(world.points[currentIndex].item, '拾う', c.item, () => {
@@ -405,7 +442,7 @@ export default function universityHorror() {
           reach: 1.15,
           name: () => `次の部屋：${chapters[index + 1].name}`,
           verb: '開ける',
-          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)),
+          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn),
           teleport: true,
           destination: () => ({ x: 0, z: 8.8 }),
           prepare(dt) {
@@ -470,6 +507,9 @@ export default function universityHorror() {
           gameActive = false;
           currentIndex = 0;
           finished = false;
+          laboratoryPowerOn = false;
+          panelScreenMaterial.color.setHex(0xd65a42);
+          panelSwitch.rotation.x = 0;
           encounterRuntime = null;
           visited.clear();
           collected.clear();
