@@ -195,6 +195,7 @@ export default function universityHorror() {
       };
 
       // 敵ごとに対処方法を変える。移動・静止・隠れる場所で判定する。
+      let previousPlayerPosition = null;
       context.on('frame', (dt) => {
         if (flashlightOn) {
           batterySeconds = Math.max(0, batterySeconds - dt);
@@ -210,17 +211,28 @@ export default function universityHorror() {
           }
         }
         // 怪異イベントは見えない調査ポイントを探さなくても、中央通路を進むと自動で始まる。
-        // 003以降の通常遭遇は出口へ向かう動線上で必ずイベント地点を通るため、進行不能を防げる。
+        // フレーム間にイベント地点を通過する速い移動も、移動線分との距離で検出する。
+        const playerPosition = context.player.group.position;
         if (gameActive && !finished && !encounterRuntime) {
           const chapter = current();
           if (chapter.encounter && chapter.encounter.counter !== 'final' && !resolved.has(currentIndex)) {
-            const player = context.player.group;
-            const eventPoint = world.points[currentIndex].event;
-            if (Math.hypot(player.position.x - eventPoint.x, player.position.z - eventPoint.z) <= 1.65) {
+            const point = world.points[currentIndex].event;
+            const previous = previousPlayerPosition || playerPosition;
+            const dx = playerPosition.x - previous.x;
+            const dz = playerPosition.z - previous.z;
+            const lengthSquared = dx * dx + dz * dz;
+            const t = lengthSquared > 0
+              ? THREE.MathUtils.clamp(((point.x - previous.x) * dx + (point.z - previous.z) * dz) / lengthSquared, 0, 1)
+              : 0;
+            const nearestX = previous.x + dx * t;
+            const nearestZ = previous.z + dz * t;
+            if (Math.hypot(playerPosition.x - point.x, playerPosition.z - point.z) <= 1.65 ||
+                Math.hypot(nearestX - point.x, nearestZ - point.z) <= 1.65) {
               handleEncounter();
             }
           }
         }
+        previousPlayerPosition = { x: playerPosition.x, z: playerPosition.z };
 
         if (!encounterRuntime || finished) return;
         const runtime = encounterRuntime;
@@ -441,6 +453,7 @@ export default function universityHorror() {
         const next = chapters.findIndex((chapter, index) => roomId(index) === to);
         if (next >= 0) {
           gameActive = true;
+          previousPlayerPosition = null;
           currentIndex = next;
           visited.add(next);
           for (let i = 0; i < chapters.length; i++) {
