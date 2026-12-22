@@ -449,6 +449,53 @@ try{
     returned: true,
     inactiveAfterReturn: true
   });
+  // 実験棟は電源盤を操作するまで次のエリアへ進めず、操作後に解放される。
+  const laboratoryPowerResult = await page.evaluate(async () => {
+    const { host } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const portal = host.plugins.get('portal');
+    const p = player.group.position;
+    const until = async (check) => {
+      const end = performance.now() + 30000;
+      while (performance.now() < end) {
+        if (check()) return true;
+        await new Promise(resolve => setTimeout(resolve, 30));
+      }
+      return false;
+    };
+    const use = async (id) => {
+      const door = portal.list().find(item => item.id === id);
+      if (!door) return false;
+      const at = door.anchor.getWorldPosition(p.clone());
+      p.set(at.x, 0, at.z);
+      return portal.use(id) && await until(() => !portal.isUsing());
+    };
+    const entered = await use('university-entry');
+    let reachedLab = entered;
+    for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004']) {
+      reachedLab = reachedLab && await use(id);
+    }
+    const labCurrent = host.plugins.get('university-horror').current();
+    const lockedBefore = !portal.use('university-door-005');
+    const action = host.registries.of('interactable').get('university-explore').action()
+      .find(item => item.name === '実験棟の電源盤');
+    const panelVisible = Boolean(player.areas.get('university-005').group.getObjectByName('university-laboratory-power-panel'));
+    action?.run();
+    const unlockedAfter = Boolean(portal.list().find(item => item.id === 'university-door-005')?.canUse?.());
+    const movedOn = unlockedAfter && await use('university-door-005');
+    return { entered, reachedLab, labCurrent, lockedBefore, panelVisible, actionFound: Boolean(action), unlockedAfter, movedOn, nextArea: host.plugins.get('university-horror').current() };
+  });
+  assert.deepEqual(laboratoryPowerResult, {
+    entered: true,
+    reachedLab: true,
+    labCurrent: 'university-005',
+    lockedBefore: true,
+    panelVisible: true,
+    actionFound: true,
+    unlockedAfter: true,
+    movedOn: true,
+    nextArea: 'university-006'
+  });
   // PC のパーツを1つ取り付ける。作業中は扉を使えない
   const buildResult = await page.evaluate(async () => {
     const { host, hooks } = await import('/app.js');
