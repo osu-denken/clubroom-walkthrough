@@ -612,6 +612,15 @@ export function createUniversityWorld(chapters) {
         marker.rotation.y = side * -2.583;
       }
     }
+    // 廊下の両端を細い連続ラインで示し、暗所でも通路幅と進行経路を把握しやすくする。
+    const routeEdge = new THREE.MeshStandardMaterial({
+      color: chapter.id === 'dark-hall' ? 0x75494b : 0x596d7c,
+      roughness: 0.96,
+      metalness: 0
+    });
+    for (const x of [-1.78, 1.78]) {
+      box(group, [0.035, 0.012, 17.4], [x, 0.018, 0], routeEdge, 'corridor-edge-line');
+    }
     const hallLight = new THREE.PointLight(chapter.id === 'dark-hall' ? 0xff5555 : 0xffdca8, chapter.id === 'dark-hall' ? 0.25 : 1.15, 10, 2);
     hallLight.position.set(0, 3.4, 0);
     group.add(hallLight);
