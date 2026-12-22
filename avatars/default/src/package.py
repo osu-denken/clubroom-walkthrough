@@ -997,6 +997,101 @@ p['uv'][(p['position'][:, 1] > 1.215) & (lum(hair)[pixel[:, 1], pixel[:, 0]] < n
 # 横の跳ねは、重なる房と色がずれないように、頭の髪と同じ一色にする
 p['uv'][p['fan']] = plain
 
+# 髪の部品ごとにテクスチャ上の場所を分ける。元のUVは部品同士が重なったり
+# 一点に潰れたりしていて、ペイントが前髪から後ろ髪などへにじむため。
+# 部品を平面に投影して余白付きで並べ直し、色と塗り分けは頂点の値から描き直す。
+def repack_hair():
+    part = by_name['hair']
+    old_image, old_zone = images['hair'], zones['hair']
+    pixel = np.clip((part['uv'] % 1) * N, 0, N - 1).astype(int)
+    color = old_image[pixel[:, 1], pixel[:, 0]].copy()
+    tip_ratio = old_zone[pixel[:, 1], pixel[:, 0], 2].astype(float) / 255
+    piece = pieces(part)
+    groups = []
+    for root in np.unique(piece):
+        rows = np.flatnonzero(piece == root)
+        pos = part['position'][rows].astype(float)
+        center = pos.mean(0)
+        # 部品の広がりが大きい2方向へ投影する
+        _, _, axes = np.linalg.svd(pos - center, full_matrices=False)
+        proj = (pos - center) @ axes[:2].T
+        low, high = proj.min(0), proj.max(0)
+        groups.append({'rows': rows, 'proj': proj - low, 'size': np.maximum(high - low, 1e-4)})
+    pad = 20 / N  # 部品同士の余白（画素）
+    # 世界の大きさに比例した面積になるよう、共通の倍率で収める
+    scale = 1.0
+    for _ in range(40):
+        rects = [(g['size'] * scale + pad) for g in groups]
+        order = sorted(range(len(groups)), key=lambda i: -rects[i][1])
+        x = y = row = 0.0
+        places = [None] * len(groups)
+        for i in order:
+            w, h = rects[i]
+            if x and x + w > 1:
+                x, y, row = 0.0, y + row, 0.0
+            places[i] = (x, y)
+            x, row = x + w, max(row, h)
+        if y + row <= 1:
+            break
+        scale *= 0.95
+    else:
+        raise ValueError('hair pieces do not fit in the texture')
+    uv = np.zeros_like(part['uv'], float)
+    for g, (x, y) in zip(groups, places):
+        uv[g['rows']] = [x + pad / 2, y + pad / 2] + g['proj'] * scale
+    part['uv'] = uv.astype('<f4')
+    # 新しいUVへ色と塗り分けを描き直す（面の内側だけ。余白は後でふちの色で埋める）
+    image = np.zeros((N, N, 4))
+    image[..., 3] = 255
+    zone = np.zeros((N, N, 3), np.uint8)
+    filled = np.zeros((N, N), bool)
+    faces = part['indices'].reshape(-1, 3)
+    a, b, c = (uv[faces] * N).transpose(1, 0, 2)
+    d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    low = np.maximum(np.minimum(np.minimum(a, b), c).astype(int) - 1, 0)
+    high = np.minimum(np.maximum(np.maximum(a, b), c).astype(int) + 1, N - 1)
+    size = np.maximum(high - low + 1, 0)
+    count = np.where(abs(d) < 1e-9, 0, size[:, 0] * size[:, 1])
+    group = np.cumsum(count) // 2_000_000
+    for g in np.unique(group):
+        k = np.flatnonzero(group == g)
+        t = np.repeat(k, count[k])
+        if not len(t):
+            continue
+        order = np.arange(len(t)) - np.repeat(np.cumsum(count[k]) - count[k], count[k])
+        x, y = low[t, 0] + order % size[t, 0], low[t, 1] + order // size[t, 0]
+        ax, ay = x - a[t, 0], y - a[t, 1]
+        u = (ax * (c[t, 1] - a[t, 1]) - ay * (c[t, 0] - a[t, 0])) / d[t]
+        v = (ay * (b[t, 0] - a[t, 0]) - ax * (b[t, 1] - a[t, 1])) / d[t]
+        w = 1 - u - v
+        inside = (u >= 0) & (v >= 0) & (w >= 0)
+        t, x, y = faces[t[inside]], x[inside], y[inside]
+        weight = np.stack([w, u, v], 1)[inside]
+        image[y, x] = sum(weight[:, n, None] * color[t[:, n]] for n in range(3))
+        zone[y, x, 0] = ZONES.index('hair') + 1
+        zone[y, x, 1] = ZONES.index('hairTip') + 1
+        zone[y, x, 2] = np.rint(sum(weight[:, n] * tip_ratio[t[:, n]] for n in range(3)) * 255)
+        filled[y, x] = True
+    # 余白は一番近いふちの色で埋める（縮小表示やペイントのふちでにじまないように）
+    for _ in range(int(pad * N // 2)):
+        near = filled.copy()
+        near[1:] |= filled[:-1]; near[:-1] |= filled[1:]; near[:, 1:] |= filled[:, :-1]; near[:, :-1] |= filled[:, 1:]
+        grow = near & ~filled
+        if not grow.any():
+            break
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            src = np.roll(filled, (dy, dx), (0, 1))
+            take = grow & src
+            image[take] = np.roll(image, (dy, dx), (0, 1))[take]
+            zone[take] = np.roll(zone, (dy, dx), (0, 1))[take]
+            grow &= ~take
+        filled |= near
+    print('hair uv repack', len(groups), 'pieces, scale', round(float(scale), 3))
+    images['hair'], zones['hair'] = image, zone
+
+
+repack_hair()
+
 inside = np.zeros((N, N, 4)) + 255
 blend(inside, (238, 242, 253), np.ones((N, N)))
 fluff = np.broadcast_to(grid_y > 0.6, (N, N))
