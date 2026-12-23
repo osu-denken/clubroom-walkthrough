@@ -112,40 +112,7 @@ export const rackPosterTextures = [
   loadNoticeTexture('poster3.png')
 ];
 
-/* 旧Canvas掲示紙
-export const rackPosterTex = makeCanvasTexture(320, 460, (ctx, w, h) => {
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(18, 16, w - 36, 125);
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('iDRAC9: R640-1  192.168.1.11', 28, 44);
-  ctx.fillText('Proxmox: Pve1  https://192.168.1.11', 28, 66);
-  ctx.fillText('iDRAC9: R640-2  192.168.1.12', 28, 96);
-  ctx.fillText('Proxmox: Pve2  https://192.168.1.12', 28, 118);
 
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(18, 156, w - 36, 118);
-  ctx.fillStyle = '#334155';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText('Windowsというものを', 28, 178);
-  ctx.fillText('使い始めやうとしている人へ', 28, 196);
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 17px sans-serif';
-  ctx.fillText('だから、ウィンドウズに', 100, 220);
-  ctx.fillText('するからじゃん', 145, 244);
-
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(18, 290, w - 36, 148);
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('Q&A(Windows編)', 28, 316);
-  ctx.font = '12px sans-serif';
-  ctx.fillText('Q1 OneDriveとは  Q2 Windows Serverとは', 28, 342);
-  ctx.fillText('Q3 Windowsのデメリット  Q4 メリット', 28, 368);
-});
-*/
 
 // Take Free 緑コンテナラベル
 export const takeFreeTex = makeCanvasTexture(256, 160, (ctx, w, h) => {
