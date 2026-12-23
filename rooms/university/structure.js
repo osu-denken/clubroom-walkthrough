@@ -336,12 +336,12 @@ function addRoomDetails(parent, kind, chapterId, wallSide) {
 
   const clock = (x = 2.65) => {
     const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.07, 24), materials.paper);
-    clockFace.position.set(x, 2.65, backZ + faceDirection * 0.06);
+    clockFace.position.set(x, 2.48, backZ + faceDirection * 0.06);
     clockFace.rotation.x = Math.PI / 2;
     clockFace.name = 'wall-clock';
     parent.add(clockFace);
-    box(parent, [0.025, 0.2, 0.035], [x, 2.68, backZ + faceDirection * 0.115], materials.door, 'clock-hand');
-    box(parent, [0.14, 0.025, 0.035], [x + 0.04, 2.58, backZ + faceDirection * 0.115], materials.door, 'clock-hand');
+    box(parent, [0.025, 0.2, 0.035], [x, 2.51, backZ + faceDirection * 0.115], materials.door, 'clock-hand');
+    box(parent, [0.14, 0.025, 0.035], [x + 0.04, 2.41, backZ + faceDirection * 0.115], materials.door, 'clock-hand');
   };
 
   if (kind === 'lecture') {
@@ -395,7 +395,7 @@ function addRoomDetails(parent, kind, chapterId, wallSide) {
     }
   }
   if (chapterId === 'dark-hall') {
-    box(parent, [0.9, 0.16, 0.08], [0, 2.9, backZ + faceDirection * 0.1], materials.emergency, 'emergency-sign');
+    box(parent, [0.9, 0.16, 0.08], [0, 2.72, backZ + faceDirection * 0.1], materials.emergency, 'emergency-sign');
   }
 }
 
