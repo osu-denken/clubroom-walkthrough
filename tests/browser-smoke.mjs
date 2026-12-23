@@ -492,7 +492,7 @@ try{
     };
     const entered = await use('university-entry');
     let reachedLab = entered;
-    for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004']) {
+    for (const id of ['university-door-002','university-door-003','university-door-004','university-door-005']) {
       if (!reachedLab) break;
       reachedLab = await use(id) && await clearEncounter();
     }
