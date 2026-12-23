@@ -47,6 +47,88 @@ const materials = {
   emergency: new THREE.MeshBasicMaterial({ color: 0xb53a3a }),
   screen: new THREE.MeshBasicMaterial({ color: 0x8eb8c8 })
 };
+let surfaceTexturesApplied = false;
+
+function makeSurfaceTexture(draw, repeatX, repeatY) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  draw(context, 256);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function applySurfaceTextures() {
+  if (surfaceTexturesApplied) return;
+  const floorTexture = makeSurfaceTexture((ctx, size) => {
+    ctx.fillStyle = '#f3f4f1';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(35,42,50,0.16)';
+    ctx.lineWidth = 2;
+    for (let p = 0; p <= size; p += 64) {
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(size, p); ctx.stroke();
+    }
+    for (let i = 0; i < 220; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(30,36,42,0.035)';
+      ctx.fillRect((i * 73) % size, (i * 139) % size, 2, 2);
+    }
+  }, 4, 4);
+  const wallTexture = makeSurfaceTexture((ctx, size) => {
+    ctx.fillStyle = '#f7f7f5';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 180; i++) {
+      ctx.fillStyle = i % 3 ? 'rgba(60,68,76,0.025)' : 'rgba(255,255,255,0.18)';
+      ctx.fillRect((i * 47) % size, (i * 97) % size, 18 + (i % 13), 1 + (i % 2));
+    }
+    ctx.strokeStyle = 'rgba(40,48,56,0.035)';
+    for (let y = 32; y < size; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+    }
+  }, 2, 1);
+  const woodTexture = makeSurfaceTexture((ctx, size) => {
+    ctx.fillStyle = '#f7f2e9';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 34; i++) {
+      const y = i * 8;
+      ctx.strokeStyle = i % 4 === 0 ? 'rgba(70,45,28,0.11)' : 'rgba(110,78,52,0.055)';
+      ctx.lineWidth = i % 4 === 0 ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(0, y);
+      for (let x = 0; x <= size; x += 32) ctx.lineTo(x, y + Math.sin((x + i * 19) / 37) * 2.2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(90,58,34,0.12)';
+    ctx.beginPath(); ctx.ellipse(174, 86, 22, 7, -0.12, 0, Math.PI * 2); ctx.stroke();
+  }, 1, 2);
+  const ceilingTexture = makeSurfaceTexture((ctx, size) => {
+    ctx.fillStyle = '#f7f8f9';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(45,52,60,0.055)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, size - 4, size - 4);
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    for (let y = 24; y < size; y += 48) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+    }
+  }, 2, 2);
+  if (!floorTexture || !wallTexture || !woodTexture || !ceilingTexture) return;
+  const assign = (material, map) => { material.map = map; material.needsUpdate = true; };
+  for (const material of [...materials.roomFloor, ...Object.values(materials.roomFloorByKind)]) assign(material, floorTexture);
+  assign(materials.wall, wallTexture);
+  assign(materials.innerWall, wallTexture);
+  assign(materials.wood, woodTexture);
+  assign(materials.desk, woodTexture);
+  assign(materials.ceiling, ceilingTexture);
+  surfaceTexturesApplied = true;
+}
+
 
 const ROOM_SLOTS = [
   { id: 'north-west', label: 'NW', x: -ROOM_CENTER, z: -ROOM_CENTER, side: 'north' },
@@ -531,6 +613,7 @@ function addAreaShell(group, colliders) {
 }
 
 export function createUniversityWorld(chapters) {
+  applySurfaceTextures();
   const sceneGroup = new THREE.Group();
   sceneGroup.name = 'university-world';
   const areas = {};
