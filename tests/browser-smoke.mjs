@@ -620,7 +620,7 @@ try{
       equipmentActionFound: Boolean(equipmentRoom),
       terminalActionAfterTool: Boolean(terminalAfter),
       unlockedAfter,
-      greenIndicator: panel?.getObjectByName('')?.material?.color?.getHexString() ?? null
+      greenIndicator: panel?.getObjectByName('university-server-terminal-status')?.material?.color?.getHexString() ?? null
     };
   });
   assert.deepEqual(serverTerminalResult, {
@@ -632,7 +632,7 @@ try{
     equipmentActionFound: true,
     terminalActionAfterTool: true,
     unlockedAfter: true,
-    greenIndicator: null
+    greenIndicator: '65c58a'
   });
   // PC のパーツを1つ取り付ける。作業中は扉を使えない
   const buildResult = await page.evaluate(async () => {
