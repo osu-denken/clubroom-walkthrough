@@ -28,6 +28,7 @@ try{
   const universityLayoutResult = await page.evaluate(async () => {
     const chapters = (await import('/rooms/university/chapters.json')).default;
     const { createUniversityWorld } = await import('/rooms/university/structure.js');
+    const THREE = await import('three');
     const world = createUniversityWorld(chapters);
     const perArea = Object.fromEntries(Object.keys(world.areas).map(id => [id, world.rooms.filter(room => room.areaId === id).length]));
     const squareRooms = world.rooms.every(room =>
@@ -48,9 +49,18 @@ try{
     let roomWindows = 0;
     let windowOpeningWalls = 0;
     let roomLights = 0;
+    let ceilingLightHousings = 0;
+    let ceilingLightDiffusers = 0;
+    let roomDetailsInsideBounds = true;
     let floorDirectionMarkers = 0;
     let corridorEdgeLines = 0;
-    const lightIntensities = new Set();
+    const wallDetailNames = new Set([
+      'wall-panel-frame', 'wall-panel', 'wall-clock', 'clock-hand',
+      'blackboard-rail', 'lecture-note', 'wall-shelf', 'wall-book-display',
+      'lab-warning-mark', 'lab-safety-strip', 'status-indicator', 'cable-tray',
+      'clubroom-poster-line', 'control-indicator', 'emergency-sign', 'storage-label'
+    ]);
+    world.group.updateMatrixWorld(true);
     world.group.traverse(object => {
       if (object.name === 'room-door-jamb') roomDoorJambs++;
       if (object.name === 'room-floor') {
@@ -63,6 +73,24 @@ try{
       if (object.name === 'wall-panel') roomWallPanels++;
       if (object.name === 'wall-clock') wallClocks++;
       if (object.name === 'room-window-glass') roomWindows++;
+      if (object.name === 'ceiling-light-housing') ceilingLightHousings++;
+      if (object.name === 'ceiling-light') ceilingLightDiffusers++;
+      if (wallDetailNames.has(object.name)) {
+        let roomNode = object.parent;
+        while (roomNode && !/^university-\\d{3}-(north-west|north-east|south-west|south-east)$/.test(roomNode.name)) roomNode = roomNode.parent;
+        if (!roomNode) {
+          roomDetailsInsideBounds = false;
+        } else {
+          const bounds = new THREE.Box3().setFromObject(object);
+          const center = roomNode.getWorldPosition(new THREE.Vector3());
+          const tolerance = 0.035;
+          if (bounds.min.x < center.x - 4 - tolerance || bounds.max.x > center.x + 4 + tolerance ||
+              bounds.min.z < center.z - 4 - tolerance || bounds.max.z > center.z + 4 + tolerance ||
+              bounds.min.y < -tolerance || bounds.max.y > 3.8 + tolerance) {
+            roomDetailsInsideBounds = false;
+          }
+        }
+      }
       if (object.name === 'floor-direction-marker') floorDirectionMarkers++;
       if (object.name === 'corridor-edge-line') corridorEdgeLines++;
       if (object.name === 'exterior-wall-window-sill') windowOpeningWalls++;
@@ -107,6 +135,9 @@ try{
       roomWindows,
       windowOpeningWalls,
       roomLights,
+      ceilingLightHousings,
+      ceilingLightDiffusers,
+      roomDetailsInsideBounds,
       floorDirectionMarkers,
       corridorEdgeLines,
       lightIntensityCount: lightIntensities.size,
@@ -141,6 +172,9 @@ try{
     roomWindows: 40,
     windowOpeningWalls: 20,
     roomLights: 40,
+    ceilingLightHousings: 40,
+    ceilingLightDiffusers: 40,
+    roomDetailsInsideBounds: true,
     floorDirectionMarkers: 80,
     corridorEdgeLines: 20,
     lightIntensityCount: 14,
