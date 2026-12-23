@@ -40,6 +40,10 @@ try{
     );
     let roomDoorJambs = 0;
     let roomFloors = 0;
+    let texturedFloors = 0;
+    let texturedWalls = 0;
+    let texturedFurniture = 0;
+    const floorTextureRepeats = new Set();
     const floorKinds = new Set();
     const floorColors = new Set();
     let roomCeilings = 0;
@@ -67,7 +71,13 @@ try{
         roomFloors++;
         floorKinds.add(object.userData.roomKind);
         floorColors.add(object.material.color.getHexString());
+        if (object.material.map) {
+          texturedFloors++;
+          floorTextureRepeats.add(object.material.map.repeat.x + 'x' + object.material.map.repeat.y);
+        }
       }
+      if (object.isMesh && object.material?.map && /wall|pier|header|window-sill/.test(object.name)) texturedWalls++;
+      if (object.isMesh && object.material?.map && ['desk-top', 'shelf', 'waiting-seat', 'storage-table'].includes(object.name)) texturedFurniture++;
       if (object.name === 'room-ceiling-panel') roomCeilings++;
       if (object.name === 'sign-board') signBoards++;
       if (object.name === 'wall-panel') roomWallPanels++;
@@ -126,6 +136,10 @@ try{
       areaSize: world.layout.areaSize,
       roomDoorJambs,
       roomFloors,
+      texturedFloors,
+      texturedWalls,
+      texturedFurniture,
+      floorTextureRepeats: [...floorTextureRepeats],
       floorKindCount: floorKinds.size,
       floorColorCount: floorColors.size,
       roomCeilings,
@@ -163,6 +177,10 @@ try{
     areaSize: 20,
     roomDoorJambs: 80,
     roomFloors: 40,
+    texturedFloors: 40,
+    texturedWalls: 0,
+    texturedFurniture: 0,
+    floorTextureRepeats: ['4x4'],
     floorKindCount: 14,
     floorColorCount: 14,
     roomCeilings: 40,
