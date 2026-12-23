@@ -489,10 +489,12 @@ try{
         const spot = world.areas[areaId]?.hidingSpots?.[0];
         if (!spot) return false;
         p.set(spot.x, p.y, spot.z);
+        const beforeHide = p.clone();
         const hide = host.registries.of('interactable').get('university-explore').action()
           .find(item => item.verb === '隠れる' && item.name === spot.name);
         if (!hide) return false;
         hide.run();
+        if (p.distanceTo(beforeHide) > 0.001) return false;
       }
       return await until(() => !entity.visible);
     };
