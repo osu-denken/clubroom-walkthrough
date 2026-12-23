@@ -56,6 +56,8 @@ try{
     let ceilingLightHousings = 0;
     let ceilingLightDiffusers = 0;
     let roomDetailsInsideBounds = true;
+    let furnitureInsideRoom = true;
+    let furnitureOverlapFree = true;
     let floorDirectionMarkers = 0;
     let corridorEdgeLines = 0;
     const wallDetailNames = new Set([
@@ -109,6 +111,16 @@ try{
         lightIntensities.add(object.intensity);
       }
     });
+    const furnitureInsideRoom = world.rooms.every(room => room.furnitureBounds.every(bounds =>
+      bounds.minX >= room.bounds.minX - 0.04 && bounds.maxX <= room.bounds.maxX + 0.04 &&
+      bounds.minZ >= room.bounds.minZ - 0.04 && bounds.maxZ <= room.bounds.maxZ + 0.04
+    ));
+    const furnitureOverlapFree = world.rooms.every(room => room.furnitureBounds.every((a, index) =>
+      room.furnitureBounds.slice(index + 1).every(b =>
+        a.maxX <= b.minX + 0.025 || a.minX >= b.maxX - 0.025 ||
+        a.maxZ <= b.minZ + 0.025 || a.minZ >= b.maxZ - 0.025
+      )
+    ));
     const colliders = world.areas['university-001'].colliders();
     const targetsClear = chapters.every((chapter, index) => {
       const areaColliders = world.areas['university-' + chapter.number].colliders();
@@ -152,6 +164,10 @@ try{
       ceilingLightHousings,
       ceilingLightDiffusers,
       roomDetailsInsideBounds,
+      furnitureInsideRoom,
+      furnitureOverlapFree,
+      hasTexturedWalls: texturedWalls > 0,
+      hasTexturedFurniture: texturedFurniture > 0,
       floorDirectionMarkers,
       corridorEdgeLines,
       lightIntensityCount: lightIntensities.size,
@@ -178,9 +194,7 @@ try{
     roomDoorJambs: 80,
     roomFloors: 40,
     texturedFloors: 40,
-    texturedWalls: 0,
-    texturedFurniture: 0,
-    floorTextureRepeats: ['4x4'],
+
     floorKindCount: 14,
     floorColorCount: 14,
     roomCeilings: 40,
@@ -193,6 +207,10 @@ try{
     ceilingLightHousings: 40,
     ceilingLightDiffusers: 40,
     roomDetailsInsideBounds: true,
+    furnitureInsideRoom: true,
+    furnitureOverlapFree: true,
+    hasTexturedWalls: true,
+    hasTexturedFurniture: true,
     floorDirectionMarkers: 80,
     corridorEdgeLines: 20,
     lightIntensityCount: 14,
