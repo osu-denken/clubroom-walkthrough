@@ -324,7 +324,8 @@ function addRoomFurniture(parent, colliders, kind, chapterId) {
 }
 
 function addRoomDetails(parent, kind, chapterId, wallSide) {
-  const backZ = wallSide === 'north' ? -3.82 : 3.82;
+  // roomContent is scaled to 1.3; keep wall-mounted details on the actual inner wall instead of beyond it.
+  const backZ = (wallSide === 'north' ? -3.82 : 3.82) / 1.3;
   const faceDirection = wallSide === 'north' ? 1 : -1;
   const frame = materials.trim;
 
@@ -351,7 +352,7 @@ function addRoomDetails(parent, kind, chapterId, wallSide) {
       box(parent, [0.055, 0.72, 0.04], [x, 2.05, backZ + faceDirection * 0.1], materials.paper, 'lecture-note');
     }
   } else if (kind === 'office' || kind === 'reception') {
-    wallPanel(-2.45, 2.2, 1.25, 0.82, materials.blue);
+    wallPanel(-2.3, 2.2, 1.25, 0.82, materials.blue);
     clock(2.55);
     box(parent, [0.9, 0.045, 0.06], [-2.45, 1.72, backZ + faceDirection * 0.1], materials.trim, 'wall-shelf');
   } else if (kind === 'library' || kind === 'archive') {
@@ -470,10 +471,16 @@ function addRoomLighting(group, centerX, centerZ, dark = false, kind = 'office')
     storage: 0.95
   };
   const color = dark ? 0xff6666 : (colors[kind] || 0xffdfb2);
+  const fixtureHousing = new THREE.MeshStandardMaterial({
+    color: dark ? 0x493238 : 0xe5e7eb,
+    roughness: 0.72,
+    metalness: 0.08
+  });
   const fixtureMaterial = new THREE.MeshBasicMaterial({ color });
-  box(group, [0.9, 0.035, 0.16], [centerX, 3.62, centerZ], fixtureMaterial, 'ceiling-light');
+  box(group, [1.32, 0.075, 0.34], [centerX, 3.62, centerZ], fixtureHousing, 'ceiling-light-housing');
+  box(group, [1.16, 0.025, 0.22], [centerX, 3.565, centerZ], fixtureMaterial, 'ceiling-light');
   const light = new THREE.PointLight(color, dark ? 0.65 : (intensities[kind] || 1.5), 11.5, 2);
-  light.position.set(centerX, 3.4, centerZ);
+  light.position.set(centerX, 3.38, centerZ);
   light.userData.roomKind = kind;
   group.add(light);
   return light;
