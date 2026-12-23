@@ -103,6 +103,7 @@ export default function universityHorror() {
         new THREE.BoxGeometry(0.12, 0.035, 0.025),
         new THREE.MeshBasicMaterial({ color: 0xd65a42 })
       );
+      terminalStatus.name = 'university-server-terminal-status';
       terminalStatus.position.set(0, 0.64, 0.105);
       serverTerminal.add(terminalStatus);
       const terminalPoint = world.points[5].terminal;
