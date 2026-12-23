@@ -636,12 +636,32 @@ export function createUniversityWorld(chapters) {
     const entity = chapter.encounter ? makeEntity(group, chapter.encounter.name) : null;
     if (entity) entities.push({ entity, chapterIndex: index });
 
+    // 隠れ場所は実際に生成している家具の脇に配置する。
+    // cover は家具のワールド座標AABB。プレイヤーは家具の裏側まで歩いて入る。
     const hidingSpots = chapter.id === 'library'
-      ? [{ id: 'library-shelf', name: '本棚の裏', x: -9.55, z: -6.3, target: { x: -9.05, z: -6.3 } }]
+      ? [{
+          id: 'library-shelf',
+          name: '閉架書庫の本棚の陰',
+          x: -9.2, z: -6.3,
+          target: { x: -9.2, z: -6.3 },
+          cover: { minX: -8.756, maxX: -8.314, minZ: -8.21, maxZ: -3.79 }
+        }]
       : chapter.id === 'server'
-        ? [{ id: 'server-rack', name: 'サーバーラックの裏', x: 9.5, z: -7.15, target: { x: 9.0, z: -7.15 } }]
+        ? [{
+            id: 'server-rack',
+            name: 'サーバーラックの陰',
+            x: 9.3, z: -7.15,
+            target: { x: 9.3, z: -7.15 },
+            cover: { minX: 7.807, maxX: 8.743, minZ: -7.918, maxZ: -6.552 }
+          }]
         : chapter.id === 'basement'
-          ? [{ id: 'basement-panel', name: '配電盤の陰', x: 9.5, z: 4.4, target: { x: 9.0, z: 4.4 } }]
+          ? [{
+              id: 'basement-power-unit',
+              name: '電源ユニットの陰',
+              x: 9.2, z: 4.4,
+              target: { x: 9.2, z: 4.4 },
+              cover: { minX: 7.352, maxX: 8.418, minZ: 3.888, maxZ: 4.862 }
+            }]
           : [];
 
     const areaBounds = {
