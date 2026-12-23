@@ -77,7 +77,7 @@ try{
       if (object.name === 'ceiling-light') ceilingLightDiffusers++;
       if (wallDetailNames.has(object.name)) {
         let roomNode = object.parent;
-        while (roomNode && !/^university-\\d{3}-(north-west|north-east|south-west|south-east)$/.test(roomNode.name)) roomNode = roomNode.parent;
+        while (roomNode && !(roomNode.name.startsWith('university-') && ['-north-west', '-north-east', '-south-west', '-south-east'].some(suffix => roomNode.name.endsWith(suffix)))) roomNode = roomNode.parent;
         if (!roomNode) {
           roomDetailsInsideBounds = false;
         } else {
