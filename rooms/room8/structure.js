@@ -21,6 +21,7 @@ import room8 from './index.js';
 import corridor from '../corridor/index.js';
 import { corridorGroup } from '../corridor/structure.js';
 import { monitorScreens } from '../../plugins/furniture/types.js';
+import { loadNoticeTexture } from '../../plugins/furniture/textures.js';
 export { monitorScreens };
 import { addBox as addMeshBox, ceilingTex, lightBarMat, makeCanvasTexture, wallMat } from '../common/geometry.js';
 
@@ -46,24 +47,8 @@ const carpetTex = makeCanvasTexture(
   18
 );
 
-// 廊下側ドアの黄色い掲示紙2枚
-const corridorDoorNoticeTex = makeCanvasTexture(256, 360, (ctx, w, h) => {
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(16, 18, w - 32, 145);
-  ctx.fillRect(16, 180, w - 32, 155);
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 15px sans-serif';
-  ctx.fillText('Q&A(Windows編)', 28, 44);
-  ctx.font = '12px sans-serif';
-  for (let y = 68; y < 150; y += 22) {
-    ctx.fillRect(28, y, w - 64, 6);
-  }
-  for (let y = 205; y < 320; y += 22) {
-    ctx.fillRect(28, y, w - 64, 6);
-  }
-});
+// ドア側の掲示紙は poster2・poster3 を使用（白い背景は既存の黄色に合わせる）。
+const doorNoticeTextures = [loadNoticeTexture('poster2.png'), loadNoticeTexture('poster3.png')];
 
 // 子扉ポスター（電子計算研究部）
 const clubPosterTex = makeCanvasTexture(220, 300, (ctx, w, h) => {
@@ -240,12 +225,14 @@ const subDoorPoster = new THREE.Mesh(
 subDoorPoster.position.set(0, 1.48, 0.03);
 fixedDoor.add(subDoorPoster);
 
-const mainDoorYellowPoster = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.32, 0.44),
-  new THREE.MeshLambertMaterial({ map: corridorDoorNoticeTex })
-);
-mainDoorYellowPoster.position.set(-0.36, 1.32, 0.03);
-entranceDoor.add(mainDoorYellowPoster);
+doorNoticeTextures.forEach((texture, index) => {
+  const poster = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.30, 0.225),
+    new THREE.MeshLambertMaterial({ map: texture })
+  );
+  poster.position.set(-0.36, 1.43 - index * 0.245, 0.03);
+  entranceDoor.add(poster);
+});
 
 const innerNotice = new THREE.Mesh(
   new THREE.PlaneGeometry(0.22, 0.3),
