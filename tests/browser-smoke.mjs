@@ -594,6 +594,46 @@ try{
     movedOn: true,
     nextArea: 'university-006'
   });
+  // 006では機材室のドライバーで端末カバーを外し、ログを取得するまで007へ進めない。
+  const serverTerminalResult = await page.evaluate(async () => {
+    const { host } = await import('/app.js');
+    const { player } = await import('/plugins/player/index.js');
+    const portal = host.plugins.get('portal');
+    const actions = host.registries.of('interactable').get('university-explore');
+    const door = portal.list().find(item => item.id === 'university-door-006');
+    const lockedBefore = door ? !door.canUse() : false;
+    const terminalBefore = actions.action().find(item => item.name === '構内ネットワーク端末');
+    const panel = player.areas.get('university-006').group.getObjectByName('university-server-terminal');
+    terminalBefore?.run();
+    const stillLockedWithoutTool = door ? !door.canUse() : false;
+    const equipmentRoom = actions.action().find(item => item.name === '機材室');
+    equipmentRoom?.run();
+    const terminalAfter = actions.action().find(item => item.name === '構内ネットワーク端末');
+    terminalAfter?.run();
+    const unlockedAfter = door ? door.canUse() : false;
+    return {
+      current: host.plugins.get('university-horror').current(),
+      lockedBefore,
+      terminalVisible: Boolean(panel),
+      terminalActionFound: Boolean(terminalBefore),
+      stillLockedWithoutTool,
+      equipmentActionFound: Boolean(equipmentRoom),
+      terminalActionAfterTool: Boolean(terminalAfter),
+      unlockedAfter,
+      greenIndicator: panel?.getObjectByName('')?.material?.color?.getHexString() ?? null
+    };
+  });
+  assert.deepEqual(serverTerminalResult, {
+    current: 'university-006',
+    lockedBefore: true,
+    terminalVisible: true,
+    terminalActionFound: true,
+    stillLockedWithoutTool: true,
+    equipmentActionFound: true,
+    terminalActionAfterTool: true,
+    unlockedAfter: true,
+    greenIndicator: null
+  });
   // PC のパーツを1つ取り付ける。作業中は扉を使えない
   const buildResult = await page.evaluate(async () => {
     const { host, hooks } = await import('/app.js');
