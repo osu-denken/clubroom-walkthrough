@@ -483,7 +483,6 @@ try{
       const appeared = await until(() => entity.visible);
       if (!appeared) return false;
       if (areaId === 'university-004' || areaId === 'university-006') {
-        const spots = area?.userData?.hidingSpots || [];
         const world = (await import('/rooms/university/structure.js')).createUniversityWorld(
           (await import('/rooms/university/chapters.json')).default
         );
