@@ -483,8 +483,15 @@ try{
       const appeared = await until(() => entity.visible);
       if (!appeared) return false;
       if (areaId === 'university-004' || areaId === 'university-006') {
+        const spots = area?.userData?.hidingSpots || [];
+        const world = (await import('/rooms/university/structure.js')).createUniversityWorld(
+          (await import('/rooms/university/chapters.json')).default
+        );
+        const spot = world.areas[areaId]?.hidingSpots?.[0];
+        if (!spot) return false;
+        p.set(spot.x, p.y, spot.z);
         const hide = host.registries.of('interactable').get('university-explore').action()
-          .find(item => item.verb === '隠れる');
+          .find(item => item.verb === '隠れる' && item.name === spot.name);
         if (!hide) return false;
         hide.run();
       }
