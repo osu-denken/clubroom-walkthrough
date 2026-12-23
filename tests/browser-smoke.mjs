@@ -149,8 +149,6 @@ try{
       roomDoorJambs,
       roomFloors,
       texturedFloors,
-      texturedWalls,
-      texturedFurniture,
       floorTextureRepeats: [...floorTextureRepeats],
       floorKindCount: floorKinds.size,
       floorColorCount: floorColors.size,
@@ -194,7 +192,7 @@ try{
     roomDoorJambs: 80,
     roomFloors: 40,
     texturedFloors: 40,
-
+    floorTextureRepeats: ['4x4'],
     floorKindCount: 14,
     floorColorCount: 14,
     roomCeilings: 40,
