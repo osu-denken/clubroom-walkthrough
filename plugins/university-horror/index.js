@@ -66,6 +66,7 @@ export default function universityHorror() {
       let currentIndex = 0;
       let gameActive = false;
       let laboratoryPowerOn = false;
+      let networkLogRetrieved = false;
       const laboratoryPanel = new THREE.Group();
       laboratoryPanel.name = 'university-laboratory-power-panel';
       const panelBody = new THREE.Mesh(
@@ -86,6 +87,34 @@ export default function universityHorror() {
       laboratoryPanel.add(panelSwitch);
       laboratoryPanel.position.set(1.25, 0, 0.55);
       world.areas['university-005'].group.add(laboratoryPanel);
+      const serverTerminal = new THREE.Group();
+      serverTerminal.name = 'university-server-terminal';
+      const terminalBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.92, 0.18),
+        new THREE.MeshStandardMaterial({ color: 0x283541, metalness: 0.45, roughness: 0.48 })
+      );
+      terminalBody.position.y = 1.0;
+      serverTerminal.add(terminalBody);
+      const terminalScreenMaterial = new THREE.MeshBasicMaterial({ color: 0x4d9bc2 });
+      const terminalScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.38), terminalScreenMaterial);
+      terminalScreen.position.set(0, 1.12, 0.101);
+      serverTerminal.add(terminalScreen);
+      const terminalStatus = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.035, 0.025),
+        new THREE.MeshBasicMaterial({ color: 0xd65a42 })
+      );
+      terminalStatus.position.set(0, 0.64, 0.105);
+      serverTerminal.add(terminalStatus);
+      const terminalPoint = world.points[5].terminal;
+      serverTerminal.position.set(terminalPoint.x, 0, terminalPoint.z);
+      world.areas['university-006'].group.add(serverTerminal);
+      context.onDispose(() => {
+        serverTerminal.traverse((object) => {
+          object.geometry?.dispose();
+          if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+          else object.material?.dispose();
+        });
+      });
       let finished = false;
       const visited = new Set();
       const collected = new Set();
@@ -401,6 +430,28 @@ export default function universityHorror() {
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
+          if (c.id === 'server' && !networkLogRetrieved) {
+            actions.push(actionFor(
+              world.points[currentIndex].terminal,
+              '調べる',
+              '構内ネットワーク端末',
+              () => {
+                if (!collected.has('ドライバー')) {
+                  show('端末のカバーが固定されている', '機材室でドライバーを探そう。端末を開くには工具が必要だ。', [
+                    { label: '戻る', primary: true, run: close }
+                  ]);
+                  return;
+                }
+                networkLogRetrieved = true;
+                terminalScreenMaterial.color.setHex(0x65c58a);
+                terminalStatus.material.color.setHex(0x65c58a);
+                show('ネットワークログを取得', '端末のカバーを外し、構内ネットワークのログを読み出した。地下設備区画へ続く通信記録が残っている。', [
+                  { label: 'ログを確認した', primary: true, run: close }
+                ]);
+              },
+              () => !finished && !networkLogRetrieved
+            ));
+          }
           if (c.id === 'laboratory' && !laboratoryPowerOn) {
             actions.push(actionFor(
               { x: 1.25, z: 1.05, wz: 1.05 },
@@ -471,7 +522,7 @@ export default function universityHorror() {
           reach: 1.15,
           name: () => `次の部屋：${chapters[index + 1].name}`,
           verb: '開ける',
-          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn),
+          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved),
           teleport: true,
           destination: () => ({ x: 0, z: 8.8 }),
           prepare(dt) {
@@ -537,6 +588,9 @@ export default function universityHorror() {
           currentIndex = 0;
           finished = false;
           laboratoryPowerOn = false;
+          networkLogRetrieved = false;
+          terminalScreenMaterial.color.setHex(0x4d9bc2);
+          terminalStatus.material.color.setHex(0xd65a42);
           panelScreenMaterial.color.setHex(0xd65a42);
           panelSwitch.rotation.x = 0;
           encounterRuntime = null;
