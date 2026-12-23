@@ -474,18 +474,20 @@ try{
       const areaId = host.plugins.get('university-horror').current();
       if (!areaId) return false;
       const area = player.areas.get(areaId);
+      const index = Number(areaId.slice(-3)) - 1;
+      const chapters = (await import('/rooms/university/chapters.json')).default;
+      const chapter = chapters[index];
       const entity = area?.group.getObjectByName(
-        areaId === 'university-003' ? 'entity-残響' :
-        areaId === 'university-004' ? 'entity-閲覧者' :
-        areaId === 'university-006' ? 'entity-巡回体' : ''
+        chapter?.encounter ? 'entity-' + chapter.encounter.name : ''
       );
-      if (!entity) return true;
+      if (!entity) return !chapter?.encounter;
+      const world = (await import('/rooms/university/structure.js')).createUniversityWorld(chapters);
+      // イベントは通路上で自動開始するため、扉前から実際の遭遇地点まで移動する。
+      const eventPoint = world.points[index].event;
+      p.set(eventPoint.x, p.y, eventPoint.z);
       const appeared = await until(() => entity.visible);
       if (!appeared) return false;
       if (areaId === 'university-004' || areaId === 'university-006') {
-        const world = (await import('/rooms/university/structure.js')).createUniversityWorld(
-          (await import('/rooms/university/chapters.json')).default
-        );
         const spot = world.areas[areaId]?.hidingSpots?.[0];
         if (!spot) return false;
         p.set(spot.x, p.y, spot.z);
@@ -500,7 +502,7 @@ try{
     };
     const entered = await use('university-entry');
     let reachedLab = entered;
-    for (const id of ['university-door-002','university-door-003','university-door-004','university-door-005']) {
+    for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004','university-door-005']) {
       if (!reachedLab) break;
       reachedLab = await use(id) && await clearEncounter();
     }
