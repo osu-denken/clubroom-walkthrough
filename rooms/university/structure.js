@@ -680,7 +680,13 @@ export function createUniversityWorld(chapters) {
           maxX: slot.x + ROOM_SIZE / 2,
           minZ: slot.z - ROOM_SIZE / 2,
           maxZ: slot.z + ROOM_SIZE / 2
-        }
+        },
+        furnitureBounds: roomColliders.map(collider => ({
+          minX: collider.minX * 1.3 + slot.x,
+          maxX: collider.maxX * 1.3 + slot.x,
+          minZ: collider.minZ * 1.3 + slot.z,
+          maxZ: collider.maxZ * 1.3 + slot.z
+        }))
       });
       addRoomLighting(group, slot.x, slot.z, chapter.id === 'dark-hall', definition.kind);
     }
