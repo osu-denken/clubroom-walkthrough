@@ -783,6 +783,7 @@ export function createUniversityWorld(chapters) {
       exit: { x: 0, z: -HALF_AREA + 0.55, wz: -HALF_AREA + 0.55 },
       sideRoom: { x: sideSlot.x + sideLocal.x, z: sideSlot.z + sideLocal.z, wz: sideSlot.z + sideLocal.z },
       item: { x: itemSlot.x + itemLocal.x, z: itemSlot.z + itemLocal.z, wz: itemSlot.z + itemLocal.z },
+      terminal: { x: ROOM_SLOTS[1].x + roomInteractionPoints[ROOM_SLOTS[1].id].x, z: ROOM_SLOTS[1].z + roomInteractionPoints[ROOM_SLOTS[1].id].z, wz: ROOM_SLOTS[1].z + roomInteractionPoints[ROOM_SLOTS[1].id].z },
       event: { x: 0, z: -1.8, wz: -1.8 },
       escapeZ: -HALF_AREA + 0.85,
       respawn: { x: 0, z: HALF_AREA - 1.05 }
