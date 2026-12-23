@@ -6,6 +6,28 @@ import { createUniversityWorld } from '../../rooms/university/structure.js';
 const STORAGE_KEY = 'university-horror:best-result';
 const roomId = (index) => `university-${chapters[index].number}`;
 
+// 線分と家具の水平AABBが交差するかを判定する。家具越しに見えない位置だけを隠れ場所として扱う。
+function isBlockedByCover(cover, from, to) {
+  if (!cover) return false;
+  let min = 0, max = 1;
+  for (const [origin, delta, lower, upper] of [
+    [from.x, to.x - from.x, cover.minX, cover.maxX],
+    [from.z, to.z - from.z, cover.minZ, cover.maxZ]
+  ]) {
+    if (Math.abs(delta) < 1e-8) {
+      if (origin < lower || origin > upper) return false;
+      continue;
+    }
+    let a = (lower - origin) / delta;
+    let b = (upper - origin) / delta;
+    if (a > b) [a, b] = [b, a];
+    min = Math.max(min, a);
+    max = Math.min(max, b);
+    if (min > max) return false;
+  }
+  return max >= 0 && min <= 1;
+}
+
 const STYLE = `
 .university-horror-panel{position:fixed;z-index:80;top:76px;left:16px;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 100px);overflow:auto;padding:18px;background:rgba(12,16,23,.96);border:1px solid #596273;border-radius:10px;color:#edf1f7;font:14px/1.65 system-ui,sans-serif;box-shadow:0 12px 40px #0008}
 .university-horror-panel[hidden]{display:none}
@@ -290,7 +312,9 @@ export default function universityHorror() {
         const escaped = player.position.z < world.points[runtime.index].escapeZ;
         const hidingSpots = world.areas[roomId(runtime.index)]?.hidingSpots ?? [];
         const selectedSpot = hidingSpots.find((spot) => spot.id === runtime.hiddenSpot);
-        const insideCover = selectedSpot && Math.hypot(player.position.x - selectedSpot.x, player.position.z - selectedSpot.z) < 0.48;
+        const insideCover = selectedSpot &&
+          Math.hypot(player.position.x - selectedSpot.x, player.position.z - selectedSpot.z) < 0.48 &&
+          isBlockedByCover(selectedSpot.cover, entity.position, player.position);
         if (runtime.hiddenSpot && (!insideCover || moved > 0.018)) runtime.hiddenSpot = null;
 
         // 残響：動くと音を拾われる。静止して音が止むのを待つ。
@@ -315,7 +339,7 @@ export default function universityHorror() {
           if (runtime.hiddenSpot && insideCover && runtime.still > 0.45) {
             entity.position.z = THREE.MathUtils.damp(entity.position.z, 7.5, 1.8, dt);
             if (entity.position.z > 3.0) finishEncounter(runtime.counter === 'hide'
-              ? '本棚の向こうへ足音が消えた。'
+              ? '家具の向こうへ足音が消えた。'
               : 'モニターの光が消え、気配が遠ざかった。');
             return;
           }
@@ -408,13 +432,18 @@ export default function universityHorror() {
             for (const spot of spots) {
               const target = { x: spot.target.x, z: spot.target.z, wz: spot.target.z };
               actions.push(actionFor(target, '隠れる', spot.name, () => {
-                context.player.group.position.set(spot.x, context.player.group.position.y, spot.z);
+                const playerPosition = context.player.group.position;
+                if (Math.hypot(playerPosition.x - spot.x, playerPosition.z - spot.z) >= 0.9) {
+                  context.showToast?.(spot.name + 'まで歩いて近づこう。');
+                  return;
+                }
                 encounterRuntime.hiddenSpot = spot.id;
                 encounterRuntime.still = 0;
-                encounterRuntime.lastX = spot.x;
-                encounterRuntime.lastZ = spot.z;
-                context.showToast?.(spot.name + 'に隠れた。動かずに待とう。');
-              }, () => !finished && encounterRuntime?.index === currentIndex));
+                encounterRuntime.lastX = playerPosition.x;
+                encounterRuntime.lastZ = playerPosition.z;
+                context.showToast?.(spot.name + 'に身を隠した。動かずに待とう。');
+              }, () => !finished && encounterRuntime?.index === currentIndex &&
+                Math.hypot(context.player.group.position.x - spot.x, context.player.group.position.z - spot.z) < 0.9));
             }
           }
           return actions;
