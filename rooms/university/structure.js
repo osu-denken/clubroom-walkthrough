@@ -658,8 +658,8 @@ export function createUniversityWorld(chapters) {
           ? [{
               id: 'basement-power-unit',
               name: '電源ユニットの陰',
-              x: 9.2, z: 4.4,
-              target: { x: 9.2, z: 4.4 },
+              x: 7.885, z: 5.5,
+              target: { x: 7.885, z: 5.5 },
               cover: { minX: 7.352, maxX: 8.418, minZ: 3.888, maxZ: 4.862 }
             }]
           : [];
