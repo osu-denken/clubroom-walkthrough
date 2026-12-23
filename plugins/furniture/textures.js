@@ -1,5 +1,35 @@
 // 部室の家具に貼る絵（キャンバスで描くテクスチャ）
+import * as THREE from 'three';
 import { makeCanvasTexture } from '../../rooms/common/geometry.js';
+
+// 掲示紙画像。白い余白だけ既存の黄色い掲示紙と同じ色に合わせる。
+export function loadNoticeTexture(filename) {
+  const texture = new THREE.Texture();
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      // 白い背景のみを #fef08a に変更。文字・写真・紙の色味は維持する。
+      if (data[i] > 238 && data[i + 1] > 238 && data[i + 2] > 238) {
+        data[i] = 254;
+        data[i + 1] = 240;
+        data[i + 2] = 138;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    texture.image = canvas;
+    texture.needsUpdate = true;
+  };
+  image.src = new URL(`../../rooms/room8/assets/${filename}`, import.meta.url).href;
+  return texture;
+}
 
 // 木目デスク天板
 export const woodTex = makeCanvasTexture(256, 256, (ctx, w, h) => {
@@ -75,7 +105,14 @@ export const legacyCodeScreenTex = makeCanvasTexture(512, 288, (ctx, w, h) => {
   }
 });
 
-// サーバーラック側面掲示紙（iDRAC9 / Proxmox / Windows Q&A）
+// サーバーラック掲示紙（実画像は rooms/room8/assets に配置）
+export const rackPosterTextures = [
+  loadNoticeTexture('poster1.png'),
+  loadNoticeTexture('poster2.png'),
+  loadNoticeTexture('poster3.png')
+];
+
+/* 旧Canvas掲示紙
 export const rackPosterTex = makeCanvasTexture(320, 460, (ctx, w, h) => {
   ctx.fillStyle = '#f1f5f9';
   ctx.fillRect(0, 0, w, h);
@@ -108,6 +145,7 @@ export const rackPosterTex = makeCanvasTexture(320, 460, (ctx, w, h) => {
   ctx.fillText('Q1 OneDriveとは  Q2 Windows Serverとは', 28, 342);
   ctx.fillText('Q3 Windowsのデメリット  Q4 メリット', 28, 368);
 });
+*/
 
 // Take Free 緑コンテナラベル
 export const takeFreeTex = makeCanvasTexture(256, 160, (ctx, w, h) => {
