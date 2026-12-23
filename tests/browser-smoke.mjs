@@ -470,10 +470,31 @@ try{
       p.set(at.x, 0, at.z);
       return portal.use(id) && await until(() => !portal.isUsing());
     };
+    const clearEncounter = async () => {
+      const areaId = host.plugins.get('university-horror').current();
+      if (!areaId) return false;
+      const area = player.areas.get(areaId);
+      const entity = area?.group.getObjectByName(
+        areaId === 'university-003' ? 'entity-残響' :
+        areaId === 'university-004' ? 'entity-閲覧者' :
+        areaId === 'university-006' ? 'entity-巡回体' : ''
+      );
+      if (!entity) return true;
+      const appeared = await until(() => entity.visible);
+      if (!appeared) return false;
+      if (areaId === 'university-004' || areaId === 'university-006') {
+        const hide = host.registries.of('interactable').get('university-explore').action()
+          .find(item => item.verb === '隠れる');
+        if (!hide) return false;
+        hide.run();
+      }
+      return await until(() => !entity.visible);
+    };
     const entered = await use('university-entry');
     let reachedLab = entered;
     for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004']) {
-      reachedLab = reachedLab && await use(id);
+      if (!reachedLab) break;
+      reachedLab = await use(id) && await clearEncounter();
     }
     const labCurrent = host.plugins.get('university-horror').current();
     const lockedBefore = !(await use('university-door-005'));
