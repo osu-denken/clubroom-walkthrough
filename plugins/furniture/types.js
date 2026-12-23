@@ -5,7 +5,7 @@ import {
   codeScreenTex,
   kodeScreenTex,
   legacyCodeScreenTex,
-  rackPosterTex,
+  rackPosterTextures,
   takeFreeTex,
   wallpaperTex,
   whiteboardTex,
@@ -151,12 +151,15 @@ function serverRack() {
   for (const z of [-0.025, -0.675]) addBox(0.045, 1.83, 0.045, frameMat, 0, 0, z, door);
   for (const y of [-0.935, 0.935]) addBox(0.045, 0.04, 0.69, frameMat, 0, y, -0.35, door);
   const handle = addBox(0.055, 0.22, 0.04, frameMat, 0.035, -0.08, -0.615, door);
-  const poster = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.42, 0.58),
-    new THREE.MeshLambertMaterial({ map: rackPosterTex })
-  );
-  poster.position.set(0.04, 1.28, 0.378);
-  g.add(poster);
+  // サーバーラック前面の掲示紙。上から poster1、poster2、poster3。
+  rackPosterTextures.forEach((texture, index) => {
+    const poster = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 0.29),
+      new THREE.MeshLambertMaterial({ map: texture })
+    );
+    poster.position.set(0.04, 1.58 - index * 0.31, 0.378);
+    g.add(poster);
+  });
   addBox(0.38, 0.2, 0.34, 0xf8fafc, -0.14, 2.1, 0.1, g);
   addBox(0.34, 0.16, 0.28, 0xe2e8f0, 0.12, 2.08, -0.1, g);
   g.userData.door = door;
