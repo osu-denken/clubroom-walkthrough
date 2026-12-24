@@ -686,14 +686,16 @@ try{
     const get = (id) => host.plugins.get(id), wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
     if (player.sitState.active) { player.sitting.standUp(); await wait(1500); }
     const lit = get('lights').isLit('room8');
-    get('lights').toggle('room.8.light');
+    await get('lights').toggle('room.8.light');
     const lights = get('lights').isLit('room8') !== lit;
-    get('lights').toggle('room.8.light');
-    get('fan').toggle('fan');
+    await get('lights').toggle('room.8.light');
+    await get('fan').toggle('fan');
     const fan = get('fan').isOn('fan');
-    get('fan').toggle('fan');
+    await get('fan').toggle('fan');
     const { seats } = await import('/rooms/room8/structure.js');
-    player.sitting.sitDown(seats.find(seat => seat.hasMonitor));
+    const monitorSeat = seats.find(seat => seat.hasMonitor);
+    player.group.position.set(monitorSeat.x + .6, 0, monitorSeat.wz);
+    player.sitting.sitDown(monitorSeat);
     for (let i = 0; i < 200 && player.sitState.phase !== 'seated'; i++) await wait(50);
     get('monitor').open(); await wait(800);
     const monitorOpened = get('monitor').isOpen();

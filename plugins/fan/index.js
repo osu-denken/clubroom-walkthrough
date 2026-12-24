@@ -37,9 +37,7 @@ export default function fan() {
             margin: 0.15,
             verb: t(verb),
             name: t('fan.name'),
-            run: () => {
-              toggle(item);
-            },
+            run: () => toggle(item),
             available: () => !context.plugin('furniture-carry', { optional: true })?.isCarried(id)
           });
           const actions = [action('fan.turnOn'), action('fan.turnOff')];
@@ -63,10 +61,7 @@ export default function fan() {
       });
       return {
         isOn: (id) => fans.get(id)?.power.on ?? false,
-        toggle: (id) => {
-          const item = fans.get(id);
-          if (item) toggle(item);
-        }
+        toggle: (id) => fans.has(id) && toggle(fans.get(id))
       };
     }
   };
