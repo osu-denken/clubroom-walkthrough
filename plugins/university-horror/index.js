@@ -67,6 +67,7 @@ export default function universityHorror() {
       let gameActive = false;
       let laboratoryPowerOn = false;
       let networkLogRetrieved = false;
+      let clubroomMessageRead = false;
       const laboratoryPanel = new THREE.Group();
       laboratoryPanel.name = 'university-laboratory-power-panel';
       const panelBody = new THREE.Mesh(
@@ -116,6 +117,26 @@ export default function universityHorror() {
           else object.material?.dispose();
         });
       });
+      const clubroomPc = new THREE.Group();
+      clubroomPc.name = 'university-clubroom-message-pc';
+      const pcBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.42, 0.58),
+        new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.35, roughness: 0.5 })
+      );
+      pcBody.position.y = 0.72;
+      clubroomPc.add(pcBody);
+      const pcScreenMaterial = new THREE.MeshBasicMaterial({ color: 0x173d50 });
+      const pcScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.31), pcScreenMaterial);
+      pcScreen.position.set(0, 1.0, 0.27);
+      clubroomPc.add(pcScreen);
+      const pcPoint = world.points[6].terminal;
+      clubroomPc.position.set(pcPoint.x, 0, pcPoint.z);
+      world.areas['university-007'].group.add(clubroomPc);
+      context.onDispose(() => clubroomPc.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material?.dispose();
+      }));
       let finished = false;
       const visited = new Set();
       const collected = new Set();
@@ -436,6 +457,21 @@ export default function universityHorror() {
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
+          if (c.id === 'clubroom' && !clubroomMessageRead) {
+            actions.push(actionFor(
+              world.points[currentIndex].terminal,
+              '調べる',
+              '部室のPC',
+              () => {
+                clubroomMessageRead = true;
+                pcScreenMaterial.color.setHex(0x65c58a);
+                show('PCに残されたメッセージ', '「地下設備区画の電源系統は中央制御室から切り離されている。設備を復旧する前に、監視記録を確認してほしい。」', [
+                  { label: 'メッセージを読んだ', primary: true, run: close }
+                ]);
+              },
+              () => !finished && !clubroomMessageRead
+            ));
+          }
           if (c.id === 'server' && !networkLogRetrieved) {
             actions.push(actionFor(
               world.points[currentIndex].terminal,
@@ -528,7 +564,7 @@ export default function universityHorror() {
           reach: 1.15,
           name: () => `次の部屋：${chapters[index + 1].name}`,
           verb: '開ける',
-          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved),
+          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved) && (chapter.id !== 'clubroom' || clubroomMessageRead),
           teleport: true,
           destination: () => ({ x: 0, z: 8.8 }),
           prepare(dt) {
@@ -595,6 +631,8 @@ export default function universityHorror() {
           finished = false;
           laboratoryPowerOn = false;
           networkLogRetrieved = false;
+          clubroomMessageRead = false;
+          pcScreenMaterial.color.setHex(0x173d50);
           terminalScreenMaterial.color.setHex(0x4d9bc2);
           terminalStatus.material.color.setHex(0xd65a42);
           panelScreenMaterial.color.setHex(0xd65a42);
