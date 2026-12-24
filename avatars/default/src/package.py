@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from crotch import close_crotch
 from wardrobe import make_wardrobe
 
 HERE = Path(__file__).resolve().parent
@@ -2274,6 +2275,29 @@ def blunt_bangs(cut=1.092, start=1.17):
 by_name['blunt'] = blunt_bangs()
 
 
+# 頭頂部が平らに見えないように、髪の上部を持ち上げ、左右をふくらませる。前髪を切りそろえた後に行い、どの髪型でも頭の形をそろえる
+HAIR_LIFT, HAIR_SIDE = 0.024, 0.006  # 頭頂部を上げる量と、上部の左右を外へ出す量（m）
+HAIR_CENTER = 0.071084  # 頭頂部の中心の奥行き（m）
+
+
+def fluff(points):
+    x, y, z = np.asarray(points, float).T
+    depth = z - HAIR_CENTER
+    near = np.minimum(1, (x / 0.2) ** 2 + (depth / 0.2) ** 2)
+    grow = 1 + 0.06 * ease(y, 1.12, 1.24)
+    side = HAIR_SIDE * np.exp(-(((y - 1.265) / 0.055) ** 2)) * ease(abs(x), 0.03, 0.12)
+    return np.stack([x * grow + np.sign(x) * side, y + HAIR_LIFT * ease(y, 1.13, 1.27) * (1 - near**2) + side * 0.75, HAIR_CENTER + depth * grow], 1)
+
+
+for name in ('hairBase', 'bangs', 'blunt'):
+    by_name[name] = {**by_name[name], 'position': fluff(by_name[name]['position']).astype('<f4')}
+# 髪飾りは形を変えず、髪と同じだけ動かす
+for name in {'clipFace', 'clipWindow'} & set(by_name):
+    p = by_name[name]['position']
+    middle = (p.min(0) + p.max(0)) / 2
+    by_name[name] = {**by_name[name], 'position': (p + fluff(middle[None])[0] - middle).astype('<f4')}
+
+
 # 部分の標準の色は、その部分の画素の代表値とする
 def standard(zone):
     if zone == 'hairTip':
@@ -2427,13 +2451,19 @@ def collect_zones(label, material, p):
             zone_nodes[zone].append(label)
 
 
+built = {}
+for label, primitives in MESHES.items():
+    for material, members in primitives:
+        built[label, material] = join(material, [by_name[n] for n in members], MORPHS.get(label, []))
+        collect_zones(label, material, built[label, material])
+close_crotch({label: p for (label, _), p in built.items()})
+
 meshes = []
 for label, primitives in MESHES.items():
     targets = MORPHS.get(label, [])
     mesh = {'name': label, 'primitives': []}
-    for material, members in primitives:
-        p = join(material, [by_name[n] for n in members], targets)
-        collect_zones(label, material, p)
+    for material, _ in primitives:
+        p = built[label, material]
         primitive = {
             'attributes': {
                 'POSITION': accessor(floats(p['position']), 'VEC3', 34962, True),
@@ -2491,7 +2521,7 @@ customize = {
             'value': 'shorts' if SHELL else 'skirt',
             'options': [
                 {'id': 'skirt', 'nodes': ['Skirt'], 'morphs': {'length': own(False)}},
-                {'id': 'shorts', 'nodes': ['Shorts'], 'morphs': {'length': own(True)}},
+                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Briefs'], 'morphs': {'length': own(True)}},
                 {'id': 'hakamaSkirt', 'nodes': ['Hakama Skirt'], 'morphs': {'length': own(False)}},
                 {'id': 'hakamaPants', 'nodes': ['Hakama Pants'], 'morphs': {'length': own(False)}},
                 {'id': 'maidSkirt', 'nodes': ['Maid Skirt'], 'morphs': {'length': own(False)}},
