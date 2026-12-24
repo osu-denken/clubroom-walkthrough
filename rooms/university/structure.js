@@ -487,10 +487,28 @@ function findOpenRoomPoint(colliders, entranceSide) {
   for (const z of [preferredZ, preferredZ * 0.72, 0.55 * Math.sign(preferredZ), 0, -0.55 * Math.sign(preferredZ), -preferredZ * 0.72, -preferredZ]) {
     for (const x of [0, -1.45, 1.45, -0.85, 0.85]) candidates.push({ x, z });
   }
-  return candidates.find(({ x, z }) => colliders.every((box) =>
-    x < box.minX - 0.12 || x > box.maxX + 0.12 ||
-    z < box.minZ - 0.12 || z > box.maxZ + 0.12
-  )) ?? { x: 0, z: 0 };
+
+  const isClear = ({ x, z }) => Math.abs(x) <= ROOM_SIZE / 2 - 0.25 &&
+    Math.abs(z) <= ROOM_SIZE / 2 - 0.25 &&
+    colliders.every((box) =>
+      x < box.minX - 0.28 || x > box.maxX + 0.28 ||
+      z < box.minZ - 0.28 || z > box.maxZ + 0.28
+    );
+  const preferred = candidates.find(isClear);
+  if (preferred) return preferred;
+
+  // Furniture layouts can change. Search the whole walkable floor before giving
+  // up; never silently put an item or interaction target at the blocked origin.
+  const fallback = [];
+  for (let z = -3.5; z <= 3.5001; z += 0.35) {
+    for (let x = -3.5; x <= 3.5001; x += 0.35) fallback.push({ x, z });
+  }
+  fallback.sort((a, b) =>
+    Math.hypot(a.x, a.z - preferredZ) - Math.hypot(b.x, b.z - preferredZ)
+  );
+  const clearPoint = fallback.find(isClear);
+  if (!clearPoint) throw new Error('No unobstructed interaction point found in university room');
+  return clearPoint;
 }
 
 function addRoomWindow(parent, slot) {
