@@ -474,7 +474,8 @@ try{
     result.home = carry.read(f.id)[3];
     carry.apply(f.id, initial);
     const at = rackHandle.getWorldPosition(p.clone());
-    for (const [dx, dz] of [[.45, 0], [-.45, 0], [0, .45], [0, -.45]]) { p.set(at.x + dx, 0, at.z + dz); if (doors.canUseRack()) break; }
+    // 案内が出てから操作する利用者と同じく、使える状態になるのを待ってから開ける
+    await until(() => [[.45, 0], [-.45, 0], [0, .45], [0, -.45]].some(([dx, dz]) => { p.set(at.x + dx, 0, at.z + dz); return doors.canUseRack(); }));
     doors.setRackOpen(true);
     result.rack = await until(() => rackDoor.rotation.y < -1.5 && !doors.isUsingDoor());
     return result;
