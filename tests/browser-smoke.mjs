@@ -136,6 +136,15 @@ try{
         spot.z < box.minZ - 0.12 || spot.z > box.maxZ + 0.12
       ))
     );
+    // 隠れ場所の遮蔽物は、推測した座標ではなく実際の家具コライダーと一致していなければならない。
+    const hidingCoversMatchFurniture = Object.values(world.areas).every(area =>
+      area.hidingSpots.every(spot => area.colliders().some(box =>
+        Math.abs(box.minX - spot.cover.minX) < 0.025 &&
+        Math.abs(box.maxX - spot.cover.maxX) < 0.025 &&
+        Math.abs(box.minZ - spot.cover.minZ) < 0.025 &&
+        Math.abs(box.maxZ - spot.cover.maxZ) < 0.025
+      ))
+    );
     const blockedAt = (x, z) => colliders.some(box => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
     return {
       areaCount: Object.keys(world.areas).length,
@@ -170,6 +179,7 @@ try{
       lightIntensityCount: lightIntensities.size,
       targetsClear,
       hidingSpotsClear,
+      hidingCoversMatchFurniture,
       collisionBoxes: colliders.length,
       nwDoorOpen: !blockedAt(-6, -2),
       wallBlocksRoom: blockedAt(-8, -2),
@@ -213,6 +223,7 @@ try{
     lightIntensityCount: 14,
     targetsClear: true,
     hidingSpotsClear: true,
+    hidingCoversMatchFurniture: true,
     collisionBoxes: 37,
     nwDoorOpen: true,
     wallBlocksRoom: true,
