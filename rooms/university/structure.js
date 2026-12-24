@@ -740,7 +740,7 @@ export function createUniversityWorld(chapters) {
           name: '閉架書庫の本棚の陰',
           x: -9.2, z: -6.3,
           target: { x: -9.2, z: -6.3 },
-          cover: { minX: -8.756, maxX: -8.314, minZ: -8.21, maxZ: -3.79 }
+          cover: { minX: -8.769, maxX: -8.301, minZ: -7.69, maxZ: -4.96 }
         }]
       : chapter.id === 'server'
         ? [{

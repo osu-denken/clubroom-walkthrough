@@ -386,18 +386,18 @@ try{
     const { host } = await import('/app.js');
     const { isOpen, setOpen, update: updateFridge } = host.plugins.get('fridge');
     const readFridgeOpen = (name) => isOpen('fridge', name), setFridgeOpen = (name, open) => setOpen('fridge', name, open);
-    setFridgeOpen('upper', true);
+    await setFridgeOpen('upper', true);
     updateFridge(0.05);
     const moving = fridgeDoors.upper.rotation.y > 0 && fridgeDoors.upper.rotation.y < Math.PI / 2;
     for (let i = 0; i < 20; i++) updateFridge(0.05);
     const upperOnly = readFridgeOpen('upper') && !readFridgeOpen('lower') &&
       fridgeDoors.upper.rotation.y === Math.PI / 2 && fridgeDoors.lower.rotation.y === 0;
-    setFridgeOpen('upper', false);
-    setFridgeOpen('lower', true);
+    await setFridgeOpen('upper', false);
+    await setFridgeOpen('lower', true);
     for (let i = 0; i < 20; i++) updateFridge(0.05);
     const lowerOnly = !readFridgeOpen('upper') && readFridgeOpen('lower') &&
       fridgeDoors.upper.rotation.y === 0 && fridgeDoors.lower.rotation.y === Math.PI / 2;
-    setFridgeOpen('lower', false);
+    await setFridgeOpen('lower', false);
     return { moving, upperOnly, lowerOnly, dynamic: Object.values(fridgeDoors).every(door => door.matrixAutoUpdate && door.children.length > 0) };
   });
   assert.deepEqual(fridgeResult, { moving: true, upperOnly: true, lowerOnly: true, dynamic: true });
@@ -449,14 +449,14 @@ try{
     const pick = async () => { p.set(f.target.x + .6, 0, f.target.wz); await carry.beginCarry(f.id); return until(() => carry.getCarry()?.phase === 'hold'); };
     const pass = async () => {
       const at = portal.list().find(item => item.id === 'room8').anchor.getWorldPosition(p.clone());
-      p.set(at.x, 0, at.z + (portal.area() === 'room8' ? -.45 : .45));
+      p.set(at.x, 0, at.z + (portal.room() === 'room8' ? -.45 : .45));
       return portal.use('room8') && until(() => !portal.isUsing());
     };
     const put = async (x, z, yaw) => { p.set(x, 0, z); player.group.rotation.y = yaw; await carry.placeCarry(); return until(() => !carry.getCarry() && !carry.carryBusy()); };
     const result = { picked: await pick(), left: await pass(), kept: carry.getCarry()?.phase };
     await put(3, 5.6, Math.PI / 2);
     result.hall = carry.read(f.id)[3];
-    result.shown = f.group.parent === player.areas.get('corridor').group && f.group.visible;
+    result.shown = f.group.parent === player.rooms.get('corridor').group && f.group.visible;
     // 廊下に置いた椅子には座れて、モニターの操作は出ない
     p.set(3.3, 0, 5.6);
     const selected = () => player.interaction.update();
@@ -503,10 +503,10 @@ try{
     const gameDoor = portal.list().find(item => item.id === 'university-entry');
     const gameAnchor = gameDoor.anchor.getWorldPosition(p.clone());
     const entered = await use('university-entry', gameAnchor);
-    const active = portal.area() === 'university-001' && horror.current() === 'university-001';
+    const active = portal.room() === 'university-001' && horror.current() === 'university-001';
     const emptyRoomDoorsStaySeparate = ['room7', 'room9'].every(id => {
       const item = portal.list().find(entry => entry.id === id);
-      return item && item.areas.includes(id) && !item.areas.includes('university-001');
+      return item && item.rooms.includes(id) && !item.rooms.includes('university-001');
     });
     const exitAnchor = gameDoor.anchor.getWorldPosition(p.clone());
     const returned = await use('university-entry', { x: exitAnchor.x, z: exitAnchor.z - 0.45 });
@@ -516,7 +516,7 @@ try{
       active,
       emptyRoomDoorsStaySeparate,
       returned,
-      inactiveAfterReturn: portal.area() === 'corridor' && horror.current() === null
+      inactiveAfterReturn: portal.room() === 'corridor' && horror.current() === null
     };
   });
   assert.deepEqual(universityDoorResult, {
@@ -553,7 +553,7 @@ try{
     const clearEncounter = async () => {
       const areaId = host.plugins.get('university-horror').current();
       if (!areaId) return false;
-      const area = player.areas.get(areaId);
+      const area = player.rooms.get(areaId);
       const index = Number(areaId.slice(-3)) - 1;
       const chapters = (await import('/rooms/university/chapters.json')).default;
       const chapter = chapters[index];
@@ -590,7 +590,7 @@ try{
     const lockedBefore = !(await use('university-door-005'));
     const action = host.registries.of('interactable').get('university-explore').action()
       .find(item => item.name === '実験棟の電源盤');
-    const panelVisible = Boolean(player.areas.get('university-005').group.getObjectByName('university-laboratory-power-panel'));
+    const panelVisible = Boolean(player.rooms.get('university-005').group.getObjectByName('university-laboratory-power-panel'));
     action?.run();
     const unlockedAfter = await use('university-door-005');
     const nextArea = host.plugins.get('university-horror').current();
@@ -620,7 +620,7 @@ try{
     const door = portal.list().find(item => item.id === 'university-door-006');
     const lockedBefore = door ? !door.canUse() : false;
     const terminalBefore = actions.action().find(item => item.name === '構内ネットワーク端末');
-    const panel = player.areas.get('university-006').group.getObjectByName('university-server-terminal');
+    const panel = player.rooms.get('university-006').group.getObjectByName('university-server-terminal');
     terminalBefore?.run();
     const stillLockedWithoutTool = door ? !door.canUse() : false;
     const equipmentRoom = actions.action().find(item => item.name === '機材室');

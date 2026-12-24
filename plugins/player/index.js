@@ -44,6 +44,7 @@ function createAvatarBar() {
 }
 
 export default function playerPlugin({
+  app,
   spawn = [0, 0, 0],
   heading = 0,
   radius = 0.26,
@@ -65,14 +66,14 @@ export default function playerPlugin({
           .registry('seats')
           .entries()
           .flatMap(([, list]) => list());
-      player = createPlayer(context.app, {
+      player = createPlayer(app, {
         spawn,
         radius,
         ceiling,
         keys,
         // 座るキーでは、その場の床に座る（座っていれば立つ）。近くの椅子には操作の案内から座る
         commands: { sit: () => (player.sitState.active ? player.sitting.standUp() : player.sitting.sitOnFloor()) },
-        // 歩ける範囲・当たり判定・カメラの範囲は、各部屋（rooms/）のエリアで決める
+        // 歩ける範囲・当たり判定・カメラの範囲は、各部屋（rooms/）で決める
         seats,
         interaction,
         avatar: {

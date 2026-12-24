@@ -36,10 +36,10 @@ for (const room of Object.values(adjacentRooms)) {
 }
 scene.add(roomArea, entranceGroup, corridorGroup);
 
-// 各エリアの three.js のグループ。今いるエリアと移る先のエリアだけを表示する（開いたドア越しに見せる分は script.js の area:visible）
+// 各部屋の three.js のグループ。今いる部屋と移る先の部屋だけを表示する（開いたドア越しに見せる分は script.js の room:visible）
 for (const [id, group] of [
   ['room8', roomArea],
   ['corridor', corridorGroup],
   ...Object.entries(adjacentRooms).map(([n, room]) => [`room${n}`, room.group])
 ])
-  player.areas.get(id).group = group;
+  player.rooms.get(id).group = group;

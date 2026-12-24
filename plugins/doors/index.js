@@ -1,14 +1,16 @@
 // 部室のドア（入口・隣の空き部屋・サーバーラック）。ドアノブへ手を伸ばし、開けてくぐり、閉める。
-// 入口と空き部屋の扉は metaroom の portal プラグインの出入口として登録し、どのエリア
+// 入口と空き部屋の扉は metaroom の portal プラグインの出入口として登録し、どの部屋
 // （room8・corridor・room7・room9）にいるかは portal が管理する。サーバーラックは開け閉めだけの扉とする
 //
 // 部屋は登録先 door-world に { world, layout } を登録し、そのあと init() を呼ぶ（最初の 1 件を使う）
 //   world: 扉とドアノブ（entranceDoor・entranceHandle・rackDoor・rackHandle・adjacentRooms・gameDoor）/ layout: 扉まわりの寸法
-// options（config/doors.json）: area（最初にいるエリア）・radius（プレイヤーの半径）・shared（扉の開閉を共有するキー。省略すると共有しない）
+// options（config/doors.json）: room（最初にいる部屋）・radius（プレイヤーの半径）・shared（扉ごとの、共有する物の ID）
 // フック: 判定 doors:use（false を返すと、扉を使えない）
 import * as THREE from 'three';
 import { VIEW, wrapAngle } from 'metaroom';
 import portal from 'metaroom/plugins/portal';
+import { Switch } from '../shared/switch.js';
+import { Doorway } from './doorway.js';
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';
 
@@ -18,11 +20,9 @@ const DOOR_SPEED = 3.8;
 const REACH_TIME = 0.32;
 const HAND_SWING_SPEED = 2.8;
 const HANDLE_REACH = 0.62;
-// 誰かが通るために開けた扉を、開いたままにしておく時間（秒）。通り抜けるのにかかる時間より長くする
-const LEFT_OPEN_TIME = 8;
 
-function createDoors(context, { world, layout, player: playerApi, posture, canUse, playEmote, playSfx }) {
-  const { t } = context;
+function createDoors(context, { world, layout, shared, player: playerApi, posture, canUse, playEmote, playSfx }) {
+  const { t, entities } = context;
   const { entranceDoor, entranceHandle, rackDoor, rackHandle, adjacentRooms, gameDoor } = world;
   // 開け閉めする扉は、行列の再計算を止めない（metaroom の freezeStatic）
   for (const door of [entranceDoor, rackDoor, gameDoor.door, ...Object.values(adjacentRooms).map((room) => room.door)])
@@ -101,12 +101,28 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   };
   context.register('avatar-action', 'open-door', () => remoteOpenDoor);
 
+  // 通り抜けるための扉（three.js の扉 → 共有する物）
+  const doorways = new Map();
+  const passing = new Set(); // 自分が開けて通っている扉
+  function enterDoorway(door) {
+    if (passing.has(door)) return;
+    passing.add(door);
+    entities.perform(doorways.get(door), 'enter');
+  }
+  // 通り終えたことを知らせる。ほかの参加者が通っていて、開けたままにする場合は true を返す
+  function leaveDoorway(door) {
+    const doorway = doorways.get(door);
+    if (passing.delete(door)) entities.perform(doorway, 'leave');
+    if (!doorway.usedByOthers(entities.selfId)) return false;
+    remoteTargets.set(door, -Math.PI / 2);
+    return true;
+  }
   // 入口と空き部屋の扉（portal の出入口）。通る前に向きを変えて手を伸ばし、扉を開ける。通った後に閉める
-  function passage({ id, areas, door, handle, name, offsetX = () => 0 }) {
+  function passage({ id, rooms, door, handle, name, offsetX = () => 0 }) {
     let phase = 'turn';
     return {
       id,
-      areas,
+      rooms,
       anchor: handle,
       reach: HANDLE_REACH,
       verb: () => t('doors.enter'),
@@ -139,6 +155,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
           reachTime += dt;
           if (reachTime < REACH_TIME) return false;
           phase = 'opening';
+          enterDoorway(door);
           playAt('entrance-open', handle);
         }
         door.rotation.y = Math.max(-Math.PI / 2, door.rotation.y - HAND_SWING_SPEED * dt);
@@ -148,6 +165,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
         return true;
       },
       finish(dt) {
+        if (leaveDoorway(door)) return true;
         door.rotation.y = Math.min(0, door.rotation.y + DOOR_SPEED * dt);
         if (door.rotation.y < 0) return false;
         playAt('entrance-close', handle);
@@ -158,7 +176,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   const portals = [
     passage({
       id: 'room8',
-      areas: ['room8', 'corridor'],
+      rooms: ['room8', 'corridor'],
       door: entranceDoor,
       handle: entranceHandle,
       name: 'doors.entrance'
@@ -166,7 +184,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     ...[7, 9].map((n) =>
       passage({
         id: `room${n}`,
-        areas: ['corridor', `room${n}`],
+        rooms: ['corridor', `room${n}`],
         door: adjacentRooms[n].door,
         handle: adjacentRooms[n].handle,
         name: 'doors.emptyRoom',
@@ -174,11 +192,11 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       })
     )
   ];
-  // 大産電研大学の入口（廊下の南側の扉）。ゲームのエリアは離れた空間として扱うため、扉を開けた後に移す
-  const GAME_AREA = 'university-001';
+  // 大産電研大学の入口（廊下の南側の扉）。ゲームの部屋は離れた空間として扱うため、扉を開けた後に移す
+  const GAME_ROOM = 'university-001';
   const gameEntrance = passage({
     id: 'university-entry',
-    areas: ['corridor', GAME_AREA],
+    rooms: ['corridor', GAME_ROOM],
     door: gameDoor.door,
     handle: gameDoor.handle,
     name: 'doors.university'
@@ -188,7 +206,7 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     // ゲームの側では、正面玄関（001）の手前の扉を使う
     anchor: {
       getWorldPosition: (target) =>
-        portalApi.area() === GAME_AREA ? target.set(0, 1, 9.85) : gameDoor.handle.getWorldPosition(target)
+        portalApi.room() === GAME_ROOM ? target.set(0, 1, 9.85) : gameDoor.handle.getWorldPosition(target)
     },
     teleport: true,
     destination: (from) => (from === 'corridor' ? { x: 0, z: 8.8 } : { x: gameDoorPassageX, z: corrSouthZ - 0.75 }),
@@ -197,20 +215,20 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
       if (info.from === 'corridor') return gameEntrance.prepare(dt, info);
       // 廊下の扉は離れた場所にあるため、手を伸ばさずに開ける
       remoteTargets.delete(gameDoor.door);
+      enterDoorway(gameDoor.door);
       gameDoor.door.rotation.y = Math.max(-Math.PI / 2, gameDoor.door.rotation.y - HAND_SWING_SPEED * dt);
       return gameDoor.door.rotation.y <= -Math.PI / 2;
     }
   });
   const portalApi = context.plugin('portal');
-  // 離れたエリアは部室や廊下と同じ座標に重なるため、移り終えるまで表示しない
-  context.hooks.filter('area:visible', (visible, id) => {
+  // 離れた部屋は部室や廊下と同じ座標に重なるため、移り終えるまで表示しない
+  context.hooks.filter('room:visible', (visible, id) => {
     const current = portalApi.current();
     return current?.portal.teleport && current.phase === 'prepare' && id === current.to ? false : visible;
   });
   for (const item of portals) context.onDispose(portalApi.add(item));
 
-  const area = () => portalApi.area();
-  const isInCorridor = () => area() === 'corridor';
+  const isInCorridor = () => portalApi.room() === 'corridor';
   const isUsingEntrance = () => portalApi.isUsing();
   const isUsingDoor = () => isUsingEntrance() || rackPhase !== 'idle';
 
@@ -227,6 +245,9 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   function setRackOpen(open) {
     if (!canUseRack()) return;
     rackDoor.userData.open = open;
+    entities.perform(rack, 'set', open).then(({ ok }) => {
+      if (!ok) showRack();
+    });
     // 届いた状態へ回している途中なら止める（逆向きに回し合って、扉が動かなくなるのを防ぐ）
     remoteTargets.delete(rackDoor);
     faceHandle(rackHandle);
@@ -234,16 +255,6 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
   }
   // ほかの参加者が開け閉めした扉は、届いた状態へ回して動かす
   const remoteTargets = new Map();
-  // 通っている途中で接続が切れた参加者などが開けたままにした扉を閉める
-  const openTimes = new Map();
-  function closeLeftOpenDoors(dt) {
-    for (const { door } of portals) {
-      const open = door.rotation.y < -0.01 && portalApi.current()?.portal.door !== door;
-      const time = open ? (openTimes.get(door) ?? 0) + dt : 0;
-      openTimes.set(door, time);
-      if (time > LEFT_OPEN_TIME) remoteTargets.set(door, 0);
-    }
-  }
   function updateRemoteDoors(dt) {
     for (const [door, target] of remoteTargets) {
       const delta = target - door.rotation.y;
@@ -255,7 +266,6 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     }
   }
   function updateRack(dt) {
-    closeLeftOpenDoors(dt);
     updateRemoteDoors(dt);
     const unlatchTime = REACH_TIME * 0.76;
     if (rackPhase === 'reach') {
@@ -305,20 +315,25 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     };
   };
 
-  // ほかの参加者から届いたドアの状態。自分の開け閉めの動きは始めない
-  function applyRemoteRack(open) {
-    rackDoor.userData.open = open;
-    if (rackPhase === 'idle') remoteTargets.set(rackDoor, open ? -Math.PI / 2 : 0);
+  // 共有する扉を置く。自分が開け閉めしている扉は、自分の動きに任せる
+  const rack = new Switch();
+  function showRack() {
+    rackDoor.userData.open = rack.on;
+    if (rackPhase === 'idle') remoteTargets.set(rackDoor, rack.on ? -Math.PI / 2 : 0);
   }
-  const doorOf = (id) => ({ 8: entranceDoor, university: gameDoor.door })[id] ?? adjacentRooms[id].door;
-  // 届いた状態へ回している途中は、回し終えた後の状態を返す（途中の状態を送り返すと、扉が逆に動いてしまう）
-  const readEntranceOpen = (number) => {
-    const door = doorOf(number);
-    return (remoteTargets.get(door) ?? door.rotation.y) < -0.01;
+  context.onDispose(entities.place(shared.rack, rack, { prompts: false, onChange: showRack }));
+  const sharedDoors = {
+    8: entranceDoor,
+    university: gameDoor.door,
+    ...Object.fromEntries(Object.entries(adjacentRooms).map(([n, room]) => [n, room.door]))
   };
-  function applyRemoteEntrance(number, open) {
-    if (portalApi.current()?.portal.door === doorOf(number)) return;
-    remoteTargets.set(doorOf(number), open ? -Math.PI / 2 : 0);
+  for (const [name, door] of Object.entries(sharedDoors)) {
+    const doorway = new Doorway();
+    doorways.set(door, doorway);
+    const onChange = () => {
+      if (portalApi.current()?.portal.door !== door) remoteTargets.set(door, doorway.open ? -Math.PI / 2 : 0);
+    };
+    context.onDispose(entities.place(shared.entrances[name], doorway, { prompts: false, onChange }));
   }
 
   return {
@@ -331,13 +346,11 @@ function createDoors(context, { world, layout, player: playerApi, posture, canUs
     canUseRack,
     setRackOpen,
     updateDoors: updateRack,
-    applyRemoteRack,
-    readEntranceOpen,
-    applyRemoteEntrance
+    isRackOpen: () => rack.on
   };
 }
 
-export default function doors({ area, radius = 0.26, shared = {} } = {}) {
+export default function doors({ room, radius = 0.26, shared = {} } = {}) {
   return {
     id: 'doors',
     lang,
@@ -361,10 +374,10 @@ export default function doors({ area, radius = 0.26, shared = {} } = {}) {
           isSitting: () => player.sitState.active
         };
         const canUse = () => hooks.check('doors:use');
-        // どのエリアにいるかと、出入口を通る動きは metaroom の portal が行う
+        // どの部屋にいるかと、出入口を通る動きは metaroom の portal が行う
         context.use(
           portal({
-            area,
+            room,
             player: body,
             view: {
               firstPerson: () => player.view.state.mode === VIEW.FIRST,
@@ -381,6 +394,7 @@ export default function doors({ area, radius = 0.26, shared = {} } = {}) {
           createDoors(context, {
             world,
             layout,
+            shared,
             player: body,
             posture,
             canUse,
@@ -395,18 +409,6 @@ export default function doors({ area, radius = 0.26, shared = {} } = {}) {
         for (const name of ['action:find', 'player:swing', 'player:posture', 'player:lie-down', 'player:sit'])
           hooks.guard(name, () => !api.isUsingDoor());
         hooks.guard('player:height', () => !api.isUsingEntrance());
-        if (shared.rack)
-          context.shared.define(shared.rack, {
-            read: () => !!world.rackDoor.userData.open,
-            apply: api.applyRemoteRack,
-            validate: (v) => typeof v === 'boolean'
-          });
-        for (const [number, key] of Object.entries(shared.entrances ?? {}))
-          context.shared.define(key, {
-            read: () => api.readEntranceOpen(number),
-            apply: (v) => api.applyRemoteEntrance(number, v),
-            validate: (v) => typeof v === 'boolean'
-          });
       }
       return api;
     }

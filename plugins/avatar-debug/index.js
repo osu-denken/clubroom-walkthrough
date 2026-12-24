@@ -18,14 +18,14 @@ export default function avatarDebug() {
       // ボーンを線で表示する（指のボーンが正しく見つかっているかの確認用）
       function updateSkeleton() {
         if (skeleton) {
-          context.scene.remove(skeleton);
+          context.render.scene.remove(skeleton);
           skeleton.dispose();
           skeleton = null;
         }
         if (!showBones || !player.avatar.root) return;
         skeleton = new THREE.SkeletonHelper(player.avatar.root);
         skeleton.material.depthTest = false;
-        context.scene.add(skeleton);
+        context.render.scene.add(skeleton);
       }
       context.register('debug-pick', 'avatar', () => player.avatar.root);
       context.register('debug-bar', 'avatar-pose', (log) => {

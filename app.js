@@ -120,7 +120,10 @@ host.use(shaderStyles(pluginConfig('shaders')));
 // plugins/ のプラグイン。読み込む物と順番はビルド時に決まる（vite.config.js の metaroomPlugins）。
 // 設定は config/<名前>.json で渡す
 loadPlugins(host, plugins, {
-  config: Object.fromEntries(plugins.map(({ name }) => [name, pluginConfig(name)]))
+  // player は createPlayer に渡す app を必要とする
+  config: Object.fromEntries(
+    plugins.map(({ name }) => [name, name === 'player' ? { ...pluginConfig(name), app } : pluginConfig(name)])
+  )
 });
 
 // 標準アバターのカスタマイズ（metaroom の avatar-customize プラグイン）

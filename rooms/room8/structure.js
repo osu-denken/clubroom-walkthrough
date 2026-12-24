@@ -18,7 +18,7 @@ import {
 import { createObjects } from 'metaroom';
 import { host } from '../../app.js';
 import room8 from './index.js';
-import corridor from '../corridor/index.js';
+import corridor, { emptyRooms } from '../corridor/index.js';
 import { corridorGroup } from '../corridor/structure.js';
 import { monitorScreens } from '../../plugins/furniture/types.js';
 import { loadNoticeTexture } from '../../plugins/furniture/textures.js';
@@ -226,10 +226,7 @@ subDoorPoster.position.set(0, 1.48, 0.03);
 fixedDoor.add(subDoorPoster);
 
 doorNoticeTextures.forEach((texture, index) => {
-  const poster = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.30, 0.225),
-    new THREE.MeshLambertMaterial({ map: texture })
-  );
+  const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.225), new THREE.MeshLambertMaterial({ map: texture }));
   poster.position.set(-0.36, 1.43 - index * 0.245, 0.03);
   entranceDoor.add(poster);
 });
@@ -306,6 +303,7 @@ function mergeStaticMeshes(container, skip) {
 objects.loadRoom(room8);
 // 廊下の物は廊下のグループに置く（廊下ごと表示を切り替えるため）
 objects.loadRoom(corridor, { parent: corridorGroup });
+for (const room of emptyRooms) objects.loadRoom(room);
 // 椅子の座標は部屋のローカル座標のため、部屋の位置を足したワールド座標（wz）も持たせる
 for (const seat of seats) seat.wz = seat.z + ROOM_Z_OFFSET;
 const placed = (id) => objects.get(id);

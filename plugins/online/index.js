@@ -10,7 +10,7 @@ export default function online({ idPrefix, nameStorageKey, sharePreferenceKey } 
     lang,
     requires: ['player'],
     setup(context) {
-      const { modal } = context;
+      const { modal } = context.ui;
       context.use(
         multiplayer({
           ui: {

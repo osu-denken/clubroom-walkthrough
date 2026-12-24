@@ -19,7 +19,7 @@
     "@metaroom/avatar": "github:kmmz532/metaroom-avatar#ab3717d8c89991b0869fe49c5dfc3b4e83bc10f0",
     "@metaroom/p2p": "github:kmmz532/metaroom-p2p#f1aa9dccd9e96cc14691d370507995458a577bf1",
     "@pixiv/three-vrm": "^3.6.1",
-    "metaroom": "github:kmmz532/metaroom#8a03f6d012f0264f42a94cb9291575931fafb14b",
+    "metaroom": "github:kmmz532/metaroom#548eb77c805d11301061fd2463dbad3be30cb8c2",
     "peerjs": "1.5.5",
     "qrcode-generator": "^1.4.4",
     "three": "^0.168.0"

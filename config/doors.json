@@ -1,5 +1,5 @@
 {
-  "area": "room8",
+  "room": "room8",
   "radius": 0.26,
   "shared": {
     "rack": "room.8.rack",

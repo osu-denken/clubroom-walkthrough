@@ -5,12 +5,12 @@
 // 拾う物は登録先 collectible に登録する（部屋の側が、置く物の一覧を登録する）。
 //   host.registries.register('collectible', ID, { x, y, z, size, color, name, pcPart? })
 //   y は置く高さ、size は箱の幅・高さ・奥行き。pcPart を持つ物は PC パーツの置き場所（パーツは pc-build プラグインが選ぶ）
-// options（config/collect.json）: area（アイテムを置くエリアの ID）・shared（集めた PC パーツを共有する状態のキー）・
+// options（config/collect.json）: area（アイテムを置く部屋の ID）・shared（隠した PC パーツを共有する物の ID）・
 //   seatedReach（座ったまま手が届く距離。既定 0.9 m）
 // API: init()（アイテムを置く。PC パーツの情報が使えるようになってから呼ぶ）・hasPcPart(id)・findNearbyPickup(prone)・
 //      reset()（確かめてから元に戻す）・toggleInventory()
 import * as THREE from 'three';
-import { createElement } from 'metaroom';
+import { createElement, EntityObject } from 'metaroom';
 import { loadPref, savePref } from 'metaroom/prefs.js';
 
 const ITEM_ICONS = {
@@ -32,14 +32,33 @@ const ITEM_ICONS = {
   gpu: 'server',
   psu: 'plug'
 };
+// 部屋に隠した PC パーツ。parts は置き場所の順。部屋に入った参加者は、ホストの組み合わせに合わせる
+class HiddenParts extends EntityObject {
+  static state = { parts: [], found: [] };
+  static actions = {
+    find: { accepts: (id) => typeof id === 'string', reach: Infinity },
+    putBack: {
+      accepts: (ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'),
+      reach: Infinity
+    }
+  };
+  find(_player, id) {
+    const { parts, found } = this.state;
+    if (parts.includes(id) && !found.includes(id)) found.push(id);
+  }
+  putBack(_player, ids) {
+    this.state.found = this.state.found.filter((id) => !ids.includes(id));
+  }
+}
+
 const PICKUP_GRAB = 0.45; // 手が届く時刻（秒）
 
-export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } = {}) {
+export default function collect({ area, shared: sharedKey = 'collect.parts', seatedReach = 0.9 } = {}) {
   return {
     id: 'collect',
     requires: ['pc-build'],
     setup(context) {
-      const { showToast, dialog } = context;
+      const { showToast, dialog } = context.ui;
       context.defineRegistry('collectible');
       // PC パーツの情報（ids・clone・isInstalled・busy）
       const pcParts = {
@@ -64,7 +83,7 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
         );
       const hasPcPart = (id) => !missingPcParts.has(id) || collected.has('pc-' + id);
 
-      // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く（area のエリアのグループの中）
+      // アイテムは浮いて回るため、行列を固定した部屋とは別のグループに置く（area の部屋のグループの中）
       const group = new THREE.Group();
       const sparkleMat = new THREE.MeshBasicMaterial({
         color: 0xfff7cc,
@@ -115,6 +134,7 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
           missingPcParts.add(c.pcPart);
         });
       }
+      const hidden = new HiddenParts();
       const actions = [];
       function init() {
         items = context
@@ -124,7 +144,7 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
         persistentItems = items.filter((item) => !item.pcPart);
         for (const item of persistentItems) persistentIds.add(item.id);
         for (const id of loadPref('collected', [], Array.isArray)) if (persistentIds.has(id)) collected.add(id);
-        (context.player.areas.get(area)?.group ?? context.scene).add(group);
+        (context.player.rooms.get(area)?.group ?? context.render.scene).add(group);
         for (const item of persistentItems) addCollectible({ ...item });
         const slots = items.filter((item) => item.pcPart);
         const candidates = [...pcParts.ids()];
@@ -146,6 +166,8 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
           addCollectible({ ...slot, id: 'pc-' + pcPart, pcPart, name }, model);
         });
         actions.push(...COLLECTIBLES.map(actionOf));
+        // 組み合わせと集めたパーツを参加者と共有する（個人の実績は共有しない）
+        context.entities.place(sharedKey, hidden, { state: { parts: selected }, prompts: false, onChange: showHidden });
       }
       context.register('interactable', 'collectibles', { action: () => actions });
 
@@ -163,6 +185,7 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
         pickups.push({ item: c, t: 0, from: c.group.position.clone() });
         collected.add(c.id);
         saveCollected();
+        if (c.pcPart) context.entities.perform(hidden, 'find', c.pcPart);
       }
       // 右肩からアイテムへの向き（アバター基準）
       const shoulder = new THREE.Vector3();
@@ -186,7 +209,7 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
       // 毎フレーム、アイテムを回して浮かせ、拾っている物を手元へ寄せる
       const hand = new THREE.Vector3();
       let time = 0;
-      context.on('frame', (dt) => {
+      context.hooks.on('frame', (dt) => {
         time += dt;
         COLLECTIBLES.forEach((c, i) => {
           if (!c.group.visible) return;
@@ -280,6 +303,11 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
             c.group.position.set(c.x, c.baseY, c.wz);
           }
           saveCollected();
+          context.entities.perform(
+            hidden,
+            'putBack',
+            returnable.flatMap((c) => c.pcPart ?? [])
+          );
           showToast('アイテムを元に戻しました');
         });
         dialog.openDialog('reset', 'アイテムをリセット', message, confirm);
@@ -333,46 +361,16 @@ export default function collect({ area, shared: sharedKey, seatedReach = 0.9 } =
         dialog: true
       }));
 
-      // PC パーツの組み合わせ（parts）と、集めたパーツ（found）を参加者と共有する（個人の実績は共有しない）。
-      // 組み合わせは開くたびに変わるため、部屋に入った参加者はホストの組み合わせに合わせる
-      if (sharedKey)
-        context.shared.define(sharedKey, {
-          read: () =>
-            JSON.stringify({
-              parts: pcSlots().map((c) => c.pcPart),
-              found: pcSlots()
-                .filter((c) => collected.has(c.id))
-                .map((c) => c.pcPart)
-            }),
-          apply: (value) => {
-            const { parts, found } = JSON.parse(value);
-            assignPcParts(parts);
-            for (const c of pcSlots()) {
-              if (found.includes(c.pcPart)) collected.add(c.id);
-              else collected.delete(c.id);
-              // 自分が拾っている途中の物は、手元に届いてから消す
-              if (!pickups.some((p) => p.item === c)) c.group.visible = !collected.has(c.id);
-            }
-          },
-          validate: (value) => {
-            try {
-              if (typeof value !== 'string' || value.length > 4096) return false;
-              const { parts, found } = JSON.parse(value);
-              const known = pcParts.ids();
-              return (
-                Array.isArray(parts) &&
-                parts.length === pcSlots().length &&
-                new Set(parts).size === parts.length &&
-                parts.every((id) => known.includes(id)) &&
-                Array.isArray(found) &&
-                new Set(found).size === found.length &&
-                found.every((id) => parts.includes(id))
-              );
-            } catch {
-              return false;
-            }
-          }
-        });
+      function showHidden() {
+        const { parts, found } = hidden.state;
+        assignPcParts(parts);
+        for (const c of pcSlots()) {
+          if (found.includes(c.pcPart)) collected.add(c.id);
+          else collected.delete(c.id);
+          // 自分が拾っている途中の物は、手元に届いてから消す
+          if (!pickups.some((p) => p.item === c)) c.group.visible = !collected.has(c.id);
+        }
+      }
       return { init, hasPcPart, findNearbyPickup, reset, toggleInventory };
     }
   };

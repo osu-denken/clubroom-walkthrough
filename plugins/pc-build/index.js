@@ -2,15 +2,16 @@
 // 組み立て台の形と手順の動きは pc-build.js が作り、ここでは置き場所・操作・作業の姿勢・マルチプレイの共有を扱う。
 //
 // options（config/pc-build.json）
-//   area: 組み立て台を置くエリアの ID（そのエリアが表示されている間だけ表示し、当たり判定を加える）
-//   position: 置く位置 [x, z] / rotation: 向き（度）/ shared: 組み立ての状態を参加者と共有する状態のキー
-// パーツを持っているかは collect プラグイン（あれば）に、効果音は audio プラグインに、ロックは multiplayer プラグインに任せる
+//   area: 組み立て台を置く部屋の ID（その部屋が表示されている間だけ表示し、当たり判定を加える）
+//   position: 置く位置 [x, z] / rotation: 向き（度）/ shared: 参加者と共有する組み立ての状態の ID
+// パーツを持っているかは collect プラグイン（あれば）に、効果音は audio プラグインに任せる
 // API: busy()（作業中・選択画面を開いている間）・phase()・partIds・clonePart(id)・isInstalled(id)・reset()
 import * as THREE from 'three';
 import { VIEW, createElement, wrapAngle } from 'metaroom';
 import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';
+import { PcAssembly } from './assembly.js';
 import { createPcBuild } from './pc-build.js';
 
 export const lang = { ja_jp, en_us };
@@ -22,26 +23,27 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
     lang,
     optional: ['audio', 'achievements'],
     setup(context) {
-      const { t, hooks, modal, showToast } = context;
+      const { t, hooks, entities } = context;
+      const { modal, showToast } = context.ui;
       const playEmote = (id, def, params = null) =>
         context.player.playEmote(id, def ?? context.player.resolveEmote(id), params);
       const foregroundHandTarget = (...args) => context.player.actions.foregroundHandTarget(...args);
       const advanceGait = (dt, speed) => context.player.gait.advance(dt, speed);
       let elapsed = 0;
-      // 組み立て台と、パーツの輪郭。area のエリアが表示されている間だけ表示する
+      // 組み立て台と、パーツの輪郭。area の部屋が表示されている間だけ表示する
       const stationRoot = new THREE.Group();
-      context.scene.add(stationRoot);
-      const shown = () => context.player?.areas.get(area)?.group?.visible ?? true;
+      context.render.scene.add(stationRoot);
+      const shown = () => context.player?.rooms.get(area)?.group?.visible ?? true;
       const stationBoxes = [];
-      const here = () => !area || context.player.areas.currentId() === area;
+      const here = () => !area || context.player.rooms.currentId() === area;
       hooks.filter('player:colliders', (list) => (here() ? [...list, ...stationBoxes] : list));
       hooks.filter('player:supports', (list) => (here() ? [...list, ...stationBoxes] : list));
       // ---- PC の組み立て（部屋の中央、3連モニターの席の横の床。右クリックでパーツを1つずつ取り付け、最後に電源を入れる） ----
       // 組み立ての音は組み立て台の位置で鳴らす。ほかの参加者の画面では、届いた手順を再生して同じ音を鳴らす
       const soundRight = new THREE.Vector3();
       function playStationSfx(name) {
-        context.camera.updateWorldMatrix(true, false);
-        soundRight.setFromMatrixColumn(context.camera.matrixWorld, 0);
+        context.render.camera.updateWorldMatrix(true, false);
+        soundRight.setFromMatrixColumn(context.render.camera.matrixWorld, 0);
         const at = { x: pcStationPos.x, y: 0.3, z: pcStationPos.z };
         context.plugin('audio', { optional: true })?.playSfx(`pc-build/${name}`, {
           spatial: spatialFootstep(at, context.player.group.position, soundRight),
@@ -295,23 +297,24 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         markers[0].button.focus();
       }
 
-      let pcLockPending = false,
-        pcLockHeld = false,
-        pcLockFinishing = false;
+      // 作業中の参加者として認められているか。申し込みの結果を待つ間は claiming
+      let claiming = false;
+      let working = false;
+      function endWork(action) {
+        working = false;
+        entities.perform(assembly, action);
+      }
       async function moveToBuildWork(id) {
-        if (pcLockPending || pcLockHeld) return;
-        pcLockPending = true;
-        const granted = await context.plugin('multiplayer').locks.acquire(sharedKey);
-        pcLockPending = false;
-        if (!granted) {
-          showToast('他の参加者がPCを操作中です');
-          return;
-        }
+        if (claiming || working) return;
+        claiming = true;
+        const { ok } = await entities.perform(assembly, 'claim');
+        claiming = false;
+        if (!ok) return;
         if (pcBuild.busy || buildState.phase !== 'none') {
-          context.plugin('multiplayer').locks.release(sharedKey);
+          entities.perform(assembly, 'release');
           return;
         }
-        pcLockHeld = true;
+        working = true;
         selectedPart = id;
         seatedForWork = false;
         if (context.player.sitState.phase === 'seated') {
@@ -355,7 +358,7 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         buildState.phase = 'work';
         buildState.job = job;
         // ほかの参加者の画面で、同じ手順（パーツの動き・音・アバターの手の動き）を再生する
-        hooks.emit('multiplayer:send', 'pc-build:start', { part: partId ?? null });
+        entities.perform(assembly, 'start', { part: partId ?? null });
         workElapsed = 0;
         const targetPos = new THREE.Vector3();
         const viewTarget = new THREE.Vector3();
@@ -411,21 +414,8 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
       }
       function updateBuild(dt, wantsToMove) {
         elapsed += dt;
-        if (pcLockHeld && !pcLockFinishing && buildState.phase === 'none' && !pcBuild.busy) {
-          pcLockFinishing = true;
-          context
-            .plugin('multiplayer')
-            .flush(sharedKey)
-            .then((ok) => {
-              if (!ok) showToast('PCの同期確認がタイムアウトしました');
-            })
-            .finally(() => {
-              context.plugin('multiplayer').locks.release(sharedKey);
-              pcLockHeld = false;
-              pcLockFinishing = false;
-            });
-        }
-        if (pcLockHeld) context.plugin('multiplayer').locks.renew(sharedKey);
+        // 手順を始めずにやめた
+        if (working && buildState.phase === 'none' && !pcBuild.busy) endWork('release');
         if (buildState.phase === 'seat') {
           if (!context.player.sitState.active || wantsToMove || context.player.sitState.phase === 'rise') {
             buildState.phase = 'none';
@@ -474,6 +464,7 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         }
         if (result) {
           buildState.job = null;
+          endWork('finish');
           restoreWorkPosture();
           if (result.ready) showToast(`${result.done}を取り付けました。PCを起動できます`);
           else if (result.done) showToast(`${result.done}を取り付けました`);
@@ -485,19 +476,9 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
         return false;
       }
       async function resetPcBuild() {
-        if (pcBuild.busy || pcLockPending || pcLockHeld) return;
-        pcLockPending = true;
-        const granted = await context.plugin('multiplayer').locks.acquire(sharedKey);
-        pcLockPending = false;
-        if (!granted) {
-          showToast('他の参加者がPCを操作中です');
-          return;
-        }
-        pcLockHeld = true;
+        if (pcBuild.busy || claiming || working) return;
+        if (!(await entities.perform(assembly, 'reset')).ok) return;
         if (pcSelectionOpen) closePcSelection();
-        pcBuild.reset();
-        endRemoteJob();
-        if (buildState.phase !== 'none') restoreWorkPosture();
         buildState.celebrated = false;
         showToast('PCを分解して、パーツをマットに戻しました');
       }
@@ -519,22 +500,19 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
       };
       context.register('interactable', 'pc', { action: () => PC_ACTION });
 
-      // ほかの参加者が始めた手順を再生する。PCを操作している参加者（ロックを持つ参加者）からの手順だけを受け付ける
+      // ほかの参加者が始めた手順を再生する
       let remoteJob = null;
       let remoteBuildDef = null;
       function endRemoteJob() {
         remoteJob = null;
         remoteBuildDef = null;
       }
-      hooks.on('multiplayer:event', (name, data, { id }) => {
-        if (name !== 'pc-build:start' || context.plugin('multiplayer').locks.owner(sharedKey) !== id) return;
-        if (pcBuild.busy || buildState.phase !== 'none') return;
-        const part = typeof data?.part === 'string' && pcBuild.partIds.includes(data.part) ? data.part : undefined;
-        const job = pcBuild.start(part, { replay: true });
+      function replayStep({ part }) {
+        const job = pcBuild.start(part ?? undefined, { replay: true });
         if (!job) return;
         remoteJob = job;
         remoteBuildDef = remoteBuildEmote(job);
-      });
+      }
       // 相手のアバターの組み立ての動き。手は再生しているパーツやドライバーを追いかける
       function remoteBuildEmote(job) {
         const targetPos = new THREE.Vector3();
@@ -579,31 +557,24 @@ export default function pcBuildPlugin({ area, position = [0, 0], rotation = 0, s
       context.register('avatar-action', 'build', () => remoteBuildDef);
 
       // 組み立て中の PC を参加者と共有する
-      context.shared.define(sharedKey, {
-        // PCを操作している参加者（ロックを持つ参加者）だけが書き換えられる
-        lock: true,
-        read: () => pcBuild.readSharedState(),
-        apply: (v) => {
-          pcBuild.applySharedState(v);
-          // 再生を打ち切ったときは、相手のアバターの動きも終える
-          if (!pcBuild.busy) endRemoteJob();
-        },
-        validate: (v) => {
-          try {
-            if (typeof v !== 'string' || v.length > 4096) return false;
-            const s = JSON.parse(v);
-            return (
-              Array.isArray(s.parts) &&
-              s.parts.length <= pcBuild.partIds.length &&
-              new Set(s.parts).size === s.parts.length &&
-              s.parts.every((id) => pcBuild.partIds.includes(id)) &&
-              typeof s.powered === 'boolean'
-            );
-          } catch {
-            return false;
-          }
+      const assembly = new PcAssembly(pcBuild.partIds);
+      function showAssembly() {
+        const { parts, powered, worker, step } = assembly.state;
+        const mine = worker === entities.selfId;
+        // 同時に始めて譲った・接続が切り替わったなどで、作業を続けられなくなった
+        if (working && !mine) {
+          working = false;
+          buildState.job = null;
+          pcBuild.reset();
+          restoreWorkPosture();
         }
-      });
+        if (mine && step) return;
+        // 再生中なら打ち切り、確定した状態に合わせる
+        pcBuild.applySharedState({ parts, powered });
+        if (!pcBuild.busy) endRemoteJob();
+        if (step) replayStep(step);
+      }
+      context.onDispose(entities.place(sharedKey, assembly, { prompts: false, onChange: showAssembly }));
 
       // パーツの選択画面を開いている間は、選択画面がキーを受け取り、視点を回さず、右クリックで操作しない。
       // 組み立ての動作中は、クリックで腕を振らない

@@ -866,10 +866,7 @@ export function createPcBuild({ sfx = () => {}, hasPart = () => true, t: tr = (k
       if (part) return { pickup: part.home.pos, fit: part.fit.pos };
       return { pickup: powerButton.position, fit: powerButton.position };
     },
-    readSharedState: () =>
-      JSON.stringify({ parts: steps.filter((s) => installed.has(s.id)).map((s) => s.id), powered }),
-    applySharedState(value) {
-      const state = JSON.parse(value);
+    applySharedState(state) {
       // 自分の作業中は反映しない。再生中なら打ち切って、届いた状態に合わせる
       // （再生が少し遅れている間に届いた結果を捨てると、取り付けたパーツが元に戻ってしまう）
       if ((current || powerAnim >= 0) && !replaying) return;

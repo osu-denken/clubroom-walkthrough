@@ -1,11 +1,11 @@
 // 家具の持ち運び。metaroom の object-move プラグインに部屋の家具を渡し、持つ・置く・元に戻す操作を加える。
 // 持ち運んでいる家具はマルチプレイで送り、ほかの参加者が持っている家具を表示する。
 //
-// 部屋は登録先 carry-room に、エリアの ID をキーとして次の値を登録し、そのあと init() を呼ぶ（最初の 1 件を使う）
+// 部屋は登録先 carry-room に、部屋の ID をキーとして次の値を登録し、そのあと init() を呼ぶ（最初の 1 件を使う）
 //   movable: 持ち運べる家具（objects.movable）/ seats / colliders: 置いた物の当たり判定（objects.colliders）
-//   area: その部屋の置ける範囲（object-move の area）/ areas: 省略可。ほかに置けるエリア（object-move の areas）
+//   room: その部屋の置ける範囲（object-move の room）/ rooms: 省略可。ほかに置ける部屋（object-move の rooms）
 //   syncCarry(id, model): 省略可。持っている間の見た目を毎フレーム合わせる
-// options（config/furniture-carry.json）: keyPrefix: 共有状態のキーの接頭辞
+// options（config/furniture-carry.json）: keyPrefix: 共有する物の ID の接頭辞
 // API: init() と、object-move の API（getCarry・sampleCarry・isCarried など）に toggle()・editNearby()・canEditNearby() を加えたもの
 import objectMove, { lang } from 'metaroom/plugins/object-move';
 
@@ -14,41 +14,37 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
     id: 'furniture-carry',
     lang,
     requires: ['furniture'],
-    optional: ['multiplayer'],
     setup(context) {
-      const { hooks, modal, showToast } = context;
+      const { hooks } = context;
+      const { modal, showToast } = context.ui;
       context.defineRegistry('carry-room');
       const player = () => context.player;
-      // マルチプレイ（読み込まれていなければ undefined）
-      const multiplayer = () => context.plugin('multiplayer', { optional: true });
       // init() までは、家具を持たない状態として振る舞う
       const api = { getCarry: () => null, sampleCarry: () => null, isCarried: () => false, init };
       let furniture = null;
-      let room = null;
-      let areas = {};
+      let home = null;
+      let rooms = {};
       let movable = new Map();
-      const currentId = () => player()?.areas.currentId();
-      // 今いるエリアが家具を置けるエリアか。置いてある家具のエリア（元の部屋は null）が今いるエリアか
-      const here = () => currentId() === room || Object.hasOwn(areas, currentId());
-      const inCurrentArea = (f) => (f.target.area ?? room) === currentId();
+      const currentId = () => player()?.rooms.currentId();
+      // 今いる部屋が家具を置ける部屋か。置いてある家具の部屋（元の部屋は null）が今いる部屋か
+      const here = () => currentId() === home || Object.hasOwn(rooms, currentId());
+      const inCurrentRoom = (f) => (f.target.room ?? home) === currentId();
       function init() {
         if (furniture) return;
         const entry = context.registry('carry-room').entries()[0];
         if (!entry) return;
         let options;
-        [room, options] = entry;
-        ({ movable, areas = {} } = options);
+        [home, options] = entry;
+        ({ movable, rooms = {} } = options);
         furniture = objectMove({
           objects: movable,
-          area: options.area,
-          areas,
-          home: room,
-          currentArea: currentId,
+          room: options.room,
+          rooms,
+          home,
+          currentRoom: currentId,
           seats: options.seats,
           colliders: options.colliders,
           player: () => player().group,
-          locks: () => multiplayer()?.locks,
-          flush: async (key) => (await multiplayer()?.flush(key)) ?? true,
           isSeated: () => player().sitState.active,
           canCarry: () => !player().movement.isProne(),
           // 持ったままジャンプできる。空中では持ち上げたり置いたりしない
@@ -77,12 +73,8 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         const now = performance.now();
         for (const remote of remotes) {
           const carry = remote.action?.carry;
-          // 送り主がその家具のロックを持っている間だけ表示する
-          if (
-            !carry ||
-            now - remote.actionAt > 1500 ||
-            multiplayer()?.locks.owner(keyPrefix + carry.id) !== remote.id
-          ) {
+          // 送り主がその家具を動かしている間だけ表示する
+          if (!carry || now - remote.actionAt > 1500 || furniture.holder(carry.id) !== remote.id) {
             remote.overrides.carry = null;
             continue;
           }
@@ -115,7 +107,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
       hooks.filter('escape', (done) => done || (furniture?.cancelCarry() ?? false), { priority: 10 });
       // 持ち運んでいる家具の上にある椅子には座らない
       hooks.guard('player:sit', (seat) => !seat || !furniture?.isSeatCarried(seat));
-      // 今いるエリアに置いた家具（持ち運べる物）にも当たる
+      // 今いる部屋に置いた家具（持ち運べる物）にも当たる
       hooks.filter('player:colliders', (list) => (furniture ? [...list, ...furniture.carriedColliders()] : list));
       // 上面の高さ（movable の top）を持つ家具には乗れる
       hooks.filter('player:supports', (list) => (furniture ? [...list, ...furniture.carriedColliders()] : list));
@@ -126,7 +118,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
       };
       const nearestMovable = () =>
         [...movable.values()]
-          .filter((f) => !furniture.isCarried(f.id) && inCurrentArea(f) && distanceTo(f.target) < furniture.CARRY_REACH)
+          .filter((f) => !furniture.isCarried(f.id) && inCurrentRoom(f) && distanceTo(f.target) < furniture.CARRY_REACH)
           .sort((a, b) => distanceTo(a.target) - distanceTo(b.target))[0];
       // 持ったり配置を変えたりできる近くの家具（なければ undefined）
       function nearbyEditable() {
@@ -181,7 +173,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         carryButton.setAttribute('aria-disabled', String(!usable));
       }
       const cancelButton = toolbarButton('元に戻す', () => furniture?.cancelCarry());
-      context.on('frame', () => {
+      context.hooks.on('frame', () => {
         if (!player()) return;
         const open = modal.isOpen();
         showCarryButton();

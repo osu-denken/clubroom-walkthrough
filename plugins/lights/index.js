@@ -3,14 +3,16 @@
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';
 
+import { Switch } from '../shared/switch.js';
+
 export const lang = { ja_jp, en_us };
 
 const ON = { bar: 0xffffff, switch: 0xe2e8f0 };
 const OFF = { bar: 0x777b80, switch: 0x94a3b8 };
 
 // 照明のスイッチは登録先 light-switch に登録する（部屋の側が、スイッチを作るときに登録する）。
-//   host.registries.register('light-switch', 共有状態のキー, { area, target, barMat, switchMat })
-//   area: スイッチで点け消しするエリアの ID / target: スイッチの位置（{ x, wz }）/ barMat・switchMat: 点灯で色を変えるマテリアル
+//   host.registries.register('light-switch', 共有する物の ID, { area, target, barMat, switchMat })
+//   area: スイッチで点け消しする部屋の ID / target: スイッチの位置（{ x, wz }）/ barMat・switchMat: 点灯で色を変えるマテリアル
 // options（config/lights.json）: reach（スイッチに届く距離。既定 0.65 m）
 // 座っている・伏せている・床より上にいる間は使わない。
 // API: isOn(key)・isLit(areaId)（そのエリアが明るいか。スイッチのないエリアは常に明るい）・toggle(key)
@@ -22,16 +24,13 @@ export default function lights({ reach = 0.65 } = {}) {
       const { t } = context;
       context.defineRegistry('light-switch');
       const switches = () => context.registry('light-switch').entries();
-      const state = new Map();
-      const isOn = (key) => state.get(key) ?? true;
-      const toggle = (key) => {
-        const s = context.registry('light-switch').get(key);
-        if (!s) return;
-        state.set(key, !isOn(key));
+      const power = new Map(); // スイッチのキー → Switch
+      const isOn = (key) => power.get(key)?.on ?? true;
+      const toggle = (key) => context.entities.perform(power.get(key), 'set', !isOn(key));
+      const showState = (key, { barMat, switchMat }) => {
         const colors = isOn(key) ? ON : OFF;
-        s.barMat.color.setHex(colors.bar);
-        s.switchMat.color.setHex(colors.switch);
-        context.emit('lights:change', key, isOn(key));
+        barMat.color.setHex(colors.bar);
+        switchMat.color.setHex(colors.switch);
       };
       const actions = new Map();
       const actionsOf = (key, s) => {
@@ -61,20 +60,20 @@ export default function lights({ reach = 0.65 } = {}) {
         stage: 'first',
         action: () => {
           if (!canUse()) return null;
-          const here = context.player.areas.currentId();
+          const here = context.player.rooms.currentId();
           const found = switches().find(([, s]) => s.area === here && distanceTo(s.target) < reach);
           return found ? actionsOf(...found)[Number(isOn(found[0]))] : null;
         }
       });
       // スイッチが登録されたら、その状態を参加者と共有する
-      context.on('registry:light-switch', ({ action, id }) => {
+      context.hooks.on('registry:light-switch', ({ action, id, value }) => {
         if (action !== 'add') return;
-        context.shared.define(id, {
-          read: () => isOn(id),
-          apply: (value) => {
-            if (value !== isOn(id)) toggle(id);
-          },
-          validate: (value) => typeof value === 'boolean'
+        const item = new Switch();
+        power.set(id, item);
+        context.entities.place(id, item, {
+          state: { on: true },
+          prompts: false,
+          onChange: () => showState(id, value)
         });
       });
       const isLit = (areaId) => switches().every(([key, s]) => s.area !== areaId || isOn(key));

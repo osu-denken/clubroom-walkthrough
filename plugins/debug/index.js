@@ -9,7 +9,7 @@ export default function debug() {
     ...panel,
     id: 'debug',
     setup(context) {
-      setDebugRenderer(context.renderer);
+      setDebugRenderer(context.render.renderer);
       return panel.setup(context);
     }
   };

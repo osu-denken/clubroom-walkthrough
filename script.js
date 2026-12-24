@@ -1,5 +1,5 @@
 // 部室を組み立てて動かす入口。app.js（土台）→ プラグイン → 部屋の順に読み込む（評価の順に意味があるため、並べ替えない）
-import { app, camera, host, hooks } from './app.js';
+import { camera, host, hooks } from './app.js';
 import * as roomModule from './rooms/room8/structure.js';
 import * as corridorModule from './rooms/corridor/structure.js';
 import { adjacentRooms } from './rooms/common/adjacent-rooms.js';
@@ -17,20 +17,20 @@ const { corridorGroup } = corridorModule;
 
 // 毎フレームの更新は createPlayer の update が行い、部室の処理はフックで加える
 let playerVisible = true;
-// 開いたドアの向こうのエリアも表示する。部屋からは廊下、廊下からはドアの開いた部屋が見える
+// 開いたドアの向こうの部屋も表示する。部屋からは廊下、廊下からはドアの開いた部屋が見える
 const roomDoors = {
   room8: entranceDoor,
   ...Object.fromEntries(Object.entries(adjacentRooms).map(([n, room]) => [`room${n}`, room.door]))
 };
 const isDoorOpen = (id) => Boolean(roomDoors[id]) && roomDoors[id].rotation.y !== 0;
-hooks.filter('area:visible', (visible, id) => {
+hooks.filter('room:visible', (visible, id) => {
   if (visible) return true;
-  const here = player.areas.currentId();
+  const here = player.rooms.currentId();
   return id === 'corridor' ? isDoorOpen(here) : here === 'corridor' && isDoorOpen(id);
 });
-// 描画の直前に、いるエリアに合わせて明るさと壁の切り抜きを決める
+// 描画の直前に、いる部屋に合わせて明るさと壁の切り抜きを決める
 hooks.on('player:render', (renderCamera) => {
-  updateRoomLighting(host.plugins.get('lights').isLit(player.areas.currentId()));
+  updateRoomLighting(host.plugins.get('lights').isLit(player.rooms.currentId()));
   updateWallCutaway(renderCamera.position);
   // 作業台のカメラで描画する間は、自分のアバターを隠す
   playerVisible = player.group.visible;
@@ -66,5 +66,4 @@ if (!new URLSearchParams(location.search).has('nobatch')) {
 // 部屋が登録した家具と拾う物を、プラグインに渡す
 host.plugins.get('furniture-carry').init();
 host.plugins.get('collect').init();
-app.start((dt) => player.update(dt));
 player.avatar.restore();

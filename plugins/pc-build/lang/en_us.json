@@ -1,4 +1,5 @@
 {
+  "pc-build.inUse": "Another participant is using the PC",
   "pc-build.part.board": "Motherboard",
   "pc-build.part.cpu": "CPU",
   "pc-build.part.memory": "Memory",

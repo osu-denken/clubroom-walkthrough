@@ -18,11 +18,11 @@ import items from './items.json';
 import { player } from '../../plugins/player/index.js';
 
 // 部室の物は、部室の中にいる間だけ操作できる（廊下・隣の部屋では、出入口などの stage: first の操作だけを選ぶ）。
-// 持ち出した家具（target.area が置いたエリア）は、置いたエリアにいる間だけ操作できる
+// 持ち出した家具（target.room が置いた部屋）は、置いた部屋にいる間だけ操作できる
 host.hooks.filter(
   'action:select',
   (best, list) =>
-    (best?.target?.area ?? 'room8') === player.areas.currentId() ||
+    (best?.target?.room ?? 'room8') === player.rooms.currentId() ||
     list.some(([entry, action]) => entry.stage === 'first' && action === best)
       ? best
       : null,
@@ -32,35 +32,35 @@ host.hooks.filter(
 // 家具の持ち運び。持ったまま廊下・隣の部屋へ出られ、そこにも置ける。入口の前（部屋の奥行きの端から 0.85 m、
 // 廊下では各部屋の入口から 0.9 m）には置けない
 const roomXs = [0, ...Object.values(adjacentRooms).map((room) => room.group.position.x)];
-const otherArea = (id, allow) => {
-  const area = player.areas.get(id);
+const otherRoom = (id, allow) => {
+  const room = player.rooms.get(id);
   return {
-    bounds: area.bounds,
+    bounds: room.bounds,
     // group は scene.js が後から設定するため、使うときに読む
     get group() {
-      return area.group;
+      return room.group;
     },
-    colliders: () => area.colliders?.() ?? [],
+    colliders: () => room.colliders?.() ?? [],
     allow
   };
 };
-const placeAreas = {
-  corridor: otherArea(
+const placeRooms = {
+  corridor: otherRoom(
     'corridor',
     (x, wz, r) =>
       (wz - r > corrNorthZ + 0.9 || roomXs.every((roomX) => Math.abs(x - (roomX + doorPassageX)) > 0.9 + r)) &&
       (wz + r < corrSouthZ - 0.9 || Math.abs(x - gameDoorPassageX) > 0.9 + r)
   ),
   ...Object.fromEntries(
-    Object.keys(adjacentRooms).map((n) => [`room${n}`, otherArea(`room${n}`, (_x, wz) => wz <= halfD - 0.85)])
+    Object.keys(adjacentRooms).map((n) => [`room${n}`, otherRoom(`room${n}`, (_x, wz) => wz <= halfD - 0.85)])
   )
 };
 host.registries.register('carry-room', 'room8', {
   movable: movableFurniture,
   seats,
   colliders: objects.colliders,
-  area: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
-  areas: placeAreas,
+  room: { halfW, halfD, zOffset: ROOM_Z_OFFSET, allow: (x, z) => z <= halfD - 0.85 },
+  rooms: placeRooms,
   // 扇風機を持っている間も羽根を回す
   syncCarry: (id, model) => {
     if (id !== 'fan') return;

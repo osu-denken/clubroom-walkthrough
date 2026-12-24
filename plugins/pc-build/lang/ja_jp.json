@@ -1,4 +1,5 @@
 {
+  "pc-build.inUse": "ほかの参加者がPCを操作中です",
   "pc-build.part.board": "マザーボード",
   "pc-build.part.cpu": "CPU",
   "pc-build.part.memory": "メモリ",

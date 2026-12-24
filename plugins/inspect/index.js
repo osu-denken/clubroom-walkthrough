@@ -68,15 +68,15 @@ export default function inspect({ closeDistance = 1.6 } = {}) {
       }
       context.register('interactable', 'inspectables', { action: () => actions });
       // 離れたら閉じる
-      context.on('frame', () => {
+      context.hooks.on('frame', () => {
         if (current && distanceTo(current) > closeDistance) hide();
       });
       // Esc で閉じる（ほかに開いているものがなければ）
       context.hooks.filter('escape', (done) => done || (current ? (hide(), true) : false), { priority: 60 });
       // 写真モードを始めたときと、ダイアログやほかの画面（モニターなど）を開いたときも閉じる
-      context.on('photo:change', (state) => state.active && hide());
-      context.on('dialog:open', () => hide());
-      context.on('modal:change', (open) => open && hide());
+      context.hooks.on('photo:change', (state) => state.active && hide());
+      context.hooks.on('dialog:open', () => hide());
+      context.hooks.on('modal:change', (open) => open && hide());
       return { list, current: () => current, hide };
     }
   };

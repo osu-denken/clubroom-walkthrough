@@ -52,7 +52,7 @@ export default function universityHorror() {
     requires: ['player', 'doors'],
     setup(context) {
       const world = createUniversityWorld(chapters);
-      context.scene.add(world.group);
+      context.render.scene.add(world.group);
       context.onDispose(() => {
         world.group.removeFromParent();
         world.group.traverse((object) => {
@@ -61,7 +61,7 @@ export default function universityHorror() {
           else object.material?.dispose();
         });
       });
-      for (const [id, area] of Object.entries(world.areas)) context.register('area', id, area);
+      for (const [id, room] of Object.entries(world.areas)) context.register('room', id, room);
 
       let currentIndex = 0;
       let gameActive = false;
@@ -155,7 +155,7 @@ export default function universityHorror() {
       const toggleFlashlight = () => {
         if (!collected.has('懐中電灯')) return;
         if (!flashlightOn && batterySeconds <= 0) {
-          context.showToast?.('電池が切れている。電池を探そう。');
+          context.ui.showToast('電池が切れている。電池を探そう。');
           return;
         }
         flashlightOn = !flashlightOn;
@@ -230,7 +230,7 @@ export default function universityHorror() {
         const light = world.areas[roomId(index)]?.light;
         if (light) light.intensity = chapters[index].id === 'dark-hall' ? 0.16 : 3.2;
         encounterRuntime = null;
-        context.showToast?.(message);
+        context.ui.showToast(message);
         close();
       };
       const handleEncounter = () => {
@@ -269,14 +269,14 @@ export default function universityHorror() {
 
       // 敵ごとに対処方法を変える。移動・静止・隠れる場所で判定する。
       let previousPlayerPosition = null;
-      context.on('frame', (dt) => {
+      context.hooks.on('frame', (dt) => {
         if (flashlightOn) {
           batterySeconds = Math.max(0, batterySeconds - dt);
           flashlightUiElapsed += dt;
           if (batterySeconds <= 0) {
             flashlightOn = false;
             flashlight.visible = false;
-            context.showToast?.('懐中電灯の電池が切れた。');
+            context.ui.showToast('懐中電灯の電池が切れた。');
             updateFlashlightHud();
           } else if (flashlightUiElapsed >= 0.25) {
             flashlightUiElapsed = 0;
@@ -334,7 +334,7 @@ export default function universityHorror() {
             runtime.elapsed = 0;
             const light = world.areas[roomId(runtime.index)]?.light;
             if (light) light.intensity *= 0.42;
-            context.showToast?.('何かが近づいてくる');
+            context.ui.showToast('何かが近づいてくる');
           }
           return;
         }
@@ -414,7 +414,7 @@ export default function universityHorror() {
           runtime.still = 0;
           runtime.lastX = world.points[runtime.index].respawn.x;
           runtime.lastZ = world.points[runtime.index].respawn.z;
-          context.showToast?.(runtime.counter === 'run'
+          context.ui.showToast(runtime.counter === 'run'
             ? '追いつかれた！ 出口まで止まらず走ろう。'
             : '見つかった！ 少し戻された。予兆を見て対処しよう。');
         }
@@ -468,7 +468,7 @@ export default function universityHorror() {
                 laboratoryPowerOn = true;
                 panelScreenMaterial.color.setHex(0x65c58a);
                 panelSwitch.rotation.x = -0.45;
-                context.showToast?.('電源盤を復旧した。北側の通路ロックが解除された。');
+                context.ui.showToast('電源盤を復旧した。北側の通路ロックが解除された。');
                 close();
               },
               () => !finished && !laboratoryPowerOn
@@ -480,7 +480,7 @@ export default function universityHorror() {
               if (pickedUp.has(itemPickupKey)) return;
               pickedUp.add(itemPickupKey);
               addItem(c.item);
-              context.showToast?.(`${c.item}を見つけた`);
+              context.ui.showToast(`${c.item}を見つけた`);
             }, () => !finished));
           if (c.encounter && !resolved.has(currentIndex))
             actions.push(actionFor(world.points[currentIndex].event, '確認する', c.encounter.name, handleEncounter, () => !finished));
@@ -491,14 +491,14 @@ export default function universityHorror() {
               actions.push(actionFor(target, '隠れる', spot.name, () => {
                 const playerPosition = context.player.group.position;
                 if (Math.hypot(playerPosition.x - spot.x, playerPosition.z - spot.z) >= 0.9) {
-                  context.showToast?.(spot.name + 'まで歩いて近づこう。');
+                  context.ui.showToast(spot.name + 'まで歩いて近づこう。');
                   return;
                 }
                 encounterRuntime.hiddenSpot = spot.id;
                 encounterRuntime.still = 0;
                 encounterRuntime.lastX = playerPosition.x;
                 encounterRuntime.lastZ = playerPosition.z;
-                context.showToast?.(spot.name + 'に身を隠した。動かずに待とう。');
+                context.ui.showToast(spot.name + 'に身を隠した。動かずに待とう。');
               }, () => !finished && encounterRuntime?.index === currentIndex &&
                 Math.hypot(context.player.group.position.x - spot.x, context.player.group.position.z - spot.z) < 0.9));
             }
@@ -517,13 +517,13 @@ export default function universityHorror() {
         const doors = world.doors[index];
         const anchor = {
           getWorldPosition(target) {
-            const z = portalApi.area() === roomId(index) ? -9.85 : 9.85;
+            const z = portalApi.room() === roomId(index) ? -9.85 : 9.85;
             return target.set(0, 1.0, z);
           }
         };
         context.onDispose(portalApi.add({
           id: `university-door-${chapter.number}`,
-          areas: [roomId(index), roomId(index + 1)],
+          rooms: [roomId(index), roomId(index + 1)],
           anchor,
           reach: 1.15,
           name: () => `次の部屋：${chapters[index + 1].name}`,
@@ -543,7 +543,7 @@ export default function universityHorror() {
         });
       };
       // 廊下の南側の扉（doors プラグイン）から入る。初期エリアは既存ワールド側の room8 のままにする。
-      context.on('frame', setupPortals);
+      context.hooks.on('frame', setupPortals);
       // Last door: the ending is a portal-like interaction, not a saved checkpoint.
       const lastDoor = world.doors.at(-1).backDoor;
       context.register('interactable', 'university-finale', {
@@ -572,7 +572,7 @@ export default function universityHorror() {
         } : null
       });
 
-      context.on('portal:enter', ({ to }) => {
+      context.hooks.on('portal:enter', ({ to }) => {
         const next = chapters.findIndex((chapter, index) => roomId(index) === to);
         if (next >= 0) {
           gameActive = true;
@@ -586,7 +586,7 @@ export default function universityHorror() {
           const entity = entityFor(next);
           if (entity) entity.visible = false;
           close();
-          context.showToast?.(`AREA ${chapters[next].number}  ${chapters[next].name}`);
+          context.ui.showToast(`AREA ${chapters[next].number}  ${chapters[next].name}`);
           return;
         }
         if (gameActive) {
@@ -618,7 +618,7 @@ export default function universityHorror() {
           }
           updateFlashlightHud();
           close();
-          context.showToast?.('探索を中断した。次に入ると最初から始まる。');
+          context.ui.showToast('探索を中断した。次に入ると最初から始まる。');
         }
       });
 

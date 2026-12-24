@@ -11,13 +11,9 @@ export default defineRoom({
   id: 'room8',
   requires: ['furniture', 'inspect'],
   objects,
-  areas: {
-    room8: {
-      bounds: { minX: -halfW, maxX: halfW, minZ: -halfD, maxZ: halfD },
-      camera: { margin: CAMERA_MARGIN },
-      // 大型の什器（objects.json で collider を付けた物）。机などには乗れる
-      colliders: () => placed.colliders,
-      supports: () => placed.colliders
-    }
-  }
+  bounds: { minX: -halfW, maxX: halfW, minZ: -halfD, maxZ: halfD },
+  camera: { margin: CAMERA_MARGIN },
+  // 大型の什器（objects.json で collider を付けた物）。机などには乗れる
+  colliders: () => placed.colliders,
+  supports: () => placed.colliders
 });

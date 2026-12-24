@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { monitorConfig, normalizeUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
-import { safeUrl } from 'metaroom/plugins/screen';
+import { monitorConfig, normalizeUrl, SharedPage, sharedUrl, youtubeEmbedUrl } from 'metaroom/plugins/monitor';
 import { createElement } from 'metaroom';
 import { createSurfaceCamera } from 'metaroom/ui/surface-camera.js';
 import { monitorScreens } from '../furniture/types.js';
@@ -10,7 +9,7 @@ import { createMonitorBar, createScreenElement } from './markup.js';
 // 部室のモニター（座った状態で右クリック）。3D のモニター画面の位置にブラウザの画面要素を重ね、カメラを画面の正面へ寄せる。
 //
 // options（config/monitor.json）: metaroom の monitor プラグインの設定（homeUrl など）に加え、
-//   area: モニターのあるエリアの ID（表示されている間だけ画面を映す）/ shared: 開いている URL を参加者と共有する状態のキー
+//   area: モニターのある部屋の ID（表示されている間だけ画面を映す）/ shared: 開いている URL を参加者と共有する状態のキー
 // 画面は、furniture プラグインの机が作るモニターの画面（monitorScreens）を使う
 // API: isOpen()・open()・close()・placeScreenFrame()・projectLiveScreen(camera)・renderWithMonitorTexture(render)
 export default function monitor(options = {}) {
@@ -21,9 +20,11 @@ export default function monitor(options = {}) {
     requires: ['furniture'],
     optional: ['multiplayer', 'collect'],
     setup(context) {
-      const { hooks, modal, showToast, camera } = context;
+      const { hooks } = context;
+      const { modal, showToast } = context.ui;
+      const { camera } = context.render;
       const multiplayer = () => context.plugin('multiplayer', { optional: true });
-      const isShown = () => context.player.areas.get(area)?.group?.visible ?? true;
+      const isShown = () => context.player.rooms.get(area)?.group?.visible ?? true;
       // 設定は metaroom の monitor プラグインの既定値に config/monitor.json を重ねたもの
       const config = monitorConfig(options);
       const SITE_URL = config.homeUrl;
@@ -473,7 +474,7 @@ export default function monitor(options = {}) {
         (best) =>
           context.player.sitState.active &&
           context.player.sitState.seat.hasMonitor &&
-          (!area || context.player.areas.currentId() === area)
+          (!area || context.player.rooms.currentId() === area)
             ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || MONITOR_ACTION
             : best,
         { priority: 30 }
@@ -597,26 +598,30 @@ export default function monitor(options = {}) {
         else if (result === 'invalid') showToast('このURLは共有できません（https のみ、クエリ・フラグメントなし）');
       };
       // モニターで開いている URL を参加者と共有する（共有されたら、モニターに開くか確かめる）
-      let sharedDisplay = null;
+      const page = new SharedPage();
+      let shownUrl = null; // 自分が共有したか、確かめ終えた URL
       if (sharedKey) {
-        context.shared.define(sharedKey, {
-          read: () => sharedDisplay,
-          apply: (value) => {
-            sharedDisplay = value;
-            if (value && window.confirm('共有URLを開く？\n' + value)) openBrowserTab(value);
-          },
-          validate: (v) => v === null || safeUrl(v) === v
+        context.entities.place(sharedKey, page, {
+          prompts: false,
+          onChange: () => {
+            const { url } = page.state;
+            if (url === shownUrl) return;
+            shownUrl = url;
+            if (url && window.confirm('共有URLを開く？\n' + url)) openBrowserTab(url);
+          }
         });
         hooks.on('multiplayer:leave', () => {
-          sharedDisplay = null;
+          shownUrl = null;
+          context.entities.perform(page, 'share', null);
         });
       }
       // 共有したときは 'ok'、未接続のときは 'offline'、共有できない URL のときは 'invalid' を返す
       function shareDisplayUrl(url) {
-        if (!multiplayer()?.isConnected()) return 'offline';
-        const safe = safeUrl(url);
+        if (!sharedKey || !multiplayer()?.isConnected()) return 'offline';
+        const safe = sharedUrl(url);
         if (!safe) return 'invalid';
-        sharedDisplay = safe;
+        shownUrl = safe;
+        context.entities.perform(page, 'share', safe);
         return 'ok';
       }
 
