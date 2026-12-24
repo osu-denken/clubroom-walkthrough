@@ -658,7 +658,8 @@ try{
     const { player } = await import('/plugins/player/index.js');
     const build = host.plugins.get('pc-build');
     const until = async (check) => {
-      const end = performance.now() + 40000;
+      // 取り付けは部品により最長5.45秒。CI の描画では、その10倍以上の時間がかかる
+      const end = performance.now() + 120000;
       while (performance.now() < end) { if (check()) return true; await new Promise(resolve => setTimeout(resolve, 30)); }
       return false;
     };
