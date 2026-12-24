@@ -23,6 +23,8 @@ export const app = createMetaroom({
   title: '電研部室',
   assets,
   shaders,
+  // 照明は部室が持つ（rooms/common/scene.js）
+  lighting: false,
   help: template('help-content'),
   // ポインターロック中（視点の操作中）は上部のバーを出さない
   autoHide: () => !document.pointerLockElement,
