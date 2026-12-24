@@ -3,6 +3,7 @@
 import { createMetaroom, loadPlugins } from 'metaroom';
 import plugins from 'virtual:metaroom-plugins';
 import avatarCustomize, { lang as avatarCustomizeLang } from 'metaroom/plugins/avatar-customize';
+import avatarExportForVrc, { lang as avatarExportForVrcLang } from 'metaroom/plugins/avatar-export-for-vrc';
 import emoteCustomize, { lang as emoteCustomizeLang } from 'metaroom/plugins/emote-customize';
 import emotes, { lang as emoteLang } from 'metaroom/plugins/emotes';
 import expressionCustomize, { lang as expressionCustomizeLang } from 'metaroom/plugins/expression-customize';
@@ -140,6 +141,9 @@ addLang(expressionCustomizeLang);
 addLang(emoteCustomizeLang);
 host.use(expressionCustomize({ player: host.plugins.get('player') }));
 host.use(emoteCustomize({ player: host.plugins.get('player') }));
+// VRChat向けの書き出し（metaroom の avatar-export-for-vrc プラグイン）
+addLang(avatarExportForVrcLang);
+host.use(avatarExportForVrc({ player: host.plugins.get('player') }));
 
 // ほかのワールドから移ってきたときに、URL に付いた値を外す（metaroom の world-link プラグイン）
 addLang(worldLinkLang);
