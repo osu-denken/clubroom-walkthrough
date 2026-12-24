@@ -658,11 +658,12 @@ def hakama(w):
         outer[:, [0, -1], 0] = side * gap
         s = np.linspace(0, 1, 9)[1:-1]
         inner = outer[:, -1:] * (1 - s[:, None]) + outer[:, :1] * s[:, None]
-        inner[..., 0] += side * 0.02 * np.sin(PI * s)  # 正面から真横に見える面は輪郭線が手前に描かれるため、丸みを付ける
+        # 股より上は左右の面を重ねたままにし、下から見える穴を作らない
+        inner[..., 0] += side * 0.02 * np.sin(PI * s) * ease(t, 0.42, 0.6)  # 正面から真横に見える面は輪郭線が手前に描かれるため、丸みを付ける
         position = np.concatenate([outer, inner, outer[:, :1]], 1)
         shade = np.concatenate([tone, np.full(len(s), 0.15), tone[:1]]) * (0.75 + 0.25 * t)
         query = position.copy()
-        query[..., 0] = side * np.clip(abs(query[..., 0]), 0.06 * ease(t, 0.2, 0.45), 0.12)
+        query[..., 0] = side * np.clip(abs(query[..., 0]), 0.06 * ease(t, 0.38, 0.62), 0.12)
         pieces.append(cloth(position, 0, shade, legs, query, True, (position - position.mean(1, keepdims=True)) * [1, 0, 1]))
     w.add('hakamaPants', 'skirt', pieces + waist(), palette)
 

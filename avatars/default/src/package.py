@@ -714,13 +714,15 @@ SIZE = {  # 高さ: 外側, 内側, 中心, 前, 後ろ（中心を0にした高
     0.44: (0.146, 0.017, 0.081, 0.003, 0.137),
     0.49: (0.147, 0.014, 0.08, 0.001, 0.141),
     0.525: (0.147, 0.007, 0.074, -0.003, 0.15),
-    0.545: (0.146, 0, 0.06, -0.006, 0.157),
+    0.54: (0.146, 0.003, 0.05, -0.006, 0.157),
+    0.55: (0.145, 0, 0, -0.01, 0.163),
     0.59: (0.142, 0, 0, -0.02, 0.18),
     0.625: (0.138, 0, 0, -0.021, 0.18),
     0.66: (0.13, 0, 0, -0.021, 0.168),
     0.7: (0.114, 0, 0, -0.02, 0.141),
 }
-levels = [HEM, 0.475, CUFF, CUFF + 0.001, 0.498, 0.51, 0.525, 0.535, 0.545, 0.565, 0.59, 0.61, 0.63, 0.66, WAIST]
+SEAM = 0.55  # 股の高さ。ここから上は左右が1つの筒になり、中央の面を持たない
+levels = [HEM, 0.475, CUFF, CUFF + 0.001, 0.498, 0.51, 0.525, 0.533, 0.54, SEAM, 0.568, 0.59, 0.61, 0.63, 0.66, WAIST]
 RING = 24
 turn = np.arange(RING + 1) * 2 * np.pi / RING
 bend = lambda v: np.sign(v) * abs(v) ** 0.82
@@ -739,16 +741,16 @@ for side in (1, -1):
         sheet.append(np.stack([np.arange(RING + 1) / RING, np.full(RING + 1, (y - HEM) / (WAIST - HEM))], 1))
     for a in range(len(rows) - 1):
         for b in range(RING):
+            if rows[a][0] >= SEAM and RING // 4 <= b < RING * 3 // 4:
+                continue
             k = begin + a * (RING + 1) + b
             quad = [k, k + RING + 1, k + RING + 2, k, k + RING + 2, k + 1]
             faces += quad if side > 0 else quad[::-1]
-# 左右の筒が合わさる後ろ中央のすき間を、内側からふさぐ
-begin = sum(map(len, grid))
-grid.append(np.array([[x, y, z] for y, z in ((0.556, 0.112), (0.61, 0.145)) for x in (-0.007, 0.007)]))
-sheet.append(np.array([[0.4, (y - HEM) / (WAIST - HEM)] for y in (0.556, 0.61) for _ in range(2)]))
-faces += [begin + k for k in (0, 1, 3, 0, 3, 2)]
-p = np.concatenate(grid)
-faces = np.array(faces, np.uint32)
+p, sheet = np.concatenate(grid), np.concatenate(sheet)
+sides = np.repeat([1, -1], len(p) // 2)
+used, faces = np.unique(faces, return_inverse=True)
+p, sheet, sides, faces = p[used], sheet[used], sides[used], faces.ravel().astype(np.uint32)
+p[abs(p[:, 0]) < 1e-6, 0] = 0
 corner = p[faces].reshape(-1, 3, 3)
 flat = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
 normal = np.zeros_like(p)
@@ -759,15 +761,21 @@ total = np.zeros((weld.max() + 1, 3))
 np.add.at(total, weld, normal)
 normal = total[weld]
 normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
-# 重みは、同じ側の足の近い頂点の平均にする
-weights = np.zeros((len(p), len(names)))
-for i, q in enumerate(p):
-    same = np.flatnonzero(np.sign(leg['position'][:, 0]) == np.sign(q[0] or (1 if i < len(p) / 2 else -1)))
-    near = same[np.argsort(((leg['position'][same] - q) ** 2).sum(1))[:8]]
-    np.add.at(weights[i], leg['joints'][near].ravel(), leg['weights'][near].ravel())
+# 重みは、同じ側の足の近い頂点の平均にする。股の中央へ寄るほど左右を均等に混ぜ、足を動かしても縫い目を開かせない
+def leg_weights(points, sides):
+    out = np.zeros((len(points), len(names)))
+    for i, (q, side) in enumerate(zip(points, sides)):
+        same = np.flatnonzero(np.sign(leg['position'][:, 0]) == side)
+        near = same[np.argsort(((leg['position'][same] - q) ** 2).sum(1))[:8]]
+        np.add.at(out[i], leg['joints'][near].ravel(), leg['weights'][near].ravel())
+    return out / out.sum(1, keepdims=True)
+
+
+share = (0.5 * (1 - ease(abs(p[:, 0]), 0, 0.04)) * ease(p[:, 1], 0.51, SEAM))[:, None]
+weights = leg_weights(p, sides) * (1 - share) + leg_weights(p * [-1, 1, 1], -sides) * share
 joint = np.argsort(-weights, 1)[:, :4]
 weight = np.take_along_axis(weights, joint, 1)
-parts.append({'name': 'shorts', 'morphs': {}, 'position': p.astype('<f4'), 'normal': normal.astype('<f4'), 'uv': np.concatenate(sheet).astype('<f4'),
+parts.append({'name': 'shorts', 'morphs': {}, 'position': p.astype('<f4'), 'normal': normal.astype('<f4'), 'uv': sheet.astype('<f4'),
     'joints': joint.astype(np.uint8), 'weights': (weight / weight.sum(1, keepdims=True)).astype('<f4'), 'indices': faces})
 
 # 胴体は、服や首・腕・足と重なる面がちらつかないように、少し内側へ縮める
@@ -1582,6 +1590,44 @@ def close_waist(part, turns=32):
 close_waist(by_name['skirt'])
 close_waist(next(p for p in parts if p['name'] == 'shorts'))
 
+
+
+# 耳の付け根の開いた縁を、頭の中心へ向けて髪の内側まで延ばし、頭とのすき間をふさぐ
+def root_ears(part, center=np.array([0, 1.1, 0.06]), sink=0.008):
+    p, tri = part['position'].astype(float), part['indices'].reshape(-1, 3)
+    solid = np.concatenate([by_name[n]['position'][by_name[n]['indices'].reshape(-1, 3)] for n in ('hair', 'head')]).astype(float)
+    a, u, v = solid[:, 0], solid[:, 1] - solid[:, 0], solid[:, 2] - solid[:, 0]
+    weld = np.unique(p.round(5), axis=0, return_inverse=True)[1].ravel()
+    edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    key = np.sort(weld[edges], 1)
+    _, again, count = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    plate = np.bincount(pieces(part))[pieces(part)] < 400  # 毛の房を除く
+    rim = edges[(count[again.ravel()] == 1) & (key[:, 0] != key[:, 1]) & plate[edges].all(1)]
+    used, at = np.unique(rim, return_inverse=True)
+    deep = p[used].copy()
+    for i, q in enumerate(p[used]):
+        reach = np.linalg.norm(q - center)
+        ray = (q - center) / reach
+        h = np.cross(ray, v)
+        det = (u * h).sum(1)
+        det = np.where(abs(det) < 1e-12, np.inf, det)
+        s = ((center - a) * h).sum(1) / det
+        k = np.cross(center - a, u)
+        t, far = (k @ ray) / det, (v * k).sum(1) / det
+        hit = far[(s >= 0) & (t >= 0) & (s + t <= 1) & (far > 0.05)]
+        assert len(hit), '耳の付け根の下に頭がない'
+        deep[i] = center + ray * min(reach, hit.min() - sink)
+    c, d = at.reshape(-1, 2).T + len(p)
+    b, e = rim.T
+    faces = np.concatenate([np.stack([b, c, d], 1), np.stack([b, d, e], 1)])
+    for k in ('normal', 'uv', 'joints', 'weights'):
+        part[k] = np.concatenate([part[k], part[k][used]])
+    part['position'] = np.concatenate([p, deep]).astype('<f4')
+    part['indices'] = np.concatenate([tri, faces]).ravel().astype(np.uint32)
+
+
+root_ears(by_name['ears'])
+
 # 無地のブラジャー。帯を背中まで回し、肩ひもでつなぐ
 if not SHELL:
     garment('bra', [BODY, by_name['skin'], by_name['arms']], (
@@ -1743,14 +1789,39 @@ def floats(a):
 # 描画回数を減らすため、同じ描き方の部品を1つの材質にまとめ、テクスチャの使っている範囲を1枚に並べる
 EXPRESSIONS = ['a', 'i', 'u', 'e', 'o', 'blink', 'blink_l', 'blink_r', 'joy', 'angry', 'sorrow', 'fun']
 by_name.update({p['name']: p for p in parts})
-# シャツの裾は下着の腰の位置で止める。下まで伸ばすと、下着と突き抜ける
+# シャツの裾は下着の腰の位置で止め、半ズボンの腰の内側へ収める。下や外へ出すと、下着や半ズボンと突き抜ける
 shirt = by_name['shirt']
+
+
+def bottom_edge(part, height):
+    tri = part['indices'].reshape(-1, 3)
+    weld = np.unique(part['position'].round(5), axis=0, return_inverse=True)[1].ravel()
+    edges = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    _, again, count = np.unique(np.sort(weld[edges], 1), axis=0, return_inverse=True, return_counts=True)
+    open_ends = weld[edges[count[again.ravel()] == 1]]
+    return np.isin(weld, open_ends) & (part['position'][:, 1] < height)
+
+
+shirt_hem = bottom_edge(shirt, 0.76)
+
+
+def tuck_shirt(points):
+    q = points.copy()
+    q[:, 1] = np.where(shirt_hem, 0.682, np.maximum(q[:, 1], 0.682))
+    # 半ズボンの断面（角の丸い楕円）より少し内側へ収める
+    outer, fore, rear = (np.interp(q[:, 1], list(SIZE), [v[k] for v in SIZE.values()]) for k in (0, 3, 4))
+    middle = (fore + rear) / 2
+    reach = ((abs(q[:, 0]) / outer) ** (2 / 0.82) + (abs(q[:, 2] - middle) / ((rear - fore) / 2)) ** (2 / 0.82)) ** 0.41
+    shrink = 1 + (np.minimum(0.95 / np.maximum(reach, 1e-6), 1) - 1) * (1 - ease(q[:, 1], 0.705, 0.73))
+    q[:, 0] *= shrink
+    q[:, 2] = middle + (q[:, 2] - middle) * shrink
+    return q
+
+
 base = shirt['position'].copy()
-shirt['position'][:, 1] = np.maximum(base[:, 1], 0.682)
+shirt['position'] = tuck_shirt(base).astype(base.dtype)
 for name, delta in shirt['morphs'].items():
-    moved = base + delta
-    moved[:, 1] = np.maximum(moved[:, 1], 0.682)
-    shirt['morphs'][name] = (moved - shirt['position']).astype(delta.dtype)
+    shirt['morphs'][name] = (tuck_shirt(base + delta) - shirt['position']).astype(delta.dtype)
 make_wardrobe(parts, by_name, images, paint, bake, index)
 WARDROBE = {
     'Kimono': ['kimonoOuter', 'kimonoObi'],
