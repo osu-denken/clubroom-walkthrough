@@ -344,8 +344,12 @@ export default function universityHorror() {
         const selectedSpot = hidingSpots.find((spot) => spot.id === runtime.hiddenSpot);
         const insideCover = selectedSpot &&
           Math.hypot(player.position.x - selectedSpot.x, player.position.z - selectedSpot.z) < 0.48 &&
-          isBlockedByCover(selectedSpot.cover, entity.position, player.position);
-        if (runtime.hiddenSpot && (!insideCover || moved > 0.018)) runtime.hiddenSpot = null;
+          // 怪異が去り始めた後は、通り過ぎる途中で見通せる角度になっても、動かない限り隠れたままとする
+          (runtime.passing || isBlockedByCover(selectedSpot.cover, entity.position, player.position));
+        if (runtime.hiddenSpot && (!insideCover || moved > 0.018)) {
+          runtime.hiddenSpot = null;
+          runtime.passing = false;
+        }
 
         // 残響：動くと音を拾われる。静止して音が止むのを待つ。
         if (runtime.counter === 'wait') {
@@ -367,6 +371,7 @@ export default function universityHorror() {
         // 閲覧者・巡回体：それぞれの部屋の物陰に入り、静止する。
         } else if (runtime.counter === 'hide' || runtime.counter === 'lookAway') {
           if (runtime.hiddenSpot && insideCover && runtime.still > 0.45) {
+            runtime.passing = true;
             entity.position.z = THREE.MathUtils.damp(entity.position.z, 7.5, 1.8, dt);
             if (entity.position.z > 3.0) finishEncounter(runtime.counter === 'hide'
               ? '家具の向こうへ足音が消えた。'

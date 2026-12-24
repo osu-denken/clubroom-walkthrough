@@ -28,7 +28,7 @@ try{
   const universityLayoutResult = await page.evaluate(async () => {
     const chapters = (await import('/rooms/university/chapters.json')).default;
     const { createUniversityWorld } = await import('/rooms/university/structure.js');
-    const THREE = await import('three');
+    const { THREE } = await import('/tests/smoke-deps.js');
     const world = createUniversityWorld(chapters);
     const perArea = Object.fromEntries(Object.keys(world.areas).map(id => [id, world.rooms.filter(room => room.areaId === id).length]));
     const squareRooms = world.rooms.every(room =>
@@ -46,6 +46,7 @@ try{
     const floorTextureRepeats = new Set();
     const floorKinds = new Set();
     const floorColors = new Set();
+    const lightIntensities = new Set();
     let roomCeilings = 0;
     let signBoards = 0;
     let roomWallPanels = 0;
@@ -56,8 +57,6 @@ try{
     let ceilingLightHousings = 0;
     let ceilingLightDiffusers = 0;
     let roomDetailsInsideBounds = true;
-    let furnitureInsideRoom = true;
-    let furnitureOverlapFree = true;
     let floorDirectionMarkers = 0;
     let corridorEdgeLines = 0;
     const wallDetailNames = new Set([
@@ -518,13 +517,15 @@ try{
     inactiveAfterReturn: true
   });
   // 実験棟は電源盤を操作するまで次のエリアへ進めず、操作後に解放される。
+  // 怪異が去るまでの時間はゲーム内の時計で進む。ソフトウェア描画では遅れるため、画面を小さくして進める
+  await page.setViewportSize({ width: 480, height: 320 });
   const laboratoryPowerResult = await page.evaluate(async () => {
     const { host } = await import('/app.js');
     const { player } = await import('/plugins/player/index.js');
     const portal = host.plugins.get('portal');
     const p = player.group.position;
     const until = async (check) => {
-      const end = performance.now() + 30000;
+      const end = performance.now() + 90000;
       while (performance.now() < end) {
         if (check()) return true;
         await new Promise(resolve => setTimeout(resolve, 30));
@@ -545,10 +546,10 @@ try{
       const index = Number(areaId.slice(-3)) - 1;
       const chapters = (await import('/rooms/university/chapters.json')).default;
       const chapter = chapters[index];
-      const entity = area?.group.getObjectByName(
-        chapter?.encounter ? 'entity-' + chapter.encounter.name : ''
-      );
-      if (!entity) return !chapter?.encounter;
+      // 名前のない物が見つからないよう、怪異のない章は先に抜ける
+      if (!chapter?.encounter) return true;
+      const entity = area?.group.getObjectByName('entity-' + chapter.encounter.name);
+      if (!entity) return false;
       const world = (await import('/rooms/university/structure.js')).createUniversityWorld(chapters);
       // イベントは通路上で自動開始するため、扉前から実際の遭遇地点まで移動する。
       const eventPoint = world.points[index].event;
@@ -570,7 +571,7 @@ try{
     };
     const entered = await use('university-entry');
     let reachedLab = entered;
-    for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004','university-door-005']) {
+    for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004']) {
       if (!reachedLab) break;
       reachedLab = await use(id) && await clearEncounter();
     }
@@ -581,8 +582,12 @@ try{
     const panelVisible = Boolean(player.areas.get('university-005').group.getObjectByName('university-laboratory-power-panel'));
     action?.run();
     const unlockedAfter = await use('university-door-005');
-    return { entered, reachedLab, labCurrent, lockedBefore, panelVisible, actionFound: Boolean(action), unlockedAfter, movedOn: unlockedAfter, nextArea: host.plugins.get('university-horror').current() };
+    const nextArea = host.plugins.get('university-horror').current();
+    // 006の扉は、怪異に対処したうえで端末のログを取得すると開く
+    const serverEncounterCleared = await clearEncounter();
+    return { entered, reachedLab, labCurrent, lockedBefore, panelVisible, actionFound: Boolean(action), unlockedAfter, movedOn: unlockedAfter, nextArea, serverEncounterCleared };
   });
+  await page.setViewportSize({ width: 960, height: 640 });
   assert.deepEqual(laboratoryPowerResult, {
     entered: true,
     reachedLab: true,
@@ -592,7 +597,8 @@ try{
     actionFound: true,
     unlockedAfter: true,
     movedOn: true,
-    nextArea: 'university-006'
+    nextArea: 'university-006',
+    serverEncounterCleared: true
   });
   // 006では機材室のドライバーで端末カバーを外し、ログを取得するまで007へ進めない。
   const serverTerminalResult = await page.evaluate(async () => {
