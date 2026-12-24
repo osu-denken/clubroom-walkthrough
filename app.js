@@ -8,6 +8,7 @@ import emotes, { lang as emoteLang } from 'metaroom/plugins/emotes';
 import expressionCustomize, { lang as expressionCustomizeLang } from 'metaroom/plugins/expression-customize';
 import gamepad from 'metaroom/plugins/gamepad';
 import { lang as gamepadLang } from 'metaroom/plugins/gamepad/lang/index.js';
+import menu from 'metaroom/plugins/menu';
 import vr, { lang as vrLang } from 'metaroom/plugins/vr';
 import worldLink, { lang as worldLinkLang } from 'metaroom/plugins/world-link';
 import { loadPref, savePref } from 'metaroom/prefs.js';
@@ -110,6 +111,9 @@ host.use(
 // チャット。送信した発言はフック chat:send で multiplayer プラグインに渡る
 addLang(chatLang);
 host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector('.toolbar') }));
+
+// アクションメニューの入口（右下の「メニュー」ボタンと R キー、「設定」「操作ガイド」の項目。metaroom の menu プラグイン）
+host.use(menu());
 
 // エモートの一覧（metaroom の emotes プラグイン。config/emotes.json で選べる）。
 // ほかのプラグインも context.register('emote', id, 定義) でエモートを追加できる
