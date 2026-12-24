@@ -624,10 +624,13 @@ def hakama(w):
     t = (cone.top - y) / (cone.top - cone.hem)
 
     def waist():
-        heights, grows = np.array([0.716, 0.7155, 0.706, 0.6965, 0.696])[:, None], np.array([0, 0.013, 0.015, 0.013, 0])[:, None]
+        # 腰板のように、布の上端から結び目の下までを1枚の帯で包む。上端は内側へ折り、中に着た服とのすき間をふさぐ
+        top = cone.top + 0.002
+        heights = np.array([top - 0.004, top, top - 0.002, 0.735, 0.715, 0.706, 0.6965, 0.696])[:, None]
+        grows = np.array([-0.035, -0.002, 0.004, 0.008, 0.012, 0.014, 0.0125, 0])[:, None]
         band = cone.at(np.linspace(-PI, PI, 97), heights, grows)
         front = cone.at(0.0, 0.704, 0.015)
-        return [cone.piece(band, 0, np.array([0.3, 0.9, 1, 0.9, 0.2])[:, None], True),
+        return [cone.piece(band, 0, np.array([0.1, 0.6, 1, 0.95, 0.85, 1, 0.8, 0.2])[:, None], True),
                 *bow(front, 0.026, 0, skirt, tail=3.2, drop=lambda q: q + [0, 0, -0.004])]
 
     # ひだは正面の中央を境に、左右へ対称に倒す
@@ -638,7 +641,7 @@ def hakama(w):
     sheet = cone.piece(cone.at(a, y, 0.013 * t**0.8 * f), 0, tone * (0.75 + 0.25 * t), True)
     # 歩いたときに脚が裾を突き抜けないよう、下へ行くほど脚の動きに合わせる。左右の脚の間は滑らかにつなぐ
     p = sheet['position']
-    share = 0.92 * ease((cone.top - p[:, 1]) / (cone.top - cone.hem), 0.12, 0.6)
+    share = 0.92 * ease((cone.top - p[:, 1]) / (cone.top - cone.hem), 0.1, 0.78)
     right = ease(p[:, 0], -0.08, 0.08)
     sides = [(bind(np.stack([np.full(len(p), x), p[:, 1], np.full(len(p), cone.center)], 1), tights), share * r)
              for x, r in ((-0.06, 1 - right), (0.06, right))]
@@ -646,25 +649,32 @@ def hakama(w):
     w.add('hakamaSkirt', 'skirt', [sheet, *waist()], palette)
 
     # ズボン型。左右それぞれを、外側のひだと内側の面を持つ筒にする
-    legs = {k: np.concatenate([tights[k], shorts[k]]) for k in ('position', 'joints', 'weights')}
     pieces = []
     f, tone = pleats(half, count)
     for side in (-1, 1):
         # 帯の下になる上端は細くし、帯から出ないようにする
         outer = cone.at(side * half, y, 0.013 * t**0.8 * f - 0.012 * (1 - ease(t, 0.05, 0.13)))
-        # 股より上は左右を少し重ねて閉じ、下は開いていく
-        gap = -0.005 + 0.034 * ease(t, 0.42, 1)
+        # 股より上は中央で左右の縁を合わせて閉じ、下は開いていく
+        gap = 0.029 * ease(t, 0.5, 1)
         outer[..., 0] = side * np.maximum(abs(outer[..., 0]), gap)
         outer[:, [0, -1], 0] = side * gap
         s = np.linspace(0, 1, 9)[1:-1]
         inner = outer[:, -1:] * (1 - s[:, None]) + outer[:, :1] * s[:, None]
-        # 股より上は左右の面を重ねたままにし、下から見える穴を作らない
-        inner[..., 0] += side * 0.02 * np.sin(PI * s) * ease(t, 0.42, 0.6)  # 正面から真横に見える面は輪郭線が手前に描かれるため、丸みを付ける
+        # 股より上は左右の面を合わせたままにし、下から見える穴を作らない
+        inner[..., 0] += side * 0.02 * np.sin(PI * s) * ease(t, 0.5, 0.66)  # 正面から真横に見える面は輪郭線が手前に描かれるため、丸みを付ける
         position = np.concatenate([outer, inner, outer[:, :1]], 1)
         shade = np.concatenate([tone, np.full(len(s), 0.15), tone[:1]]) * (0.75 + 0.25 * t)
-        query = position.copy()
-        query[..., 0] = side * np.clip(abs(query[..., 0]), 0.06 * ease(t, 0.38, 0.62), 0.12)
-        pieces.append(cloth(position, 0, shade, legs, query, True, (position - position.mean(1, keepdims=True)) * [1, 0, 1]))
+        piece = cloth(position, 0, shade, skirt, cone.query(position), True, (position - position.mean(1, keepdims=True)) * [1, 0, 1])
+        # 腰から裾へ少しずつ脚の動きに合わせ、折れ目を作らない。股の中央は左右を均等に混ぜ、縫い目を開かせない
+        p = piece['position']
+        down = (cone.top - p[:, 1]) / (cone.top - cone.hem)
+        share = ease(down, 0.1, 0.78)
+        own = 1 - 0.5 * (1 - ease(abs(p[:, 0]), 0, 0.07)) * (1 - ease(down, 0.5, 0.78))
+        # スカートの揺れる骨は左右で動きが違うため、裾へ行くほど使わない
+        sides = [(bind(np.stack([np.full(len(p), sign * 0.06), p[:, 1], np.full(len(p), cone.center)], 1), tights), share * r)
+                 for sign, r in ((side, own), (-side, 1 - own))]
+        piece['joints'], piece['weights'] = mix([((piece['joints'], piece['weights']), 1 - share), *sides])
+        pieces.append(piece)
     w.add('hakamaPants', 'skirt', pieces + waist(), palette)
 
 

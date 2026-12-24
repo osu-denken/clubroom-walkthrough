@@ -2077,7 +2077,9 @@ GROUPS = {
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）。名前で探すため、骨と同じ名前は付けない
 MESHES = {
     'Face': [('head', ['head']), ('face', ['face', 'detail'])],
-    'Hair': [('hair', ['hair'])],
+    'Hair': [('hair', ['hairBase'])],
+    'Hair Bangs': [('hair', ['bangs'])],
+    'Hair Blunt': [('hair', ['blunt'])],
     'Ears': [('hair', ['ears'])],
     'Skin': [('skin', ['skin'])],
     'Torso': [('skin', ['torso'])],
@@ -2200,6 +2202,76 @@ by_name = {p['name']: p for p in parts}
 sheets, masks = {}, {}
 for name, members in GROUPS.items():
     sheets[name], masks[name] = atlas([by_name[n] for n in members])
+
+# 髪を、前髪とそれ以外に分ける（前髪だけを付け替えるため。絵は共有する）
+hair = by_name['hair']
+piece = pieces(hair)
+swing = np.isin(hair['joints'], [i for i, n in enumerate(names) if n.startswith('Hair Fringe')]) & (hair['weights'] > 0.3)
+front = np.isin(piece, np.unique(piece[swing.any(1)]))[hair['indices'].reshape(-1, 3)[:, 0]]
+for name, pick in (('hairBase', ~front), ('bangs', front)):
+    by_name[name] = {**hair, 'name': name, 'indices': hair['indices'].reshape(-1, 3)[pick].ravel()}
+
+
+# ぱっつん前髪。標準の前髪の房をそのまま使い、毛先を少し太らせてから切りそろえて、切り口を閉じる。房の境目の切り込みは残す
+def blunt_bangs(cut=1.092, start=1.17):
+    used, faces = np.unique(by_name['bangs']['indices'], return_inverse=True)
+    part = {k: hair[k][used] for k in ('position', 'normal', 'uv', 'joints', 'weights')}
+    part.update(indices=faces.ravel().astype(np.uint32), morphs={})
+    p, piece = part['position'].astype(float), pieces(part) * 2
+    # 左右の房はつむじでつながっているため、分けて扱う
+    pair = np.isin(piece, [k for k in np.unique(piece) if p[piece == k, 0].min() < -0.06 and p[piece == k, 0].max() > 0.06])
+    piece += pair & (p[:, 0] > 0)
+    for k in np.unique(piece):
+        pick = piece == k
+        q = p[pick]
+        # 切る高さより十分下まで房を伸ばし、先細りになる手前で切れるようにする
+        q[:, 1] = np.where(q[:, 1] < start, start + (q[:, 1] - start) * max(1, (start - cut + 0.034) / max(start - q[:, 1].min(), 1e-3)), q[:, 1])
+        levels = np.linspace(cut - 0.01, start, 8)
+        rows = [q[abs(q[:, 1] - y) < 0.016] for y in levels]
+        known = [i for i, r in enumerate(rows) if len(r) > 2]
+        if len(known) > 1:
+            middle = np.interp(q[:, 1], levels[known], [(rows[i][:, 0].min() + rows[i][:, 0].max()) / 2 for i in known])
+            wide = np.array([np.ptp(rows[i][:, 0]) for i in known])
+            grow = np.interp(q[:, 1], levels[known], 1 + 0.45 * (np.clip(wide[-1] / np.maximum(wide, 1e-4), 1, 1.7) - 1))
+            if not pair[pick].any():
+                # 中央の2つの房は外側だけを太らせ、合わせ目に毛先の切り込みを残す
+                other = p[~pair & (piece != k)]
+                seam = np.sign(other[:, 0].mean() - q[:, 0].mean())
+                grow = np.where((q[:, 0] - middle) * seam > 0, 1, grow)
+            q[:, 0] = middle + (q[:, 0] - middle) * grow
+        if pair[pick].any():
+            # 中央の房との間から額が見えすぎないように、内側へ寄せる
+            q[:, 0] -= np.sign(q[:, 0].mean()) * 0.008 * (1 - ease(q[:, 1], cut, start + 0.06))
+        p[pick] = q
+    part['position'] = p.astype('<f4')
+    line = lambda q: q[:, 1] - (cut - 0.012 * ease(abs(q[:, 0]), 0.05, 0.13))
+    part = divide(part, line(part['position'].astype(float)))[0]
+    used, faces = np.unique(part['indices'], return_inverse=True)
+    part = {**part, **{k: part[k][used] for k in ('position', 'normal', 'uv', 'joints', 'weights')}, 'indices': faces.ravel().astype(np.uint32)}
+    # 切り口の縁を集め、房ごとに中央へ向けてふさぐ
+    tri, q = part['indices'].reshape(-1, 3), part['position'].astype(float)
+    edge = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    edge = edge[(abs(line(q)) < 2e-4)[edge].all(1)]
+    # 縁だけのつながりで輪に分ける
+    loop, out = pieces({'position': part['position'], 'indices': edge[:, [0, 1, 1]]}), [part]
+    for k in np.unique(loop[edge[:, 0]]):
+        rim = edge[loop[edge[:, 0]] == k]
+        ends = rim.ravel()
+        middle = (q[ends].min(0) + q[ends].max(0)) / 2
+        inner = middle + (q[ends] - middle) * [0.88, 1, 0.7] - [0, 0.0025, 0]
+        rows = np.concatenate([ends, ends, ends, ends[:1]])
+        n = len(ends)
+        a, b = np.arange(0, n, 2), np.arange(1, n, 2)
+        cap = {key: part[key][rows] for key in ('uv', 'joints', 'weights')}
+        cap['position'] = np.concatenate([q[ends], inner, inner, [middle - [0, 0.0025, 0]]]).astype('<f4')
+        side = part['normal'][ends] + [0, -0.8, 0]
+        cap['normal'] = np.concatenate([part['normal'][ends], side / np.linalg.norm(side, axis=1, keepdims=True), np.tile([0, -1, 0], (n + 1, 1))]).astype('<f4')
+        cap['indices'] = np.concatenate([np.stack([b, a, a + n], 1), np.stack([b, a + n, b + n], 1), np.stack([b + 2 * n, a + 2 * n, np.full(len(a), 3 * n)], 1)]).ravel().astype(np.uint32)
+        out.append(cap)
+    return {**combine(out), 'name': 'blunt'}
+
+
+by_name['blunt'] = blunt_bangs()
 
 
 # 部分の標準の色は、その部分の画素の代表値とする
@@ -2430,6 +2502,11 @@ customize = {
             'value': EYE,
             'options': [{'id': k, 'morphs': {f'eyes_{m}': int(m == k) for m in EYES}} for k in ('round', *EYES)],
         },
+        {
+            'id': 'hair',
+            'value': 'standardHair',
+            'options': [{'id': 'standardHair', 'nodes': ['Hair Bangs']}, {'id': 'parallelHair', 'nodes': ['Hair Blunt']}],
+        },
     ],
     # covers は、上に着けた物で完全に隠れて見えない部分だけに使う。裾や袖口から見える体と下着は隠さない
     'toggles': [
@@ -2438,7 +2515,7 @@ customize = {
             ('clipFace', ['Clip Face'], None),
             ('clipWindow', ['Clip Window'], None),
             ('ears', ['Ears'], None),
-            ('hair', ['Hair'], None),
+            ('hair', ['Hair', 'Hair Bangs', 'Hair Blunt'], None),
             ('face', ['Face', 'Lens', *FACE_EFFECTS.values()], None),
             ('lens', ['Lens'], None),
             ('tie', ['Necktie'], None),
