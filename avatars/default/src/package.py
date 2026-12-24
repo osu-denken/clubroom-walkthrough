@@ -1349,6 +1349,12 @@ images['head'] = load('head')
 images['skin'] = images['arms'] = load('Body_flatchest')
 white = (abs(abs(grid_x - 0.5) - 0.38) < 0.15) & (abs(grid_y - 0.545) < 0.16) & (images['head'][..., 0] - images['head'][..., 2] < 11)
 paint('head', 'skin', (images['head'][..., 0] - images['head'][..., 2] > 4) & (lum(images['head']) > 140) & ~white)  # 白目は含めない
+# 白目。元の絵は肌に近い色のため、明暗を残して青みのある白にする。範囲は、穴を埋めて縁をなじませる
+SCLERA, SCLERA_SHADE = np.array([246, 248, 253.0]), np.array([214, 198, 208.0])  # 光の当たる所と、影の色
+sclera = Image.fromarray((white * 255).astype('uint8')).resize((512, 512), Image.BOX).filter(ImageFilter.MedianFilter(9)).filter(ImageFilter.GaussianBlur(1))
+sclera = np.asarray(sclera.resize(white.shape[::-1], Image.BILINEAR)).astype(float)[..., None] / 255
+light = images['head'][..., :3].mean(-1, keepdims=True) / 248
+images['head'][..., :3] = images['head'][..., :3] * (1 - sclera) + np.clip(SCLERA * np.clip(light, 0.9, 1.02), 0, 255) * sclera
 paint('skin', 'skin')
 zones['arms'] = zones['skin']
 zones['torso'] = zones['skin']
@@ -2201,6 +2207,10 @@ def join(name, members, targets):
 
 by_name = {p['name']: p for p in parts}
 sheets, masks = {}, {}
+# 白目の範囲を、頭の絵と同じ並びにする
+image, images['head'] = images['head'], np.dstack([np.repeat(sclera * 255, 3, 2), np.full(sclera.shape[:2], 255)])
+sclera = np.asarray(atlas([dict(by_name['head'])])[0])[..., :1] / 255
+images['head'] = image
 for name, members in GROUPS.items():
     sheets[name], masks[name] = atlas([by_name[n] for n in members])
 
@@ -2343,6 +2353,19 @@ if 'colors' in VARIANT:
     STANDARD |= colors
 
 
+# 頭の影の絵。肌は材質の影の色を掛けた色とし、白目だけは肌の色を混ぜない
+SKIN_SHADE = [0.9, 0.65, 0.64]
+
+
+def head_shade():
+    linear = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    encode = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+    lit = np.asarray(sheets['head'])[..., :3].astype(float)
+    skin = encode(linear(lit / 255) * linear(np.array(SKIN_SHADE))) * 255
+    return Image.fromarray(np.rint(skin * (1 - sclera) + lit * SCLERA_SHADE / SCLERA * sclera).astype('uint8'), 'RGB')
+
+
+
 # 表情は、動く頂点だけを記録する
 def sparse(delta):
     moved = np.flatnonzero(np.abs(delta).max(1) > 1e-5)
@@ -2417,10 +2440,10 @@ for n in GROUPS:
             'vectorProperties': {
                 '_Color': [1, 1, 1, 0 if n in FADES else 1],
                 # 部屋は全体を照らす光が強く、影の色は3割ほどしか効かないため、濃いめにする（髪は、房の境目の影が目立つため薄くする）
-                '_ShadeColor': [0.9, 0.65, 0.64, 1] if warm else [1, 1, 1, 1] if n in PLAIN else [0.72, 0.77, 0.92, 1] if n == 'hair' else [0.54, 0.6, 0.8, 1],
+                '_ShadeColor': [1, 1, 1, 1] if n in PLAIN else [*SKIN_SHADE, 1] if warm else [0.72, 0.77, 0.92, 1] if n == 'hair' else [0.54, 0.6, 0.8, 1],
                 '_OutlineColor': [0.62, 0.42, 0.44, 1] if warm else [0.26, 0.3, 0.5, 1],
             },
-            'textureProperties': {'_MainTex': k, '_ShadeTexture': k, **({'_SphereAdd': len(GROUPS)} if n == 'lens' else {})},
+            'textureProperties': {'_MainTex': k, '_ShadeTexture': len(GROUPS) + 1 if n == 'head' else k, **({'_SphereAdd': len(GROUPS)} if n == 'lens' else {})},
             'keywordMap': {
                 **({'_ALPHATEST_ON': True} if n in CUTOUT else {'_ALPHABLEND_ON': True} if n in BLEND else {}),
                 **({'MTOON_OUTLINE_WIDTH_WORLD': True, 'MTOON_OUTLINE_COLOR_FIXED': True} if outline else {}),
@@ -2431,6 +2454,9 @@ for n in GROUPS:
 buffer = io.BytesIO()
 SPHERE.save(buffer, 'PNG', optimize=True)
 image_list.append({'name': 'sphere', 'mimeType': 'image/png', 'bufferView': view(buffer.getvalue())})
+buffer = io.BytesIO()
+head_shade().save(buffer, 'JPEG', quality=90)
+image_list.append({'name': 'headShade', 'mimeType': 'image/jpeg', 'bufferView': view(buffer.getvalue())})
 
 # 色の部分ごとに、その色を使うメッシュ。metaroom は、着けている物の色だけを画面に出す
 zone_nodes = {z: [] for z in USED}
