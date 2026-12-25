@@ -68,6 +68,27 @@ export default function universityHorror() {
       let laboratoryPowerOn = false;
       let networkLogRetrieved = false;
       let clubroomMessageRead = false;
+      let basementPowerRestored = false;
+      const basementPanel = new THREE.Group();
+      basementPanel.name = 'university-basement-power-panel';
+      const basementBody = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.02, 0.18), new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.6, roughness: 0.4 }));
+      basementBody.position.y = 1.15;
+      basementPanel.add(basementBody);
+      const basementStatus = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.03), new THREE.MeshBasicMaterial({ color: 0xd65a42 }));
+      basementStatus.name = 'university-basement-power-status';
+      basementStatus.position.set(0, 1.42, 0.105);
+      basementPanel.add(basementStatus);
+      const basementSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.06), new THREE.MeshStandardMaterial({ color: 0xb7bdc5, metalness: 0.7, roughness: 0.3 }));
+      basementSwitch.position.set(0, 0.88, 0.11);
+      basementPanel.add(basementSwitch);
+      const basementPoint = world.points[8].terminal;
+      basementPanel.position.set(basementPoint.x, 0, basementPoint.z);
+      world.areas['university-009'].group.add(basementPanel);
+      context.onDispose(() => basementPanel.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material?.dispose();
+      }));
       const laboratoryPanel = new THREE.Group();
       laboratoryPanel.name = 'university-laboratory-power-panel';
       const panelBody = new THREE.Mesh(
@@ -494,6 +515,22 @@ export default function universityHorror() {
               () => !finished && !networkLogRetrieved
             ));
           }
+          if (c.id === 'basement' && !basementPowerRestored) {
+            actions.push(actionFor(world.points[currentIndex].terminal, '操作する', '地下設備の主電源盤', () => {
+              if (basementPowerRestored) return;
+              if (!collected.has('監視記録')) {
+                show('電源盤の安全ロック', '監視記録に残された停止手順を確認してから操作しよう。先に監視室を調べる必要がある。', [
+                  { label: '戻る', primary: true, run: close }
+                ]);
+                return;
+              }
+              basementPowerRestored = true;
+              basementStatus.material.color.setHex(0x65c58a);
+              basementSwitch.rotation.x = -0.45;
+              context.ui.showToast('地下設備の電源を復旧した。北側の最終区画への扉が解錠された。');
+              close();
+            }, () => !finished && !basementPowerRestored));
+          }
           if (c.id === 'laboratory' && !laboratoryPowerOn) {
             actions.push(actionFor(
               { x: 1.25, z: 1.05, wz: 1.05 },
@@ -564,7 +601,7 @@ export default function universityHorror() {
           reach: 1.15,
           name: () => `次の部屋：${chapters[index + 1].name}`,
           verb: '開ける',
-          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved) && (chapter.id !== 'clubroom' || clubroomMessageRead),
+          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved) && (chapter.id !== 'clubroom' || clubroomMessageRead) && (chapter.id !== 'basement' || basementPowerRestored),
           teleport: true,
           destination: () => ({ x: 0, z: 8.8 }),
           prepare(dt) {
@@ -632,6 +669,9 @@ export default function universityHorror() {
           laboratoryPowerOn = false;
           networkLogRetrieved = false;
           clubroomMessageRead = false;
+          basementPowerRestored = false;
+          basementStatus.material.color.setHex(0xd65a42);
+          basementSwitch.rotation.x = 0;
           pcScreenMaterial.color.setHex(0x173d50);
           terminalScreenMaterial.color.setHex(0x4d9bc2);
           terminalStatus.material.color.setHex(0xd65a42);
