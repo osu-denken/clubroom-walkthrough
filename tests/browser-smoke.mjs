@@ -2,6 +2,10 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 
+const areaBoundsContain = (bounds, point) =>
+  point.x >= bounds.minX && point.x <= bounds.maxX &&
+  point.z >= bounds.minZ && point.z <= bounds.maxZ;
+
 const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const artifacts='test-artifacts';
 let context,page,tracing=false;
@@ -145,6 +149,15 @@ try{
         Math.abs(box.maxZ - spot.cover.maxZ) < 0.025
       ))
     );
+    // 隠れる・視線を避ける遭遇には、名前と家具の遮蔽物を持つ実在の隠れ場所が必須。
+    const hidingEncountersHaveSpots = chapters.every((chapter, index) => {
+      if (!['hide', 'lookAway'].includes(chapter.encounter?.counter)) return true;
+      const spots = world.areas['university-' + chapter.number]?.hidingSpots ?? [];
+      return spots.length > 0 && spots.every(spot =>
+        typeof spot.name === 'string' && spot.name.length > 0 &&
+        spot.cover && areaBoundsContain(world.areas['university-' + chapter.number].bounds, spot)
+      );
+    });
     const blockedAt = (x, z) => colliders.some(box => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
     return {
       areaCount: Object.keys(world.areas).length,
@@ -180,6 +193,7 @@ try{
       targetsClear,
       hidingSpotsClear,
       hidingCoversMatchFurniture,
+      hidingEncountersHaveSpots,
       collisionBoxes: colliders.length,
       nwDoorOpen: !blockedAt(-6, -2),
       wallBlocksRoom: blockedAt(-8, -2),
@@ -224,6 +238,7 @@ try{
     targetsClear: true,
     hidingSpotsClear: true,
     hidingCoversMatchFurniture: true,
+    hidingEncountersHaveSpots: true,
     collisionBoxes: 37,
     nwDoorOpen: true,
     wallBlocksRoom: true,
