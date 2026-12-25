@@ -30,6 +30,9 @@ try{
   assert.equal(await page.locator('html').getAttribute('data-room-ready'),'true',await page.locator('#room-startup-error').textContent({timeout:1000}).catch(()=>errors.join('\n')));
   await page.waitForTimeout(1000);
   const universityLayoutResult = await page.evaluate(async () => {
+    const areaBoundsContain = (bounds, point) =>
+      point.x >= bounds.minX && point.x <= bounds.maxX &&
+      point.z >= bounds.minZ && point.z <= bounds.maxZ;
     const chapters = (await import('/rooms/university/chapters.json')).default;
     const { createUniversityWorld } = await import('/rooms/university/structure.js');
     const { THREE } = await import('/tests/smoke-deps.js');
