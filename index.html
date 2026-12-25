@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>電研部室ウォークスルー</title>
   <meta name="theme-color" content="#111318" />
+  <meta name="description" content="電子計算研究部の部室を3Dで歩けるウォークスルー。アバターの読み込みやマルチプレイにも対応。" />
+  <meta name="color-scheme" content="dark" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="電研部室ウォークスルー" />
+  <meta property="og:description" content="電子計算研究部の部室を3Dで歩けるウォークスルー。アバターの読み込みやマルチプレイにも対応。" />
+  <meta property="og:image" content="./icons/icon-512.png" />
   <meta name="metaroom-storage-prefix" content="clubroom-walkthrough:" />
   <meta name="apple-mobile-web-app-title" content="電研部室" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -31,8 +37,8 @@
       <input id="avatar-folder-input" type="file" webkitdirectory directory multiple hidden />
     </label>
 
-    <button id="btn-cycle-cloth-tex" class="btn btn-amber hidden">衣装切替</button>
-    <button id="btn-reset-avatar" class="btn btn-slate hidden">標準に戻す</button>
+    <button id="btn-cycle-cloth-tex" type="button" class="btn btn-amber hidden">衣装切替</button>
+    <button id="btn-reset-avatar" type="button" class="btn btn-slate hidden">標準に戻す</button>
 
     <span id="avatar-name-label">標準アバター</span>
   </template>
