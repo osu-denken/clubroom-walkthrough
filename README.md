@@ -23,6 +23,27 @@ npm run preview  # ビルドした dist/ を配信する
 
 `npm run dev` で表示されたURLを開く。`node_modules` には metaroom などがコピーで入るため、テストでそれらの変更を反映するには `npm run sync:metaroom` を実行する。URLに `?debug` を付けると、デバッグ表示が有効になる。起動時に、動かない什器のメッシュをマテリアルごとにまとめて描画の負荷を下げている。表示がおかしい場合は、`?nobatch` を付けるとこの処理を無効にできる。
 
+## 開発時の確認
+
+変更を push する前に、次を確認する。CI（`.github/workflows/multiplayer-tests.yml`）でも同じ内容を実行する。
+
+```sh
+npm run lint          # Biome の lint
+npm run format:check  # Biome の整形チェック（直す場合は npm run format）
+npm run build         # Vite ビルドが通るか
+```
+
+ブラウザスモーク（`tests/browser-smoke.mjs`）は、開発サーバーを起動した状態で別ターミナルから実行する。初回は Playwright と Chromium の導入が必要である。
+
+```sh
+npm install --no-save --no-package-lock playwright
+npx playwright install chromium
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort   # ターミナル1
+node tests/browser-smoke.mjs                                  # ターミナル2
+```
+
+失敗時は `test-artifacts/` にトレース・画面・診断JSONが残る。スモークは開発サーバーに対して動作し、Service Workerを無効化しているため、公開ビルドのオフライン動作は証明しない。
+
 ## 操作
 
 | キー | 操作 |
