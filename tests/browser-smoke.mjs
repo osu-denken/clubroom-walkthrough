@@ -125,7 +125,7 @@ try{
       )
     ));
     const colliders = world.areas['university-001'].colliders();
-    const targetsClear = chapters.every((chapter, index) => {
+    const targetsClear = chapters.every((chapter) => {
       const areaColliders = world.areas['university-' + chapter.number].colliders();
       const isBlocked = point => areaColliders.some(box =>
         point.x > box.minX - 0.12 && point.x < box.maxX + 0.12 &&
