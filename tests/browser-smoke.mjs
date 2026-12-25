@@ -125,7 +125,7 @@ try{
       )
     ));
     const colliders = world.areas['university-001'].colliders();
-    const targetsClear = chapters.every((chapter) => {
+    const targetsClear = chapters.every((chapter, index) => {
       const areaColliders = world.areas['university-' + chapter.number].colliders();
       const isBlocked = point => areaColliders.some(box =>
         point.x > box.minX - 0.12 && point.x < box.maxX + 0.12 &&
@@ -150,7 +150,7 @@ try{
       ))
     );
     // 隠れる・視線を避ける遭遇には、名前と家具の遮蔽物を持つ実在の隠れ場所が必須。
-    const hidingEncountersHaveSpots = chapters.every((chapter, index) => {
+    const hidingEncountersHaveSpots = chapters.every((chapter) => {
       if (!['hide', 'lookAway'].includes(chapter.encounter?.counter)) return true;
       const spots = world.areas['university-' + chapter.number]?.hidingSpots ?? [];
       return spots.length > 0 && spots.every(spot =>
