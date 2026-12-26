@@ -29,6 +29,26 @@ try{
   await page.waitForFunction(()=>document.documentElement.dataset.roomReady==='true'||document.getElementById('room-startup-error'),{},{timeout:60000});
   assert.equal(await page.locator('html').getAttribute('data-room-ready'),'true',await page.locator('#room-startup-error').textContent({timeout:1000}).catch(()=>errors.join('\n')));
   await page.waitForTimeout(1000);
+  // metaroom 標準のタッチ操作と、家具操作ボタンが同じ操作列に共存することを確認する。
+  const touchControlsResult = await page.evaluate(() => {
+    const actions = document.getElementById('touch-actions');
+    const carry = document.getElementById('btn-touch-carry');
+    return {
+      container: Boolean(actions),
+      standardButtons: ['btn-touch-sit', 'btn-touch-prone', 'btn-touch-crouch', 'btn-touch-jump']
+        .every(id => Boolean(actions?.querySelector('#' + id))),
+      carryButton: Boolean(carry && carry.parentElement === actions),
+      carryUsesStandardIconStyle: Boolean(carry?.classList.contains('touch-icon')),
+      carryStartsHidden: Boolean(carry?.hidden)
+    };
+  });
+  assert.deepEqual(touchControlsResult, {
+    container: true,
+    standardButtons: true,
+    carryButton: true,
+    carryUsesStandardIconStyle: true,
+    carryStartsHidden: true
+  });
   const universityLayoutResult = await page.evaluate(async () => {
     const areaBoundsContain = (bounds, point) =>
       point.x >= bounds.minX && point.x <= bounds.maxX &&
