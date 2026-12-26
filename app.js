@@ -16,7 +16,10 @@ import { loadPref, savePref } from 'metaroom/prefs.js';
 import { registerPwa } from 'metaroom/pwa/register.js';
 import achievements from 'metaroom/plugins/achievements';
 import audio from 'metaroom/plugins/audio';
+import avatarLoader from 'metaroom/plugins/avatar-loader';
 import chat, { lang as chatLang } from 'metaroom/plugins/chat';
+import help from 'metaroom/plugins/help';
+import settings from 'metaroom/plugins/settings';
 import shaderStyles from 'metaroom/plugins/shaders';
 import assets, { shaders } from 'virtual:metaroom-assets';
 
@@ -27,7 +30,6 @@ export const app = createMetaroom({
   shaders,
   // 照明は部室が持つ（rooms/common/scene.js）
   lighting: false,
-  help: template('help-content'),
   // ポインターロック中（視点の操作中）は上部のバーを出さない
   autoHide: () => !document.pointerLockElement,
   // キーの割り当ては、これまでと同じ key-bindings に保存する
@@ -53,21 +55,6 @@ export const {
 } = app;
 // ほかの画面（モニター・選択画面など）を開いている間は、ダイアログを開かない
 hooks.guard('dialog:open', () => !modal.isOpen());
-frame.toolbar.append(template('toolbar-items'));
-frame.addButton({
-  area: 'toolbarEnd',
-  id: 'btn-settings',
-  icon: 'gear',
-  label: t('metaroom.settings.title'),
-  onClick: () => app.settings.open()
-});
-frame.addButton({
-  area: 'toolbarEnd',
-  id: 'btn-toggle-help',
-  label: '操作',
-  shortcut: 'help',
-  onClick: () => frame.toggleHelp()
-});
 // 画面中央の下寄り：近くで実行できる操作（調べる・拾う・座る）と「立つ」
 frame.addButton({ area: 'action', id: 'btn-sit', className: 'hidden' });
 frame.addButton({ area: 'action', id: 'btn-sit-sub', className: 'hidden' });
@@ -97,6 +84,11 @@ export function pluginConfig(id) {
 // アプリとしてのインストールとオフライン表示（metaroom の Service Worker を使用する）。キャッシュの名前は以前の版と同じにする
 registerPwa({ name: 'clubroom-walkthrough' });
 
+// 上部のバーの「設定」「操作」（metaroom の settings・help プラグイン）。操作ガイドには、標準の一覧の後に部室の項目を追加する
+host.use(settings());
+host.use(help());
+frame.helpCard.append(template('help-content'));
+
 // 効果音（metaroom の audio プラグイン）。音は各プラグインの assets/ に置き、音ごとの音量は config/audio.json で決める
 host.use(audio(pluginConfig('audio')));
 // 部屋の中で鳴る効果音。at（{ x, y, z }）の位置の音として、参加者の画面でも鳴らす
@@ -111,7 +103,7 @@ host.use(
 );
 // チャット。送信した発言はフック chat:send で multiplayer プラグインに渡る
 addLang(chatLang);
-host.use(chat({ config: pluginConfig('chat'), t, toolbar: document.querySelector('.toolbar') }));
+host.use(chat({ config: pluginConfig('chat'), t }));
 
 // アクションメニューの入口（右下の「メニュー」ボタンと R キー、「設定」「操作ガイド」の項目。metaroom の menu プラグイン）
 host.use(menu());
@@ -132,6 +124,9 @@ loadPlugins(host, plugins, {
     plugins.map(({ name }) => [name, name === 'player' ? { ...pluginConfig(name), app } : pluginConfig(name)])
   )
 });
+
+// 上部のバーのアバター読み込みと、画面へのドロップ（metaroom の avatar-loader プラグイン）
+host.use(avatarLoader());
 
 // 標準アバターのカスタマイズ（metaroom の avatar-customize プラグイン）
 addLang(avatarCustomizeLang);

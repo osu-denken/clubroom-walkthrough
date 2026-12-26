@@ -23,66 +23,16 @@
   <div id="canvas-container"></div>
 
   <!-- 上部のバー・通知・操作ガイド・右下のボタン列は app.js（metaroom の createMetaroom）が作る -->
-  <!-- 上部のバーの左に並べる項目 -->
-  <template id="toolbar-items">
-    <label class="btn btn-blue">
-      <i class="icon fa-solid fa-upload" aria-hidden="true"></i>
-      <span>モデル読込</span>
-      <input id="avatar-file-input" type="file" multiple accept=".vrm,.glb,.gltf,.fbx,.pmx,.pmd,.zip,.unitypackage,.png,.jpg,.jpeg,.tga,.bmp,.webp,.mat,.meta,.prefab,.anim" hidden />
-    </label>
-
-    <label class="btn btn-indigo">
-      <i class="icon fa-solid fa-folder-open" aria-hidden="true"></i>
-      <span>フォルダ</span>
-      <input id="avatar-folder-input" type="file" webkitdirectory directory multiple hidden />
-    </label>
-
-    <button id="btn-cycle-cloth-tex" type="button" class="btn btn-amber hidden">衣装切替</button>
-    <button id="btn-reset-avatar" type="button" class="btn btn-slate hidden">標準に戻す</button>
-
-    <span id="avatar-name-label">標準アバター</span>
-  </template>
-
-  <!-- 操作ガイドの中身 -->
+  <!-- 操作ガイドの部室の項目（標準の操作の一覧は metaroom の help プラグインが作る） -->
   <template id="help-content">
-    <div class="help-pc">
-      <h2>移動・姿勢</h2>
-      <ul class="help-shortcuts">
-        <li><span class="help-action">移動</span><span class="help-keys"><kbd data-binding="forward">W</kbd><kbd data-binding="left">A</kbd><kbd data-binding="backward">S</kbd><kbd data-binding="right">D</kbd></span></li>
-        <li><span class="help-action">走る</span><span class="help-keys"><kbd data-binding="sprint">Ctrl</kbd><span>／移動キー2回</span></span></li>
-        <li><span class="help-action">ジャンプ</span><span class="help-keys"><kbd data-binding="jump">Space</kbd></span></li>
-        <li><span class="help-action">しゃがむ</span><span class="help-keys"><kbd data-binding="crouch">C</kbd></span></li>
-        <li><span class="help-action">座る・立つ</span><span class="help-keys"><kbd data-binding="sit">X</kbd></span></li>
-        <li><span class="help-action">横になる</span><span class="help-keys"><kbd data-binding="prone">Z</kbd></span></li>
-      </ul>
-      <h2>行動</h2>
-      <ul class="help-shortcuts">
-        <li><span class="help-action">調べる・拾う・椅子に座る</span><span class="help-keys">右クリック</span></li>
-        <li><span class="help-action">持ち物</span><span class="help-keys"><kbd data-binding="inventory">E</kbd></span></li>
-        <li><span class="help-action">家具を持つ・置く</span><span class="help-keys"><kbd data-binding="carry">G</kbd></span></li>
-        <li><span class="help-action">メニュー</span><span class="help-keys"><kbd data-binding="menu">R</kbd></span></li>
-        <li><span class="help-action">チャット</span><span class="help-keys"><kbd data-binding="chat">T</kbd></span></li>
-      </ul>
-      <h2>視点・写真</h2>
-      <ul class="help-shortcuts">
-        <li><span class="help-action">視点を動かす</span><span class="help-keys">ドラッグ</span></li>
-        <li><span class="help-action">ズーム</span><span class="help-keys">ホイール</span></li>
-        <li><span class="help-action">視点の切り替え</span><span class="help-keys"><kbd data-binding="cycleView">V</kbd></span></li>
-        <li><span class="help-action">写真モード</span><span class="help-keys"><kbd data-binding="photo">P</kbd></span></li>
-      </ul>
-    </div>
-    <div class="help-touch">
-      <h2>タッチ操作</h2>
-      <ul class="help-shortcuts">
-        <li><span class="help-action">移動</span><span class="help-keys">左下のスティック</span></li>
-        <li><span class="help-action">視点を動かす</span><span class="help-keys">画面をなぞる</span></li>
-        <li><span class="help-action">ズーム</span><span class="help-keys">2本の指で広げる・狭める</span></li>
-        <li><span class="help-action">調べる・拾う・椅子に座る</span><span class="help-keys">中央の案内を押す</span></li>
-        <li><span class="help-action">姿勢・家具</span><span class="help-keys">右側のボタン</span></li>
-        <li><span class="help-action">メニュー・写真・視点</span><span class="help-keys">右下のボタン</span></li>
-        <li><span class="help-action">上部のバー</span><span class="help-keys">上端のつまみを押す</span></li>
-      </ul>
-    </div>
+    <h2>部室</h2>
+    <ul class="help-shortcuts help-pc">
+      <li><span class="help-action">持ち物</span><span class="help-keys"><kbd data-binding="inventory">E</kbd></span></li>
+      <li><span class="help-action">家具を持つ・置く</span><span class="help-keys"><kbd data-binding="carry">G</kbd></span></li>
+    </ul>
+    <ul class="help-shortcuts help-touch">
+      <li><span class="help-action">姿勢・家具</span><span class="help-keys">右側のボタン</span></li>
+    </ul>
     <details class="help-pc">
       <summary>写真モードの操作</summary>
       <p>移動キーでカメラを動かし、<kbd data-binding="jump">Space</kbd>・<kbd data-binding="sneak">Shift</kbd>で上下する。<kbd data-binding="photoAvatar">Alt</kbd>を押しながら移動すると、アバターが動く。</p>
@@ -119,14 +69,6 @@
   <!-- 左下：タッチ用バーチャルスティック -->
   <div id="joystick-base">
     <div id="joystick-knob"></div>
-  </div>
-
-  <!-- ドラッグ＆ドロップオーバーレイ -->
-  <div id="drop-overlay" class="hidden">
-    <div>
-      <h2>アバターファイルをドロップ</h2>
-      <p>.vrm / .pmx / .pmd / .fbx / .glb / .zip / .unitypackage 対応</p>
-    </div>
   </div>
 
   <script type="module">

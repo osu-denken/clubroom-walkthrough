@@ -8,7 +8,6 @@
 import { createPlayer } from 'metaroom';
 import * as THREE from 'three';
 import { applyBodyPose } from 'metaroom/avatar/pose.js';
-import { bindFileDrop, bindFileInputs } from 'metaroom/ui/file-drop.js';
 import avatars from 'virtual:metaroom-avatars';
 import { DEBUG, debugLog } from '../debug/log.js';
 
@@ -18,30 +17,6 @@ const NO_AVATAR = new URLSearchParams(location.search).has('noavatar');
 const INSPECT_LOOK_Y = 0.9; // 調べる物を見るときの視線の高さ（m）
 
 export let player = null;
-
-// 上部のバーの、アバターの名前とボタン・ファイルの選択
-function createAvatarBar() {
-  const nameLabel = document.getElementById('avatar-name-label');
-  const resetButton = document.getElementById('btn-reset-avatar');
-  const clothButton = document.getElementById('btn-cycle-cloth-tex');
-  return {
-    show({ name, isDefault, hasClothVariants }) {
-      nameLabel.textContent = name;
-      resetButton.classList.toggle('hidden', isDefault);
-      clothButton.classList.toggle('hidden', !hasClothVariants);
-    },
-    bind(avatar) {
-      resetButton.addEventListener('click', () => avatar.reset());
-      clothButton.addEventListener('click', () => avatar.cycleClothTexture());
-      const onFiles = (files) => avatar.loadFiles(files);
-      bindFileInputs(
-        [document.getElementById('avatar-file-input'), document.getElementById('avatar-folder-input')],
-        onFiles
-      );
-      bindFileDrop({ overlay: document.getElementById('drop-overlay'), onFiles });
-    }
-  };
-}
 
 export default function playerPlugin({
   app,
@@ -59,7 +34,6 @@ export default function playerPlugin({
     setup(context) {
       context.defineRegistry('seats');
       const other = (id) => context.plugin(id, { optional: true });
-      const avatarBar = createAvatarBar();
       const inspectTarget = new THREE.Vector3();
       const seats = () =>
         context
@@ -80,8 +54,7 @@ export default function playerPlugin({
           debugLog,
           debug: DEBUG,
           session,
-          defaultModels: NO_AVATAR ? [] : avatars,
-          onChange: avatarBar.show
+          defaultModels: NO_AVATAR ? [] : avatars
         },
         sitting: { walkSpeed: () => player.movement.WALK_SPEED * 0.7 },
         photo: {
@@ -109,7 +82,6 @@ export default function playerPlugin({
         showArms: false
       });
       player.group.rotation.y = (heading * Math.PI) / 180;
-      avatarBar.bind(player.avatar);
       return player;
     }
   };

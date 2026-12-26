@@ -1,12 +1,9 @@
 /* 部室に固有の見た目。共通の見た目（ボタン・ダイアログ・メニューなど）は metaroom/ui/style.css に置く */
 @import "metaroom/ui/style.css";
 
-/* 狭い画面では「設定」と「操作」をまとめて右端に置く */
+/* 狭い画面では「設定」と「操作」をまとめて右端に置く（固定する metaroom を更新したら削除する） */
 #btn-settings {
   margin-left: auto;
-}
-#btn-settings + #btn-toggle-help {
-  margin-left: 0;
 }
 
 .inventory-count {

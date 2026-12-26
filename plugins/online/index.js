@@ -18,7 +18,7 @@ export default function online({ idPrefix, nameStorageKey, sharePreferenceKey } 
             open: () => modal.open('multiplayer'),
             close: () => modal.close('multiplayer')
           },
-          toolbar: document.querySelector('.toolbar'),
+          toolbar: context.ui.frame,
           idPrefix,
           nameStorageKey,
           sharePreferenceKey
