@@ -1,11 +1,6 @@
 /* 部室に固有の見た目。共通の見た目（ボタン・ダイアログ・メニューなど）は metaroom/ui/style.css に置く */
 @import "metaroom/ui/style.css";
 
-/* 狭い画面では「設定」と「操作」をまとめて右端に置く（固定する metaroom を更新したら削除する） */
-#btn-settings {
-  margin-left: auto;
-}
-
 .inventory-count {
   color: #cbd5e1;
   font-size: 13px;
@@ -67,9 +62,12 @@
   color: #cbd5e1;
 }
 
-/* 今は使えない操作 */
-#touch-actions button[aria-disabled="true"] {
-  opacity: 0.45;
+/* タッチ操作の「家具を持つ」。持っている間は「置く」の絵にする */
+#btn-touch-carry {
+  --touch-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%23000' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 29v-5h24v5M7 29v10h34V29M7 36h34M11 39v4M37 39v4'/%3E%3Cpath d='M24 17V4M18 10l6-6 6 6'/%3E%3C/svg%3E");
+}
+#btn-touch-carry[aria-pressed="true"] {
+  --touch-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%23000' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 29v-5h24v5M7 29v10h34V29M7 36h34M11 39v4M37 39v4'/%3E%3Cpath d='M24 4v13M18 11l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 .pc-part-picker {

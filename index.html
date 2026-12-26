@@ -58,19 +58,6 @@
     <p class="help-quick-note help-pc">キーの割り当ては「設定 → キー設定」で変更する。</p>
   </template>
 
-  <div id="touch-actions" class="touch-controls" aria-label="タッチ操作">
-    <button id="btn-touch-sit" class="btn" type="button">座る／立つ</button>
-    <button id="btn-touch-prone" class="btn" type="button" aria-pressed="false">横になる</button>
-    <button id="btn-touch-carry" class="btn" type="button" aria-disabled="true">家具を持つ</button>
-    <button id="btn-touch-crouch" class="btn" type="button" aria-pressed="false">しゃがむ</button>
-    <button id="btn-touch-jump" class="btn" type="button">ジャンプ</button>
-  </div>
-
-  <!-- 左下：タッチ用バーチャルスティック -->
-  <div id="joystick-base">
-    <div id="joystick-knob"></div>
-  </div>
-
   <script type="module">
   function showStartupError(error) {
     if (document.documentElement.dataset.roomReady === 'true') return;

@@ -13,7 +13,7 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
   return {
     id: 'furniture-carry',
     lang,
-    requires: ['furniture'],
+    requires: ['furniture', 'player'],
     setup(context) {
       const { hooks } = context;
       const { modal, showToast } = context.ui;
@@ -150,10 +150,16 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         dialog: true
       }));
 
-      // 上部のバーの「元に戻す」ボタンと、タッチ操作の「家具を持つ」ボタン（近くに家具がなければ薄く表示する）
-      const carryButton = document.getElementById('btn-touch-carry');
-      carryButton.addEventListener('click', toggle);
-      context.onDispose(() => carryButton.removeEventListener('click', toggle));
+      // 上部のバーの「元に戻す」ボタンと、タッチ操作の「家具を持つ」ボタン（家具の近くにいるときと、持っている間だけ表示する）
+      const carryButton = Object.assign(document.createElement('button'), {
+        id: 'btn-touch-carry',
+        className: 'btn touch-icon',
+        type: 'button',
+        hidden: true,
+        onclick: toggle
+      });
+      document.getElementById('touch-actions')?.append(carryButton);
+      context.onDispose(() => carryButton.remove());
       let carryState = '';
       function showCarryButton() {
         const carry = furniture?.getCarry();
@@ -162,6 +168,8 @@ export default function furnitureCarry({ keyPrefix = 'furniture.' } = {}) {
         if (state === carryState) return;
         carryState = state;
         carryButton.textContent = carry ? '家具を置く' : '家具を持つ';
+        carryButton.hidden = !carry && !usable;
+        carryButton.setAttribute('aria-pressed', String(Boolean(carry)));
         carryButton.setAttribute('aria-disabled', String(!usable));
       }
       const cancelButton = context.ui.frame.addButton({
