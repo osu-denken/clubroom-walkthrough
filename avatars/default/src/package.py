@@ -21,7 +21,7 @@ from crotch import close_crotch
 from wardrobe import make_wardrobe
 
 HERE = Path(__file__).resolve().parent
-# サンプル（metaroom の sample/avatars/）の2体。形は base と同じで、ネクタイ・髪飾り・袖の文字を除き、色を変える
+# サンプル（metaroom の sample/avatars/）の2体。形は base と同じで、ネクタイ・髪飾り・袖の文字を除き、色を変えて、目を「より細め」にする
 SAMPLE_COLORS = {
     'jacket': '#f1e5d1', 'accent': '#436557', 'line': '#93ae98', 'shirt': '#735651', 'bottom': '#3f4845', 'frill': '#dfd9ce',
     'inner': '#d3dccd', 'socks': '#474640', 'warmers': '#ddd1bf', 'shoes': '#eee5d6', 'shoeAccent': '#50635b',
@@ -29,8 +29,8 @@ SAMPLE_COLORS = {
 VARIANTS = {
     'kernel': {'title': 'Kernel', 'base': 'kernel'},
     'shell': {'title': 'Shell', 'base': 'shell'},
-    'pixel': {'title': 'Tsumugi', 'base': 'kernel', 'plain': True, 'colors': SAMPLE_COLORS},
-    'voxel': {'title': 'Nagi', 'base': 'shell', 'plain': True, 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
+    'pixel': {'title': 'Pixel', 'base': 'kernel', 'plain': True, 'eyes': 'narrower', 'colors': SAMPLE_COLORS},
+    'voxel': {'title': 'Voxel', 'base': 'shell', 'plain': True, 'eyes': 'narrower', 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
 }
 parser = argparse.ArgumentParser()
 parser.add_argument('names', nargs='*', metavar='name', help=' / '.join(VARIANTS))
@@ -651,7 +651,7 @@ for side, label in ((-1, 'LeftEye'), (1, 'RightEye')):
 
 # 選べる目の形。丸めを基準にし、ほかの形へはモーフ eyes_* で切り替える（細い目を基準にすると、丸めの目が閉じきらない）
 EYES = {'sharp': sharpen, 'narrower': lambda q: sharpen(q, 1, name == 'face')}
-EYE = 'sharp' if SHELL else 'round'
+EYE = VARIANT.get('eyes', 'sharp' if SHELL else 'round')
 for name in ('head', 'face', 'detail', 'lens'):
     part = by_name[name]
     base = part['position']

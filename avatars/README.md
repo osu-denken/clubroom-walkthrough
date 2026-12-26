@@ -28,7 +28,7 @@ python avatars/default/src/package.py
 python avatars/default/src/package.py shell
 ```
 
-`pixel` と `voxel` は、metaroomのサンプルに置く色違いのアバターである。ネクタイ・髪飾り・袖の文字を除いている。配色は `package.py` の `VARIANTS` で変更する。metaroomのサンプルのアバターは、次のコマンドで作り直す。
+`pixel` と `voxel` は、metaroomのサンプルに置く色違いのアバターである。ネクタイ・髪飾り・袖の文字を除き、目の形の初期値を「より細め」にしている。配色は `package.py` の `VARIANTS` で変更する。metaroomのサンプルのアバターは、次のコマンドで作り直す。
 
 ```sh
 python avatars/default/src/package.py kernel shell pixel voxel --output ../metaroom/sample/avatars
