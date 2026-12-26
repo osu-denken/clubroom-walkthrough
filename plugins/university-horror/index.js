@@ -65,10 +65,33 @@ export default function universityHorror() {
 
       let currentIndex = 0;
       let gameActive = false;
+      let lobbyRecordChecked = false;
       let laboratoryPowerOn = false;
       let networkLogRetrieved = false;
       let clubroomMessageRead = false;
       let basementPowerRestored = false;
+      const lobbyRecord = new THREE.Group();
+      lobbyRecord.name = 'university-lobby-entry-record';
+      const recordBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.42, 0.035),
+        new THREE.MeshStandardMaterial({ color: 0x394654, roughness: 0.8 })
+      );
+      recordBoard.position.y = 0.92;
+      lobbyRecord.add(recordBoard);
+      const recordPaper = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.48, 0.29),
+        new THREE.MeshBasicMaterial({ color: 0xd8d2b9 })
+      );
+      recordPaper.position.set(0, 0.93, 0.022);
+      lobbyRecord.add(recordPaper);
+      const recordPoint = world.points[0].terminal;
+      lobbyRecord.position.set(recordPoint.x, 0, recordPoint.z);
+      world.areas['university-001'].group.add(lobbyRecord);
+      context.onDispose(() => lobbyRecord.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material?.dispose();
+      }));
       const basementPanel = new THREE.Group();
       basementPanel.name = 'university-basement-power-panel';
       const basementBody = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.02, 0.18), new THREE.MeshStandardMaterial({ color: 0x303943, metalness: 0.6, roughness: 0.4 }));
@@ -478,6 +501,21 @@ export default function universityHorror() {
                 { label: '戻る', primary: true, run: close }
               ]);
             }, () => !finished));
+          if (c.id === 'lobby' && !lobbyRecordChecked) {
+            actions.push(actionFor(
+              world.points[currentIndex].terminal,
+              '調べる',
+              '受付の入構記録',
+              () => {
+                lobbyRecordChecked = true;
+                recordPaper.material.color.setHex(0x9ac6a4);
+                show('入構記録を確認', '記録には「最終講義の受講者は中央ホールへ進むこと」とある。受付の端末に残った記録を閉じた。', [
+                  { label: '確認した', primary: true, run: close }
+                ]);
+              },
+              () => !finished && !lobbyRecordChecked
+            ));
+          }
           if (c.id === 'clubroom' && !clubroomMessageRead) {
             actions.push(actionFor(
               world.points[currentIndex].terminal,
@@ -601,7 +639,7 @@ export default function universityHorror() {
           reach: 1.15,
           name: () => `次の部屋：${chapters[index + 1].name}`,
           verb: '開ける',
-          canUse: () => currentIndex === index && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved) && (chapter.id !== 'clubroom' || clubroomMessageRead) && (chapter.id !== 'basement' || basementPowerRestored),
+          canUse: () => currentIndex === index && (chapter.id !== 'lobby' || lobbyRecordChecked) && (!chapter.encounter || resolved.has(index)) && (chapter.id !== 'laboratory' || laboratoryPowerOn) && (chapter.id !== 'server' || networkLogRetrieved) && (chapter.id !== 'clubroom' || clubroomMessageRead) && (chapter.id !== 'basement' || basementPowerRestored),
           teleport: true,
           destination: () => ({ x: 0, z: 8.8 }),
           prepare(dt) {
@@ -666,6 +704,8 @@ export default function universityHorror() {
           gameActive = false;
           currentIndex = 0;
           finished = false;
+          lobbyRecordChecked = false;
+          recordPaper.material.color.setHex(0xd8d2b9);
           laboratoryPowerOn = false;
           networkLogRetrieved = false;
           clubroomMessageRead = false;
