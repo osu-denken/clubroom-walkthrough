@@ -543,6 +543,13 @@ try{
     const gameAnchor = gameDoor.anchor.getWorldPosition(p.clone());
     const entered = await use('university-entry', gameAnchor);
     const active = portal.room() === 'university-001' && horror.current() === 'university-001';
+    const lobbyDoor = portal.list().find(item => item.id === 'university-door-001');
+    const lobbyLockedBeforeRecord = lobbyDoor ? !lobbyDoor.canUse() : false;
+    const recordAction = host.registries.of('interactable').get('university-explore').action()
+      .find(item => item.name === '受付の入構記録');
+    const recordVisible = Boolean(player.rooms.get('university-001').group.getObjectByName('university-lobby-entry-record'));
+    recordAction?.run();
+    const lobbyUnlockedAfterRecord = lobbyDoor ? lobbyDoor.canUse() : false;
     const emptyRoomDoorsStaySeparate = ['room7', 'room9'].every(id => {
       const item = portal.list().find(entry => entry.id === id);
       return item && item.rooms.includes(id) && !item.rooms.includes('university-001');
@@ -553,6 +560,10 @@ try{
       leftClub,
       entered,
       active,
+      lobbyLockedBeforeRecord,
+      recordVisible,
+      recordActionFound: Boolean(recordAction),
+      lobbyUnlockedAfterRecord,
       emptyRoomDoorsStaySeparate,
       returned,
       inactiveAfterReturn: portal.room() === 'corridor' && horror.current() === null
@@ -562,6 +573,10 @@ try{
     leftClub: true,
     entered: true,
     active: true,
+    lobbyLockedBeforeRecord: true,
+    recordVisible: true,
+    recordActionFound: true,
+    lobbyUnlockedAfterRecord: true,
     emptyRoomDoorsStaySeparate: true,
     returned: true,
     inactiveAfterReturn: true
