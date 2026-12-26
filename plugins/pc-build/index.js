@@ -8,7 +8,7 @@
 // API: busy()（作業中・選択画面を開いている間）・phase()・partIds・clonePart(id)・isInstalled(id)・reset()
 import * as THREE from 'three';
 import { VIEW, createElement, wrapAngle } from 'metaroom';
-import { spatialFootstep } from 'metaroom/multiplayer/remote-footsteps.js';
+import { spatialFootstep } from 'metaroom/avatar/footsteps.js';
 import en_us from './lang/en_us.json';
 import ja_jp from './lang/ja_jp.json';
 import { PcAssembly } from './assembly.js';
