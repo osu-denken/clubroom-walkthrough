@@ -635,7 +635,14 @@ try{
       return await until(() => !entity.visible);
     };
     const entered = await use('university-entry');
-    let reachedLab = entered;
+    // ロビーの入構記録を確認してから001の扉が開く。実際の進行条件を通して後続エリアを検証する。
+    const lobbyDoor = portal.list().find(item => item.id === 'university-door-001');
+    const lockedBeforeRecord = lobbyDoor ? !lobbyDoor.canUse() : false;
+    const recordAction = host.registries.of('interactable').get('university-explore').action()
+      .find(item => item.name === '受付の入構記録');
+    recordAction?.run();
+    const lobbyRecordChecked = Boolean(recordAction) && Boolean(lobbyDoor?.canUse());
+    let reachedLab = entered && lockedBeforeRecord && lobbyRecordChecked;
     for (const id of ['university-door-001','university-door-002','university-door-003','university-door-004']) {
       if (!reachedLab) break;
       reachedLab = await use(id) && await clearEncounter();
