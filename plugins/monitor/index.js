@@ -473,7 +473,7 @@ export default function monitor(options = {}) {
       const monitorAction = () => ({
         target: context.player.sitState.seat,
         verb: 'モニターを見る',
-        name: '',
+        name: 'モニター',
         opensUi: true,
         seatedOk: true,
         approach: false,
