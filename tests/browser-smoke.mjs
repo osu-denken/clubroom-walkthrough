@@ -755,11 +755,16 @@ try{
     const fan = get('fan').isOn('fan');
     await get('fan').toggle('fan');
     const { seats } = await import('/rooms/room8/structure.js');
-    const monitorSeat = seats.find(seat => seat.hasMonitor);
+    // 手の届くアイテムがある席では拾う操作が優先されるため、アイテムから離れた奥のモニター席を使う
+    const monitorSeat = seats.filter(seat => seat.hasMonitor).at(-1);
     player.group.position.set(monitorSeat.x + .6, 0, monitorSeat.wz);
     player.sitting.sitDown(monitorSeat);
     for (let i = 0; i < 200 && player.sitState.phase !== 'seated'; i++) await wait(50);
-    get('monitor').open(); await wait(800);
+    // 直接 open() せず、座ったときに出る案内から操作を実行して開く（導線の回帰テスト）
+    const monitorAction = player.interaction.update();
+    const monitorPrompt = monitorAction?.verb === 'モニターを見る' && monitorAction.target === monitorSeat &&
+      monitorAction.seatedOk === true && monitorAction.approach === false && monitorAction.occlusion === false;
+    player.interaction.run(); await wait(800);
     const monitorOpened = get('monitor').isOpen();
     get('monitor').close(); await wait(800);
     get('whiteboard').open(); await wait(500);
@@ -767,9 +772,9 @@ try{
     board?.close(); await wait(200);
     get('collect').toggleInventory(); await wait(300);
     const inventory = Boolean(document.querySelector('dialog[open], .inventory-panel:not([hidden])'));
-    return { lights, fan, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
+    return { lights, fan, monitorPrompt, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
   });
-  assert.deepEqual(deviceResult, { lights: true, fan: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
+  assert.deepEqual(deviceResult, { lights: true, fan: true, monitorPrompt: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
   // 怪異の出現地点が各エリアの中央通路上にあり、出口へ向かう動線から外れていないことを確認する。
   const encounterRouteResult = await page.evaluate(async () => {
     const chapters = (await import('/rooms/university/chapters.json')).default;

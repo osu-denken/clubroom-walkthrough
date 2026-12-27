@@ -468,14 +468,25 @@ export default function monitor(options = {}) {
         }
       });
       // モニター席に座っている間は「モニターを見る」を出す（手の届くアイテムがあれば、先に拾える）
-      const MONITOR_ACTION = { verb: 'モニターを見る', name: '', opensUi: true, run: () => openMonitor() };
+      // 差し替えた操作にも通常の適格判定がかかるため、座ったまま使えること（seatedOk）と
+      // 対象（座っている席）を明示する。座ったまま開く非物理操作なので、自動接近と遮蔽判定は外す
+      const monitorAction = () => ({
+        target: context.player.sitState.seat,
+        verb: 'モニターを見る',
+        name: '',
+        opensUi: true,
+        seatedOk: true,
+        approach: false,
+        occlusion: false,
+        run: () => openMonitor()
+      });
       hooks.filter(
         'action:select',
         (best) =>
           context.player.sitState.active &&
           context.player.sitState.seat.hasMonitor &&
           (!area || context.player.rooms.currentId() === area)
-            ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || MONITOR_ACTION
+            ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || monitorAction()
             : best,
         { priority: 30 }
       );
