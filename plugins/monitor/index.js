@@ -470,16 +470,26 @@ export default function monitor(options = {}) {
       // モニター席に座っている間は「モニターを見る」を出す（手の届くアイテムがあれば、先に拾える）
       // 差し替えた操作にも通常の適格判定がかかるため、座ったまま使えること（seatedOk）と
       // 対象（座っている席）を明示する。座ったまま開く非物理操作なので、自動接近と遮蔽判定は外す
-      const monitorAction = () => ({
-        target: context.player.sitState.seat,
-        verb: 'モニターを見る',
-        name: 'モニター',
-        opensUi: true,
-        seatedOk: true,
-        approach: false,
-        occlusion: false,
-        run: () => openMonitor()
-      });
+      const monitorAction = () => {
+        const seat = context.player.sitState.seat;
+        return {
+          target: seat,
+          margin: 0,
+          verb: 'モニターを見る',
+          name: 'モニター',
+          opensUi: true,
+          seatedOk: true,
+          approach: false,
+          occlusion: false,
+          // 操作選択側でも、着席状態と画面付き座席を明示的に確認できるようにする。
+          available: () =>
+            context.player.sitState.active &&
+            context.player.sitState.seat === seat &&
+            seat?.hasMonitor === true &&
+            (!area || context.player.rooms.currentId() === area),
+          run: () => openMonitor()
+        };
+      };
       hooks.filter(
         'action:select',
         (best) =>
