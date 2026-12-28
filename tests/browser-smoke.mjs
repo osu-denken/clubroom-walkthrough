@@ -762,8 +762,8 @@ try{
     for (let i = 0; i < 200 && player.sitState.phase !== 'seated'; i++) await wait(50);
     // 直接 open() せず、座ったときに出る案内から操作を実行して開く（導線の回帰テスト）
     const monitorAction = player.interaction.update();
-    const monitorPrompt = monitorAction?.verb === 'モニターを見る' && monitorAction.target === monitorSeat &&
-      monitorAction.seatedOk === true && monitorAction.approach === false && monitorAction.occlusion === false;
+    const monitorPrompt = monitorAction?.verb === 'モニターを見る' && monitorAction.name === 'モニター' &&
+      monitorAction.target === monitorSeat && monitorAction.seatedOk === true && monitorAction.approach === false && monitorAction.occlusion === false;
     player.interaction.run(); await wait(800);
     const monitorOpened = get('monitor').isOpen();
     get('monitor').close(); await wait(800);
