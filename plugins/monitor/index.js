@@ -472,6 +472,7 @@ export default function monitor(options = {}) {
       // 対象（座っている席）を明示する。座ったまま開く非物理操作なので、自動接近と遮蔽判定は外す
       const monitorAction = () => {
         const seat = context.player.sitState.seat;
+        if (!context.player.sitState.active || !seat?.hasMonitor) return null;
         return {
           target: seat,
           margin: 0,
@@ -494,7 +495,7 @@ export default function monitor(options = {}) {
         'action:select',
         (best) =>
           context.player.sitState.active &&
-          context.player.sitState.seat.hasMonitor &&
+          context.player.sitState.seat?.hasMonitor === true &&
           (!area || context.player.rooms.currentId() === area)
             ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || monitorAction()
             : best,
