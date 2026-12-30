@@ -755,8 +755,14 @@ try{
     const fan = get('fan').isOn('fan');
     await get('fan').toggle('fan');
     const { seats } = await import('/rooms/room8/structure.js');
-    // 手の届くアイテムがある席では拾う操作が優先されるため、アイテムから離れた奥のモニター席を使う
-    const monitorSeat = seats.filter(seat => seat.hasMonitor).at(-1);
+    // 手の届くアイテムがある席では拾う操作が優先される。各モニター席の実際の着席位置で
+    // 回収候補を確認し、拾う物と競合しない席を選ぶ（固定の「最後の席」には依存しない）。
+    const collect = get('collect');
+    const monitorSeat = seats.filter(seat => seat.hasMonitor).find(seat => {
+      player.group.position.set(seat.x + .6, 0, seat.wz);
+      return !collect.findNearbyPickup(false);
+    });
+    assert.ok(monitorSeat, 'アイテム取得と競合しないモニター席が必要');
     player.group.position.set(monitorSeat.x + .6, 0, monitorSeat.wz);
     player.sitting.sitDown(monitorSeat);
     for (let i = 0; i < 200 && player.sitState.phase !== 'seated'; i++) await wait(50);
