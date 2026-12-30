@@ -488,7 +488,7 @@ export default function monitor(options = {}) {
           occlusion: false,
           // 操作選択側でも、着席状態と画面付き座席を明示的に確認できるようにする。
           available: () =>
-            context.player.sitState.active &&
+            context.player.sitState.phase === 'seated' &&
             context.player.sitState.seat === seat &&
             seat?.hasMonitor === true &&
             (!area || context.player.rooms.currentId() === area),
