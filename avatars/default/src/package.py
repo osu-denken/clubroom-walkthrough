@@ -2069,6 +2069,62 @@ hair_near = hair_near[np.linalg.norm(hair_near[:, :2] - [0.118, 1.082], axis=1) 
 drop_z = hair_near[:, 2].min() - 0.008
 decal('sweat', [((0.118, 1.082), 0.017, 0.029, 0.0, 1.0, 0.0, lambda xy: np.full(len(xy), drop_z), 0)], sweat_texture(96, 160))
 
+# 丸メガネ。瞳や角膜と独立して頭に固定し、透明なレンズ部分は開けておく。
+def glasses():
+    def wire(path, radius, axis, closed=False, gold=False):
+        # 中心線に沿って八角形の断面をつなぐ。輪は始点と終点でも接線をそろえる。
+        tangent = np.roll(path, -1, axis=0) - np.roll(path, 1, axis=0) if closed else np.gradient(path, axis=0)
+        tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+        across = np.cross(tangent, axis)
+        across /= np.linalg.norm(across, axis=1, keepdims=True)
+        turn = np.arange(8)[:, None] * np.pi / 4
+        normal = np.cos(turn) * across[:, None] + np.sin(turn) * np.cross(tangent, across)[:, None]
+        points = path[:, None] + normal * np.asarray(radius).reshape(-1, 1, 1)
+        a = np.arange(len(path) * 8).reshape(-1, 8)
+        if not closed:
+            a = a[:-1]
+        b = np.roll(a, -1, axis=1)
+        c, d = (a + 8) % (len(path) * 8), (b + 8) % (len(path) * 8)
+        normal = normal.reshape(-1, 3)
+        return {
+            'position': points.reshape(-1, 3),
+            'normal': normal,
+            'indices': np.stack([a, b, c, b, d, c], -1).ravel(),
+            'uv': np.stack([np.full(len(normal), 0.75 if gold else 0.25), 0.5 - 0.45 * normal[:, 1]], 1),
+            'joints': np.tile([index['Head'], 0, 0, 0], (len(normal), 1)),
+            'weights': np.tile([1, 0, 0, 0], (len(normal), 1)),
+        }
+
+    # 目尻側を少し持ち上げ、頬に沿って奥へ曲げる。上縁だけ少し太くする。
+    angle = np.arange(64) * np.pi / 32
+    x = EYE_CENTER[0] + 0.055 * np.cos(angle)
+    y = EYE_CENTER[1] - 0.008 + 0.045 * np.sin(angle) + 0.003 * np.cos(angle)
+    z = -0.077 + 0.023 * (x / 0.122) ** 2
+    frame = []
+    for side in (-1, 1):
+        rim = np.stack([side * x, y, z], 1)
+        frame.append(wire(rim, 0.003 + 0.0007 * np.sin(angle), [0, 0, 1], closed=True))
+        # こめかみの金具から耳の下へ回り込むつる
+        arm = np.array([
+            [0.119, 1.071, -0.055], [0.131, 1.072, -0.053], [0.137, 1.072, -0.049],
+            [0.141, 1.072, -0.040], [0.151, 1.070, 0.020], [0.152, 1.066, 0.060],
+            [0.148, 1.055, 0.081], [0.144, 1.035, 0.096], [0.144, 1.033, 0.097],
+        ]) * [side, 1, 1]
+        frame.append(wire(arm, [0.004, 0.004, 0.0035, 0.003, 0.0025, 0.0025, 0.003, 0.003, 0], [0, 1, 0]))
+        frame.append(wire(arm[1:3], 0.0044, [0, 1, 0], gold=True))
+    t = np.linspace(-1, 1, 13)
+    bridge = np.stack([0.013 * t, 1.071 - 0.007 * t**2, -0.080 + 0.003 * t**2], 1)
+    frame.append(wire(bridge, 0.0024, [0, 0, 1]))
+    return {**combine(frame), 'name': 'glasses'}
+
+
+parts.append(glasses())
+# 紺のフレームと金具に上からの光を入れる。独立した画像にして既存のペイントの座標を保つ。
+images['glasses'] = np.empty((32, 32, 4), np.uint8)
+images['glasses'][:, :16] = np.linspace([84, 89, 120, 255], [26, 25, 46, 255], 32)[:, None]
+images['glasses'][:, 16:] = np.linspace([255, 231, 169, 255], [162, 95, 59, 255], 32)[:, None]
+
+
 # 表情のカスタマイズで個別に調節する部分
 EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff']
 GROUPS = {
@@ -2080,6 +2136,7 @@ GROUPS = {
     'lens': ['lens'],
     'wardrobe': [name for members in WARDROBE.values() for name in members],
     **{effect: [effect] for effect in FACE_EFFECTS},
+    'glasses': ['glasses'],
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）。名前で探すため、骨と同じ名前は付けない
 MESHES = {
@@ -2109,6 +2166,7 @@ MESHES = {
     'Lens': [('lens', ['lens'])],
     **{label: [('wardrobe', members)] for label, members in WARDROBE.items()},
     **{label: [(effect, [effect])] for effect, label in FACE_EFFECTS.items()},
+    'Glasses': [('glasses', ['glasses'])],
 }
 dropped = ({'tie', 'clipFace', 'clipWindow'} if PLAIN_STYLE else set()) | ({'bra'} if SHELL else set())
 if dropped:
@@ -2383,7 +2441,7 @@ def sparse(delta):
 
 
 CUTOUT, BLEND = {'face'}, {'lens', *FACE_EFFECTS}
-DOUBLE, PLAIN = {'face', 'hair', 'skin', 'clothes', 'wardrobe'}, {'face', 'head', 'lens', *FACE_EFFECTS}
+DOUBLE, PLAIN = {'face', 'hair', 'skin', 'clothes', 'wardrobe'}, {'face', 'head', 'lens', 'glasses', *FACE_EFFECTS}
 image_list, materials, properties = [], [], []
 for n in GROUPS:
     buffer = io.BytesIO()
@@ -2563,6 +2621,13 @@ customize = {
             'value': 'standardHair',
             'options': [{'id': 'standardHair', 'nodes': ['Hair Bangs']}, {'id': 'parallelHair', 'nodes': ['Hair Blunt']}],
         },
+        {
+            'id': 'glasses', 'label': 'メガネ', 'value': 'none',
+            'options': [
+                {'id': 'none', 'label': 'なし', 'nodes': []},
+                {'id': 'roundGlasses', 'label': '丸メガネ', 'nodes': ['Glasses']},
+            ],
+        },
     ],
     # covers は、上に着けた物で完全に隠れて見えない部分だけに使う。裾や袖口から見える体と下着は隠さない
     'toggles': [
@@ -2667,7 +2732,7 @@ vrm = {
         'firstPersonBone': index['Head'],
         'firstPersonBoneOffset': {'x': 0, 'y': 0.08, 'z': -0.1},
         'meshAnnotations': [
-            {'mesh': i, 'firstPersonFlag': 'ThirdPersonOnly' if m['name'].startswith(('Face', 'Hair', 'Clip', 'Lens')) else 'Both'} for i, m in enumerate(meshes)
+            {'mesh': i, 'firstPersonFlag': 'ThirdPersonOnly' if m['name'].startswith(('Face', 'Hair', 'Clip', 'Lens', 'Glasses')) else 'Both'} for i, m in enumerate(meshes)
         ],
         'lookAtTypeName': 'Bone',
         **{
