@@ -470,9 +470,13 @@ export default function monitor(options = {}) {
       // モニター席に座っている間は「モニターを見る」を出す（手の届くアイテムがあれば、先に拾える）
       // 差し替えた操作にも通常の適格判定がかかるため、座ったまま使えること（seatedOk）と
       // 対象（座っている席）を明示する。座ったまま開く非物理操作なので、自動接近と遮蔽判定は外す
+      const isSeatedAtMonitor = () => {
+        const state = context.player.sitState;
+        return state.phase === 'seated' && state.seat?.hasMonitor === true;
+      };
       const monitorAction = () => {
         const seat = context.player.sitState.seat;
-        if (!context.player.sitState.active || !seat?.hasMonitor) return null;
+        if (!isSeatedAtMonitor()) return null;
         return {
           target: seat,
           margin: 0,
@@ -494,15 +498,14 @@ export default function monitor(options = {}) {
       hooks.filter(
         'action:select',
         (best) =>
-          context.player.sitState.active &&
-          context.player.sitState.seat?.hasMonitor === true &&
+          isSeatedAtMonitor() &&
           (!area || context.player.rooms.currentId() === area)
             ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || monitorAction()
             : best,
         { priority: 30 }
       );
       function openMonitor() {
-        if (!context.player.sitState.active || surface.active()) return;
+        if (!isSeatedAtMonitor() || surface.active()) return;
         // 座っている椅子に一番近い画面を使う
         const seatPos = new THREE.Vector3(context.player.sitState.seat.x, 1, context.player.sitState.seat.wz);
         let best = null;
