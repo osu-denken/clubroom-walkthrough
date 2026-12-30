@@ -769,7 +769,8 @@ try{
       if (monitorAction?.verb === 'モニターを見る' && monitorAction.name === 'モニター') break;
       await wait(50);
     }
-    const monitorPrompt = monitorAction?.verb === 'モニターを見る' && monitorAction.name === 'モニター' &&
+    const monitorSeatReached = player.sitState.phase === 'seated' && player.sitState.seat === monitorSeat;
+    const monitorPrompt = monitorSeatReached && monitorAction?.verb === 'モニターを見る' && monitorAction.name === 'モニター' &&
       monitorAction.target === monitorSeat && monitorAction.seatedOk === true && monitorAction.approach === false && monitorAction.occlusion === false;
     if (monitorPrompt) player.interaction.run();
     await wait(800);
@@ -780,9 +781,9 @@ try{
     board?.close(); await wait(200);
     get('collect').toggleInventory(); await wait(300);
     const inventory = Boolean(document.querySelector('dialog[open], .inventory-panel:not([hidden])'));
-    return { lights, fan, monitorPrompt, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
+    return { lights, fan, monitorSeatReached, monitorPrompt, monitorOpened, monitorClosed: !get('monitor').isOpen(), board: Boolean(board), inventory };
   });
-  assert.deepEqual(deviceResult, { lights: true, fan: true, monitorPrompt: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
+  assert.deepEqual(deviceResult, { lights: true, fan: true, monitorSeatReached: true, monitorPrompt: true, monitorOpened: true, monitorClosed: true, board: true, inventory: true });
   // 怪異の出現地点が各エリアの中央通路上にあり、出口へ向かう動線から外れていないことを確認する。
   const encounterRouteResult = await page.evaluate(async () => {
     const chapters = (await import('/rooms/university/chapters.json')).default;
