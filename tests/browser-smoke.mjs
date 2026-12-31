@@ -762,7 +762,12 @@ try{
       player.group.position.set(seat.x + .6, 0, seat.wz);
       return !collect.findNearbyPickup(false);
     });
-    assert.ok(monitorSeat, 'アイテム取得と競合しないモニター席が必要');
+    if (!monitorSeat) {
+      return {
+        lights, fan, monitorSeatReached: false, monitorPrompt: false,
+        monitorOpened: false, monitorClosed: false, board: false, inventory: false
+      };
+    }
     player.group.position.set(monitorSeat.x + .6, 0, monitorSeat.wz);
     player.sitting.sitDown(monitorSeat);
     for (let i = 0; i < 200 && player.sitState.phase !== 'seated'; i++) await wait(50);
