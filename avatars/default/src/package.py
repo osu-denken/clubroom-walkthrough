@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from crotch import close_crotch
+from hairstyles import hairstyle
 from wardrobe import make_wardrobe
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +30,7 @@ SAMPLE_COLORS = {
 VARIANTS = {
     'kernel': {'title': 'Kernel', 'base': 'kernel'},
     'shell': {'title': 'Shell', 'base': 'shell'},
-    'pixel': {'title': 'Pixel', 'base': 'kernel', 'plain': True, 'eyes': 'narrower', 'colors': SAMPLE_COLORS},
+    'pixel': {'title': 'Pixel', 'base': 'kernel', 'plain': True, 'eyes': 'narrower', 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
     'voxel': {'title': 'Voxel', 'base': 'shell', 'plain': True, 'eyes': 'narrower', 'colors': {**SAMPLE_COLORS, 'eyes': '#a66d34'}},
 }
 parser = argparse.ArgumentParser()
@@ -2125,6 +2126,40 @@ images['glasses'][:, :16] = np.linspace([84, 89, 120, 255], [26, 25, 46, 255], 3
 images['glasses'][:, 16:] = np.linspace([255, 231, 169, 255], [162, 95, 59, 255], 32)[:, None]
 
 
+# 前髪・後ろ髪・左右の結び髪はそれぞれ独立したメッシュで切り替える。
+FRONTS = [
+    ('bob', 'Hair Bob', '流し前髪'), ('twin', 'Hair Twin', 'オン眉'),
+    ('mash', 'Hair Mash', 'ふんわりマッシュ'), ('wolf', 'Hair Wolf', 'かき上げウルフ'),
+]
+BACKS = [('bob', 'Hair Back Bob', '内巻きボブ'), ('mash', 'Hair Back Mash', '丸みショート'),
+         ('wolf', 'Hair Back Wolf', '外ハネウルフ')]
+TAILS = [('L', 'Hair Tie L', '左の結び髪'), ('R', 'Hair Tie R', '右の結び髪')]
+# 頭頂部が平らに見えないように、髪の上部を持ち上げ、左右をふくらませる。形を作り終えた髪に、最後に掛ける
+HAIR_LIFT, HAIR_SIDE = 0.024, 0.006  # 頭頂部を上げる量と、上部の左右を外へ出す量（m）
+HAIR_CENTER = 0.071084  # 頭頂部の中心の奥行き（m）
+
+
+def fluff(points):
+    x, y, z = np.asarray(points, float).T
+    depth = z - HAIR_CENTER
+    near = np.minimum(1, (x / 0.2) ** 2 + (depth / 0.2) ** 2)
+    grow = 1 + 0.06 * ease(y, 1.12, 1.24)
+    side = HAIR_SIDE * np.exp(-(((y - 1.265) / 0.055) ** 2)) * ease(abs(x), 0.03, 0.12)
+    return np.stack([x * grow + np.sign(x) * side, y + HAIR_LIFT * ease(y, 1.13, 1.27) * (1 - near**2) + side * 0.75, HAIR_CENTER + depth * grow], 1)
+
+
+# 前髪が埋めないように避ける髪飾り
+CLIPS = [p['position'] for p in parts if p['name'] in ('clipFace', 'clipWindow')]
+STYLE_MESHES = {}
+for section, options in [('front', FRONTS), ('back', BACKS), ('tail', TAILS)]:
+    for style, node, _ in options:
+        key = section + '_' + style
+        STYLE_MESHES[node] = key
+        part, images[key], tint = hairstyle(section, style, index, position, combine, CLIPS)
+        parts.append({**part, 'name': key})
+        paint(key, 'hair', tint >= 0, 'hairTip', np.maximum(tint, 0))
+
+
 # 表情のカスタマイズで個別に調節する部分
 EXPRESSION_PARTS = ['eyeSmile', 'eyeAngry', 'eyeJito', 'eyeWide', 'browUp', 'browDown', 'browSad', 'browAngry', 'mouthSmile', 'mouthGrin', 'mouthFrown', 'mouthTriangle', 'cheekPuff']
 GROUPS = {
@@ -2137,6 +2172,7 @@ GROUPS = {
     'wardrobe': [name for members in WARDROBE.values() for name in members],
     **{effect: [effect] for effect in FACE_EFFECTS},
     'glasses': ['glasses'],
+    'styledHair': list(STYLE_MESHES.values()),
 }
 # 表示を切り替える単位で分けたメッシュ（名前: [(材質, 部品), ...]）。名前で探すため、骨と同じ名前は付けない
 MESHES = {
@@ -2167,6 +2203,7 @@ MESHES = {
     **{label: [('wardrobe', members)] for label, members in WARDROBE.items()},
     **{label: [(effect, [effect])] for effect, label in FACE_EFFECTS.items()},
     'Glasses': [('glasses', ['glasses'])],
+    **{node: [('styledHair', [key])] for node, key in STYLE_MESHES.items()},
 }
 dropped = ({'tie', 'clipFace', 'clipWindow'} if PLAIN_STYLE else set()) | ({'bra'} if SHELL else set())
 if dropped:
@@ -2343,21 +2380,8 @@ def blunt_bangs(cut=1.092, start=1.17):
 by_name['blunt'] = blunt_bangs()
 
 
-# 頭頂部が平らに見えないように、髪の上部を持ち上げ、左右をふくらませる。前髪を切りそろえた後に行い、どの髪型でも頭の形をそろえる
-HAIR_LIFT, HAIR_SIDE = 0.024, 0.006  # 頭頂部を上げる量と、上部の左右を外へ出す量（m）
-HAIR_CENTER = 0.071084  # 頭頂部の中心の奥行き（m）
-
-
-def fluff(points):
-    x, y, z = np.asarray(points, float).T
-    depth = z - HAIR_CENTER
-    near = np.minimum(1, (x / 0.2) ** 2 + (depth / 0.2) ** 2)
-    grow = 1 + 0.06 * ease(y, 1.12, 1.24)
-    side = HAIR_SIDE * np.exp(-(((y - 1.265) / 0.055) ** 2)) * ease(abs(x), 0.03, 0.12)
-    return np.stack([x * grow + np.sign(x) * side, y + HAIR_LIFT * ease(y, 1.13, 1.27) * (1 - near**2) + side * 0.75, HAIR_CENTER + depth * grow], 1)
-
-
-for name in ('hairBase', 'bangs', 'blunt'):
+# どの髪型でも頭の形をそろえるため、前髪を切りそろえた後にふくらませる
+for name in ('hairBase', 'bangs', 'blunt', *STYLE_MESHES.values()):
     by_name[name] = {**by_name[name], 'position': fluff(by_name[name]['position']).astype('<f4')}
 # 髪飾りは形を変えず、髪と同じだけ動かす
 for name in {'clipFace', 'clipWindow'} & set(by_name):
@@ -2373,7 +2397,7 @@ def standard(zone):
     if zone == 'earInner':
         return 250, 190, 196
     k = ZONES.index(zone) + 1
-    pixels = np.concatenate([np.asarray(sheets[n])[..., :3][(m[..., 0] == k) & (m[..., 2] == 0)] for n, m in masks.items() if n != 'lens'])
+    pixels = np.concatenate([np.asarray(sheets[n])[..., :3][(m[..., 0] == k) & (m[..., 2] == 0)] for n, m in masks.items() if n not in ('lens', 'styledHair')])
     # 濃い線や影が多い部分は、目に付く明るい側の色を選ぶ
     level = 70 if zone in ('eyes', 'shoeAccent', 'clipWindow') else 50
     light = lum(pixels)
@@ -2441,7 +2465,7 @@ def sparse(delta):
 
 
 CUTOUT, BLEND = {'face'}, {'lens', *FACE_EFFECTS}
-DOUBLE, PLAIN = {'face', 'hair', 'skin', 'clothes', 'wardrobe'}, {'face', 'head', 'lens', 'glasses', *FACE_EFFECTS}
+DOUBLE, PLAIN = {'face', 'hair', 'styledHair', 'skin', 'clothes', 'wardrobe'}, {'face', 'head', 'lens', 'glasses', *FACE_EFFECTS}
 image_list, materials, properties = [], [], []
 for n in GROUPS:
     buffer = io.BytesIO()
@@ -2498,7 +2522,7 @@ for n in GROUPS:
             'vectorProperties': {
                 '_Color': [1, 1, 1, 0 if n in FADES else 1],
                 # 部屋は全体を照らす光が強く、影の色は3割ほどしか効かないため、濃いめにする（髪は、房の境目の影が目立つため薄くする）
-                '_ShadeColor': [1, 1, 1, 1] if n in PLAIN else [*SKIN_SHADE, 1] if warm else [0.72, 0.77, 0.92, 1] if n == 'hair' else [0.54, 0.6, 0.8, 1],
+                '_ShadeColor': [1, 1, 1, 1] if n in PLAIN else [*SKIN_SHADE, 1] if warm else [0.72, 0.77, 0.92, 1] if n in ('hair', 'styledHair') else [0.54, 0.6, 0.8, 1],
                 '_OutlineColor': [0.62, 0.42, 0.44, 1] if warm else [0.26, 0.3, 0.5, 1],
             },
             'textureProperties': {'_MainTex': k, '_ShadeTexture': len(GROUPS) + 1 if n == 'head' else k, **({'_SphereAdd': len(GROUPS)} if n == 'lens' else {})},
@@ -2619,8 +2643,26 @@ customize = {
         {
             'id': 'hair',
             'value': 'standardHair',
-            'options': [{'id': 'standardHair', 'nodes': ['Hair Bangs']}, {'id': 'parallelHair', 'nodes': ['Hair Blunt']}],
+            'options': [
+                {'id': 'standardHair', 'nodes': ['Hair Bangs']},
+                {'id': 'parallelHair', 'nodes': ['Hair Blunt']},
+                *[{'id': style + 'Hair', 'label': title, 'nodes': [node]} for style, node, title in FRONTS],
+            ],
         },
+        {
+            'id': 'backHair', 'label': '後ろ髪', 'value': 'standardBack',
+            'options': [
+                {'id': 'standardBack', 'label': '標準', 'nodes': ['Hair']},
+                *[{'id': style + 'Back', 'label': title, 'nodes': [node]} for style, node, title in BACKS],
+            ],
+        },
+        *[{
+            'id': 'hairTie' + side, 'label': label, 'value': 'none',
+            'options': [
+                {'id': 'none', 'label': 'なし', 'nodes': []},
+                {'id': 'halfTwin', 'label': 'ハーフツイン', 'nodes': [node]},
+            ],
+        } for side, node, label in TAILS],
         {
             'id': 'glasses', 'label': 'メガネ', 'value': 'none',
             'options': [
@@ -2636,7 +2678,7 @@ customize = {
             ('clipFace', ['Clip Face'], None),
             ('clipWindow', ['Clip Window'], None),
             ('ears', ['Ears'], None),
-            ('hair', ['Hair', 'Hair Bangs', 'Hair Blunt'], None),
+            ('hair', ['Hair', 'Hair Bangs', 'Hair Blunt', *STYLE_MESHES], None),
             ('face', ['Face', 'Lens', *FACE_EFFECTS.values()], None),
             ('lens', ['Lens'], None),
             ('tie', ['Necktie'], None),
