@@ -747,6 +747,8 @@ try{
     const { player } = await import('/plugins/player/index.js');
     const get = (id) => host.plugins.get(id), wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
     if (player.sitState.active) { player.sitting.standUp(); await wait(1500); }
+    // 大学エリアの検査の後に実行されるため、部室へ戻ってから確かめる
+    get('portal').setRoom('room8');
     const lit = get('lights').isLit('room8');
     await get('lights').toggle('room.8.light');
     const lights = get('lights').isLit('room8') !== lit;

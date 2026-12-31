@@ -495,12 +495,17 @@ export default function monitor(options = {}) {
           run: () => openMonitor()
         };
       };
+      // 遮られて拾えない物は選ばない。選ぶと後の判定で除かれ、モニターの操作も出なくなる
+      const reachablePickup = () => {
+        const pickup = context.plugin('collect', { optional: true })?.findNearbyPickup(false);
+        return pickup && context.player.interaction.hasClearReach(pickup) ? pickup : null;
+      };
       hooks.filter(
         'action:select',
         (best) =>
           isSeatedAtMonitor() &&
           (!area || context.player.rooms.currentId() === area)
-            ? context.plugin('collect', { optional: true })?.findNearbyPickup(false) || monitorAction()
+            ? reachablePickup() || monitorAction()
             : best,
         { priority: 30 }
       );
