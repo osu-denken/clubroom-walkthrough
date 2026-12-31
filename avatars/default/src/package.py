@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from crotch import close_crotch
 from hairstyles import hairstyle
+from trousers import body_spheres, fit_hakama, fit_shorts
 from wardrobe import make_wardrobe
 
 HERE = Path(__file__).resolve().parent
@@ -2564,7 +2565,10 @@ for label, primitives in MESHES.items():
     for material, members in primitives:
         built[label, material] = join(material, [by_name[n] for n in members], MORPHS.get(label, []))
         collect_zones(label, material, built[label, material])
-close_crotch({label: p for (label, _), p in built.items()})
+garments = {label: p for (label, _), p in built.items()}
+close_crotch(garments)
+fit_shorts(garments['Shorts'], index)
+fit_hakama(garments['Hakama Pants'], index, names)
 
 meshes = []
 for label, primitives in MESHES.items():
@@ -2629,7 +2633,7 @@ customize = {
             'value': 'shorts' if SHELL else 'skirt',
             'options': [
                 {'id': 'skirt', 'nodes': ['Skirt'], 'morphs': {'length': own(False)}},
-                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Briefs'], 'morphs': {'length': own(True)}},
+                {'id': 'shorts', 'nodes': ['Shorts'], 'covers': ['Briefs', 'Pelvis'], 'morphs': {'length': own(True)}},
                 {'id': 'hakamaSkirt', 'nodes': ['Hakama Skirt'], 'morphs': {'length': own(False)}},
                 {'id': 'hakamaPants', 'nodes': ['Hakama Pants'], 'morphs': {'length': own(False)}},
                 {'id': 'maidSkirt', 'nodes': ['Maid Skirt'], 'morphs': {'length': own(False)}},
@@ -2722,14 +2726,16 @@ def collider(bone, *spheres):
     }
 
 
+# 後ろ髪が当たる、上着とスカートの表面
+spheres = body_spheres(garments['Jacket'], garments['Skirt'], position, index, names)
 colliders = [
     collider('Head', (0, 0.12, 0.02, 0.11)),
-    collider('Chest', (0, 0.04, 0, 0.08), (0, -0.06, 0, 0.09)),
+    collider('Chest', *spheres['Chest']),
     collider('LeftUpperLeg', *((x, -y, 0, 0.075) for x in (0, 0.05) for y in (0.02, 0.07, 0.12, 0.17, 0.22))),
     collider('RightUpperLeg', *((-x, -y, 0, 0.075) for x in (0, 0.05) for y in (0.02, 0.07, 0.12, 0.17, 0.22))),
-    collider('Hips', (0, 0.02, 0.01, 0.1)),
-    collider('LeftUpperArm', (0, 0, 0, 0.045)),
-    collider('RightUpperArm', (0, 0, 0, 0.045)),
+    collider('Hips', *spheres['Hips']),
+    collider('LeftUpperArm', *spheres['LeftUpperArm']),
+    collider('RightUpperArm', *spheres['RightUpperArm']),
     # 顔。前髪が顔に埋まらないようにする（z は手前が正）
     collider('Head', (0, 0.08, 0.071, 0.105), (0, 0.14, 0.071, 0.105), (0.07, 0.12, 0.076, 0.085), (-0.07, 0.12, 0.076, 0.085)),
 ]
@@ -2738,6 +2744,7 @@ levels = np.linspace(tie_low, 0.93, 7)
 fronts = surface('shirt', np.stack([np.zeros(7), levels], 1))
 chest = position[index['Chest']]
 colliders.append(collider('Chest', *((0, y - chest[1], chest[2] - (z + 0.1), 0.1) for y, z in zip(levels, fronts) if z == z)))
+colliders += [collider(bone, *spheres[bone]) for bone in ('Spine', 'LeftLowerArm', 'RightLowerArm')]
 LONG = r'Hair (Back|Back Inner|Back\.[LR]|Back Inner\.[LR]|Side\.[LR]|Outer\.[LR]) 1'
 
 
@@ -2796,9 +2803,9 @@ vrm = {
     'secondaryAnimation': {
         'boneGroups': [
             # 長い髪は、空気抵抗を小さくして重さで下ろし、軽く流れてゆっくり戻るようにする。前髪と短い房は、顔に埋まらない範囲で揺らす
-            springs(LONG, 1.2, 0.2, 0.35, 0.015, [0, 1, 4, 5, 6]),
+            springs(LONG, 1.2, 0.2, 0.35, 0.03, [0, 1, 4, 5, 6, 9, 10, 11]),
             springs(r'Hair Fringe.* 1', 0.9, 0.2, 0.05, 0.012, [7]),
-            springs(rf'(?!{LONG}|Hair Fringe)Hair .* 1', 1.4, 0.22, 0.05, 0.015, [0]),
+            springs(rf'(?!{LONG}|Hair Fringe)Hair .* 1', 1.4, 0.22, 0.05, 0.015, [0, 5, 6, 10, 11]),
             springs(r'Skirt \d\d', 2.6, 0.3, 0.1, 0.03, [2, 3]),
             springs(r'Tie Tip', 3, 0.35, 0.1, 0.004, [8]),
         ],

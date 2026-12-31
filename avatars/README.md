@@ -53,6 +53,7 @@ python avatars/default/src/package.py kernel shell pixel voxel --output ../metar
 | 変更する内容 | 方法 |
 | --- | --- |
 | 髪型・配色・揺れ方 | 追加髪型の形と毛束の配色は `hairstyles.py`、標準の髪型と全体の設定は `package.py` を編集する |
+| ズボン・袴ズボンの股の形と骨の重み、後ろ髪の当たり判定 | `trousers.py` を編集する |
 | テクスチャ | 下記の手順で画像を差し替える |
 | 元の形状 | `Thalion.fbx`・`shapell_parts.fbx` または `geometry.py` を編集し、`geometry.glb` を作り直す |
 
