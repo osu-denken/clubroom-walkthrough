@@ -251,6 +251,9 @@ function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size =
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const signGroup = new THREE.Group();
+  signGroup.name = 'university-sign';
+  signGroup.userData.signTitle = title;
+  signGroup.userData.signSubtitle = subtitle;
   signGroup.position.set(...position);
   signGroup.rotation.y = rotationY;
   box(signGroup, [size[0] + 0.12, size[1] + 0.1, 0.09], [0, 0, -0.025], materials.door, 'sign-board');
