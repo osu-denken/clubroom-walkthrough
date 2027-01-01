@@ -75,7 +75,7 @@ try{
     const floorColors = new Set();
     const lightIntensities = new Set();
     let roomCeilings = 0;
-    let signBoards = 0;
+    let signBoards = 0, signTopTrims = 0, signSideTrims = 0;
     let roomWallPanels = 0;
     let wallClocks = 0;
     let roomWindows = 0;
@@ -108,6 +108,8 @@ try{
       if (object.isMesh && object.material?.map && ['desk-top', 'shelf', 'waiting-seat', 'storage-table'].includes(object.name)) texturedFurniture++;
       if (object.name === 'room-ceiling-panel') roomCeilings++;
       if (object.name === 'sign-board') signBoards++;
+      if (object.name === 'sign-top-trim') signTopTrims++;
+      if (object.name === 'sign-side-trim') signSideTrims++;
       if (object.name === 'wall-panel') roomWallPanels++;
       if (object.name === 'wall-clock') wallClocks++;
       if (object.name === 'room-window-glass') roomWindows++;
@@ -198,6 +200,8 @@ try{
       floorColorCount: floorColors.size,
       roomCeilings,
       signBoards,
+      signTopTrims,
+      signSideTrims,
       roomWallPanels,
       wallClocks,
       roomWindows,
@@ -243,6 +247,8 @@ try{
     floorColorCount: 14,
     roomCeilings: 40,
     signBoards: 50,
+    signTopTrims: 50,
+    signSideTrims: 50,
     roomWallPanels: 44,
     wallClocks: 22,
     roomWindows: 40,
