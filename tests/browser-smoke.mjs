@@ -264,6 +264,7 @@ try{
     signBoards: 50,
     signTopTrims: 50,
     signSideTrims: 50,
+    signBottomTrims: 50,
     signAssemblyCount: 50,
     signAssembliesComplete: true,
     roomWallPanels: 44,
