@@ -260,6 +260,7 @@ function makeCanvasSign(parent, title, subtitle, position, rotationY = 0, size =
   // 壁付け看板の輪郭を細い金属モールで整え、暗い廊下でも板の端を認識しやすくする。
   box(signGroup, [size[0] + 0.08, 0.035, 0.035], [0, size[1] / 2 + 0.035, 0.035], materials.trim, 'sign-top-trim');
   box(signGroup, [0.035, size[1] + 0.04, 0.035], [-size[0] / 2 - 0.02, 0, 0.035], materials.trim, 'sign-side-trim');
+  box(signGroup, [size[0] + 0.08, 0.035, 0.035], [0, -size[1] / 2 - 0.035, 0.035], materials.trim, 'sign-bottom-trim');
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(...size),
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
