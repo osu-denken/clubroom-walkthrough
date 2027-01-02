@@ -75,7 +75,7 @@ try{
     const floorColors = new Set();
     const lightIntensities = new Set();
     let roomCeilings = 0;
-    let signBoards = 0, signTopTrims = 0, signSideTrims = 0;
+    let signBoards = 0, signTopTrims = 0, signSideTrims = 0, signBottomTrims = 0;
     const signAssemblies = [];
     let roomWallPanels = 0;
     let wallClocks = 0;
@@ -111,12 +111,14 @@ try{
       if (object.name === 'sign-board') signBoards++;
       if (object.name === 'sign-top-trim') signTopTrims++;
       if (object.name === 'sign-side-trim') signSideTrims++;
+      if (object.name === 'sign-bottom-trim') signBottomTrims++;
       if (object.name === 'university-sign') {
         const childNames = object.children.map(child => child.name);
         signAssemblies.push({
           hasBoard: childNames.includes('sign-board'),
           hasTopTrim: childNames.includes('sign-top-trim'),
           hasSideTrim: childNames.includes('sign-side-trim'),
+          hasBottomTrim: childNames.includes('sign-bottom-trim'),
           hasText: object.children.some(child => child.isMesh && child.material?.map)
         });
       }
@@ -212,8 +214,9 @@ try{
       signBoards,
       signTopTrims,
       signSideTrims,
+      signBottomTrims,
       signAssemblyCount: signAssemblies.length,
-      signAssembliesComplete: signAssemblies.length === 50 && signAssemblies.every(sign => sign.hasBoard && sign.hasTopTrim && sign.hasSideTrim && sign.hasText),
+      signAssembliesComplete: signAssemblies.length === 50 && signAssemblies.every(sign => sign.hasBoard && sign.hasTopTrim && sign.hasSideTrim && sign.hasBottomTrim && sign.hasText),
       roomWallPanels,
       wallClocks,
       roomWindows,
